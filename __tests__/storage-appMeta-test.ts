@@ -1,0 +1,65 @@
+import { ensureAppMeta } from '@/storage/appMeta';
+import { initStorage } from '@/storage/db';
+import { getSettings, updateSettings } from '@/storage/settings';
+import { makeTestDb } from './helpers/sqljsDb';
+
+let db: Awaited<ReturnType<typeof makeTestDb>>;
+
+beforeEach(async () => {
+  db = await makeTestDb();
+  await initStorage(db);
+});
+
+afterEach(() => db.close());
+
+test('AC18: lưu installId và ngày mở đầu tiên, đọc schemaVersion từ SQLite', async () => {
+  const first = await ensureAppMeta('2026-11-26', () => 'install-1');
+  expect(first).toEqual({ installId: 'install-1', firstOpenDate: '2026-11-26', schemaVersion: 1 });
+
+  await initStorage(db);
+  const newId = jest.fn(() => 'install-2');
+  expect(await ensureAppMeta('2026-11-27', newId)).toEqual(first);
+  expect(newId).not.toHaveBeenCalled();
+
+  await db.execAsync('PRAGMA user_version = 2');
+  expect(await ensureAppMeta('2026-11-28', newId)).toEqual({ ...first, schemaVersion: 2 });
+});
+
+test('hai lời gọi đồng thời cùng nhận bản ghi cài đặt đã lưu', async () => {
+  const [first, second] = await Promise.all([
+    ensureAppMeta('2026-11-26', () => 'install-1'),
+    ensureAppMeta('2026-11-27', () => 'install-2'),
+  ]);
+  expect(second).toEqual(first);
+  expect(await db.getFirstAsync('SELECT count(*) AS count FROM app_meta')).toEqual({ count: 1 });
+});
+
+test('cài đặt mặc định được khởi tạo một lần và có thể đọc đồng thời', async () => {
+  const defaults = {
+    reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null,
+  };
+  expect(await Promise.all([getSettings(), getSettings()])).toEqual([defaults, defaults]);
+  expect(await db.getFirstAsync('SELECT count(*) AS count FROM settings')).toEqual({ count: 1 });
+});
+
+test('cập nhật cài đặt trước khi đọc vẫn giữ mặc định của các trường còn lại', async () => {
+  await updateSettings({ reminderEnabled: true });
+  expect(await getSettings()).toEqual({
+    reminderEnabled: true, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null,
+  });
+});
+
+test('bản vá độc lập giữ các trường khác và phân biệt null với bỏ qua', async () => {
+  const onboardingDoneAt = '2026-11-26T08:00:00.000Z';
+  await updateSettings({ reminderEnabled: true, onboardingDoneAt });
+  await Promise.all([
+    updateSettings({ reminderTime: '20:30' }),
+    updateSettings({ reminderEnabled: false }),
+  ]);
+  await updateSettings({ onboardingDoneAt: undefined });
+  expect(await getSettings()).toEqual({
+    reminderEnabled: false, reminderTime: '20:30', weekStartsOn: 'MONDAY', onboardingDoneAt,
+  });
+  await updateSettings({ onboardingDoneAt: null });
+  expect((await getSettings()).onboardingDoneAt).toBeNull();
+});
