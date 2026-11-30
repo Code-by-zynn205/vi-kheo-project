@@ -72,6 +72,7 @@ import type { MonthlyBudget } from '@/types';
 
 export function getBudget(month: string): Promise<MonthlyBudget | null>;
 export function setBudget(budget: MonthlyBudget): Promise<void>;
+export function saveOnboardingBudget(budget: MonthlyBudget, onboardingDoneAt: string): Promise<void>;
 export function getPreviousBudget(month: string): Promise<MonthlyBudget | null>;
 ```
 
