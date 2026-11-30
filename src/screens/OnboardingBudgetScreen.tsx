@@ -10,7 +10,7 @@ import { useBudgetAmount } from '@/hooks/useBudgetForm';
 import { useToday } from '@/hooks/useToday';
 import { canSaveAmount } from '@/logic/amountInput';
 import { budgetPreview, createMonthlyBudget } from '@/logic/budgetForm';
-import { setBudget } from '@/storage/budgets';
+import { saveOnboardingBudget } from '@/storage/budgets';
 import { updateSettings } from '@/storage/settings';
 import { colors } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
@@ -41,9 +41,14 @@ export function OnboardingBudgetScreen() {
     setSaveFailed(false);
 
     try {
-      // Tháng của ngân sách lấy tại lúc bấm "Bắt đầu dùng" (Review Focus #2).
-      if (saveBudget) await setBudget(createMonthlyBudget({ amount, source: 'MANUAL' }, new Date()));
-      await updateSettings({ onboardingDoneAt: new Date().toISOString() });
+      const now = new Date();
+      if (saveBudget) {
+        // Tháng của ngân sách lấy tại lúc bấm "Bắt đầu dùng" (Review Focus #2). Ghi ngân sách và
+        // `onboardingDoneAt` trong một giao dịch: lỗi thì rollback cả hai (EC-13, B3).
+        await saveOnboardingBudget(createMonthlyBudget({ amount, source: 'MANUAL' }, now), now.toISOString());
+      } else {
+        await updateSettings({ onboardingDoneAt: now.toISOString() });
+      }
     } catch {
       // Giữ màn hình và số đã nhập, mở khoá để thử lại.
       savingRef.current = false;

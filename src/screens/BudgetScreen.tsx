@@ -42,6 +42,16 @@ export function BudgetScreen() {
   const savingRef = useRef(false);
   // Tháng đã đổ dữ liệu vào ô số tiền; đọc lại khi lấy focus không được ghi đè số người dùng đang gõ.
   const filledMonth = useRef<string | undefined>(undefined);
+  // Người dùng đã gõ phím hoặc bấm "Dùng lại số này": bản nháp phải sống sót qua lúc sang tháng (B1).
+  const dirty = useRef(false);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (from === 'home') {
@@ -53,10 +63,10 @@ export function BudgetScreen() {
   useFocusEffect(
     useCallback(
       () => () => {
-        // Rời màn hình: mở khoá nút và quên nơi mở (lần sau có thể mở từ tab).
-        savingRef.current = false;
-        setSaving(false);
+        // Rời màn hình: quên nơi mở (lần sau có thể mở từ tab) và bỏ bản nháp nếu không có lần lưu đang chờ.
+        // Không mở khoá nút lưu ở đây: chỉ chính lần lưu đang chờ mới được mở khoá (B2).
         setOpenedFromHome(false);
+        if (!savingRef.current) dirty.current = false;
       },
       [],
     ),
@@ -69,6 +79,8 @@ export function BudgetScreen() {
   useEffect(() => {
     if (data.status !== 'ok' || filledMonth.current === data.month) return;
     filledMonth.current = data.month;
+    // Sang tháng mới khi đang gõ dở thì giữ nguyên số đang gõ, không ghi đè bằng ngân sách đã lưu.
+    if (dirty.current) return;
     setAmount(data.current?.amount ?? 0);
     setUsedSuggestion(false);
   }, [data, setAmount]);
@@ -84,12 +96,14 @@ export function BudgetScreen() {
 
   const onKeyPress: typeof onKey = (key) => {
     if (savingRef.current) return;
+    dirty.current = true;
     onKey(key);
   };
 
   const onUseSuggestion = () => {
     if (savingRef.current || previous === null) return;
     // Chỉ điền số vào ô; chưa lưu cho tới khi bấm "Cập nhật ngân sách" (BR-22).
+    dirty.current = true;
     setAmount(previous.amount);
     setUsedSuggestion(true);
   };
@@ -108,20 +122,25 @@ export function BudgetScreen() {
       const budget = createMonthlyBudget({ amount, source }, now);
       await setBudget(budget);
 
+      // Cập nhật ngay trạng thái "đã có ngân sách" (ẩn thẻ gợi ý) dù về Home hay ở lại.
+      if (budget.month === month) data.setCurrent(budget);
+      else data.reload();
+      dirty.current = false;
+
       if (openedFromHome) {
         setOpenedFromHome(false);
         router.navigate({ pathname: '/', params: { budgetSaved: '1' } });
       } else {
-        if (budget.month === month) data.setCurrent(budget);
-        else data.reload();
         setSaved(true);
       }
     } catch {
       // Giữ nguyên số đã nhập để thử lại.
-      setSaveFailed(true);
+      if (mounted.current) setSaveFailed(true);
+    } finally {
+      // Chỉ lần lưu này mới mở khoá nút (đổi tab giữa chừng không được mở khoá, B2).
+      savingRef.current = false;
+      if (mounted.current) setSaving(false);
     }
-    savingRef.current = false;
-    setSaving(false);
   };
 
   return (
@@ -162,7 +181,11 @@ export function BudgetScreen() {
 
           <View style={styles.footer}>
             <Button label="Cập nhật ngân sách" onPress={onSave} disabled={!canSaveAmount(amount) || saving} />
-            <NumericKeypad onKey={onKeyPress} onClear={() => !savingRef.current && onClear()} disabled={saving} />
+            <NumericKeypad onKey={onKeyPress} onClear={() => {
+                if (savingRef.current) return;
+                dirty.current = true;
+                onClear();
+              }} disabled={saving} />
           </View>
         </>
       ) : null}
