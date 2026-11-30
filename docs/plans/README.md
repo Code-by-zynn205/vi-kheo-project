@@ -1,5 +1,7 @@
 # Spec và plan khi code (giai đoạn 4 – Vibe Code)
 
+> **Giai đoạn:** 4 – Vibe Code · **Skill:** writing-plans (mục 4) · **Trạng thái:** Đang cập nhật · **Phụ trách:** Coordinator & PR Lead · **Cập nhật:** 01/12/2026
+
 **Thứ tự công việc của cả dự án và lệnh cho AI agent:** [00-master-plan.md](00-master-plan.md).
 
 Thư mục này chứa file do skill superpowers sinh ra khi code một User Story (xem `AGENTS.md` mục 3):
@@ -11,7 +13,13 @@ Thư mục này chứa file do skill superpowers sinh ra khi code một User Sto
 
 Trước plan đầu tiên phải có ADR nền tảng `Đã chấp nhận` và `docs/architecture/technical-design.md` (skill `tech-decision`).
 
-**Đã có (26/11/2026):** spec và plan cho 8 story US01, US02, US03, US19, US07, US05, US06, US04 – trạng thái `Nháp`, chỉ thực thi theo hàng đợi `00-master-plan.md` mục 2a khi cổng đạt. Spec nền móng dùng chung: `specs/2026-11-26-US01-add-expense-design.md` phần A.
+## Danh mục Spec & Plan hiện có (16 User Story: Sprint 2 – Sprint 5)
+
+- **Sprint 2 (Done trên `main`):** `US01`, `US02`, `US03`, `US19`, `US07` (bộ `2026-11-26-US*.md`). Spec nền móng dùng chung: `specs/2026-11-26-US01-add-expense-design.md` phần A.
+- **Sprint 3 (Sẵn sàng code):** `US05`, `US06`, `US04` (bộ `2026-11-26-US*.md`).
+- **Sprint 4 (R1.5 + R2.1 — mới bổ sung 01/12/2026):** `US20`, `US08`, `US21`, `US16`, `US10` (bộ `2026-12-01-US*.md`).
+- **Sprint 5 (R2.1 — mới bổ sung 01/12/2026):** `US09a`, `US09b`, `US25` (bộ `2026-12-01-US*.md`).
+- **Sprint 6 – 11 (R2.2, R2.3, R3):** lập spec & plan theo đợt sau khi hoàn tất đặc tả màn hình `.md` và PRD của từng Sprint (xem [sprint-6-to-11-roadmap.md](../sprints/sprint-6-to-11-roadmap.md)).
 
 Mỗi plan bắt buộc có:
 

@@ -23,7 +23,7 @@
 | Trạng thái | Khi nào | Hiển thị |
 | :--- | :--- | :--- |
 | Chưa gõ đúng (`TypeToConfirm`) | Ô trống hoặc khác `XOÁ` | Nút vô hiệu |
-| Gõ đúng | Ô bằng `XOÁ` (đúng dấu, chữ hoa) | Nút bật (BR-129) |
+| Gõ đúng | Ô bằng `XOÁ` hoặc `XOA` không dấu (chữ hoa, bỏ khoảng trắng đầu/cuối – chốt Q20 ngày 01/12/2026) | Nút bật (BR-129) |
 | Đã xoá | Bấm nút khi đã bật | Xoá mọi khoản chi, khoản thu, ngân sách, cài đặt, `onboardingDoneAt`; mở lại từ `SplashScreen` → `OnboardingScreen` |
 
 ## 3. Thao tác
@@ -48,5 +48,5 @@
 ## 5. Ngoài phạm vi
 
 - Không xoá một phần (theo tháng, theo danh mục).
-- Không sao lưu trước khi xoá (sao lưu là US10, R2).
-- Cần bổ sung: cặp UI/UX quyết định có chấp nhận "XOA" không dấu khi bàn phím không gõ được dấu hay không.
+- Không sao lưu trước khi xoá (sao lưu là US10, Sprint 4).
+- Đã chốt (Q20, 01/12/2026): chấp nhận cả `XOÁ` có dấu và `XOA` không dấu (viết hoa sau khi bỏ khoảng trắng đầu/cuối) để tránh kẹt trên bàn phím không cài bộ gõ tiếng Việt.

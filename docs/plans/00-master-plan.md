@@ -65,13 +65,38 @@ Mỗi bước có skill và file đầu ra – bảng này cũng là câu trả 
 | 2 | US02 Ngân sách tháng | US01 | PRD `US02-monthly-budget.md` `Đã duyệt` · `BudgetScreen`, `OnboardingBudgetScreen` `Xong` | PRD US02 · 2 đặc tả · `budget-logic` 4.1, 4.2 | `feature/US02-monthly-budget` | Done |
 | 3 | US03 Hôm nay còn được tiêu | US01, US02 | PRD `US03-daily-allowance.md` `Đã duyệt` · `HomeScreen`, `OnboardingScreen` `Xong` · kết quả A3 đã ghi | PRD US03 · 2 đặc tả · `budget-logic` 4.2, 4.4 (TDD) | `feature/US03-daily-allowance` | Done |
 | 4 | US19 Thông tin dùng thử | US01 | US19 có trong Backlog (PO duyệt) · PRD `US19-trial-info.md` `Đã duyệt` · `TrialInfoScreen`, `SettingsScreen` (khung) `Xong` | PRD US19 · 2 đặc tả | `feature/US19-trial-info` | Done |
-| 5 | US07 Ghi khoản thu – **cắt nếu 01/12 dòng 1 – 3 chưa Done** | US01, US03 | PRD `US07-add-income.md` `Đã duyệt` · `AddExpenseScreen` `Xong` | PRD US07 · đặc tả · `budget-logic` 4.2 (TC7) | `feature/US07-add-income` | Chờ review |
-| — | **Bản dùng thử 03/12** (ADR-03): build APK, thử cài đè giữ dữ liệu | Dòng 1 – 4 | ADR-03 `Đã chấp nhận` | ADR-03 · `technical-design.md` mục 4, 5 | — | Chờ review (cấu hình `eas.json` & `app.json`; còn build & thử cài đè máy thật) |
-| 6 | US05 Nhắc ghi chép 21:00 | US01 | ADR-04 `Đã chấp nhận` · PRD US05 `Đã duyệt` · `SettingsScreen` (nhắc nhở) `Xong` | PRD US05 · đặc tả · ADR-04 | `feature/US05-evening-reminder` | Chưa làm – PRD `US05-evening-reminder.md` Chờ duyệt |
-| 7 | US06 Sửa / xoá giao dịch | US01, US03 | PRD US06 `Đã duyệt` · `EditTransactionSheet` `Xong` | PRD US06 · đặc tả · `budget-logic` 4.1, 4.4 (TC16) | `feature/US06-edit-delete-transaction` | Chưa làm – PRD `US06-edit-delete-transaction.md` Chờ duyệt |
-| 8 | US04 Báo cáo theo danh mục | US01 | PRD US04 `Đã duyệt` · `ReportScreen` `Xong` · `DonutChart` trong `design-system` 4.3 | PRD US04 · đặc tả · `budget-logic` 4.3 | `feature/US04-category-report` | Chưa làm – PRD `US04-category-report.md` Chờ duyệt |
-| 9 | US20 Quyền riêng tư, xoá dữ liệu – nếu kịp | US01, US19 | US20 có trong Backlog (PO duyệt) · PRD US20 `Đã duyệt` · `PrivacyScreen`, `AboutScreen`, `DeleteAllDataScreen` `Xong` | PRD US20 · 3 đặc tả | `feature/US20-privacy-data` | Chưa có PRD |
-| 10 | US08 Xem lịch sử theo ngày – nếu kịp | US01 | PRD US08 `Đã duyệt` · `HistoryScreen` `Xong` | PRD US08 · đặc tả | `feature/US08-daily-history` | Chưa có PRD |
+| 5 | US07 Ghi khoản thu – **cắt nếu 01/12 dòng 1 – 3 chưa Done** | US01, US03 | PRD `US07-add-income.md` `Đã duyệt` · `AddExpenseScreen` `Xong` | PRD US07 · đặc tả · `budget-logic` 4.2 (TC7) | `feature/US07-add-income` | Done (PR #11) |
+| — | **Bản dùng thử 03/12** (ADR-03): build APK, thử cài đè giữ dữ liệu | Dòng 1 – 5 | ADR-03 `Đã chấp nhận` | ADR-03 · `technical-design.md` mục 4, 5 | — | Đang làm (`eas.json` & `app.json` xong ở PR #11; còn chạy `eas build` & thử cài đè máy thật) |
+| 6 | **Sprint 3** · US05 Nhắc ghi chép 21:00 | US01, US19 | ADR-04 · PRD US05 · `SettingsScreen` (nhắc nhở) `Xong` | PRD US05 · đặc tả · ADR-04 | `feature/US05-evening-reminder` | Chưa làm – đã có PRD & Plan |
+| 7 | **Sprint 3** · US06 Sửa / xoá giao dịch | US01, US03 | PRD US06 · `EditTransactionSheet` `Xong` | PRD US06 · đặc tả · `budget-logic` 4.1, 4.4 (TC16) | `feature/US06-edit-delete-transaction` | Chưa làm – đã có PRD & Plan |
+| 8 | **Sprint 3** · US04 Báo cáo theo danh mục | US01 | PRD US04 · `ReportScreen` `Xong` · `DonutChart` | PRD US04 · đặc tả · `budget-logic` 4.3 | `feature/US04-category-report` | Chưa làm – đã có PRD & Plan |
+| 9 | **Sprint 4 (R1.5)** · US20 Quyền riêng tư, giới thiệu & xoá toàn bộ dữ liệu | US01, US19, US05 | PRD `US20-privacy-data.md` · `PrivacyScreen`, `AboutScreen`, `DeleteAllDataScreen` | PRD US20 · 3 đặc tả · BR-129 | `feature/US20-privacy-data` | Chưa làm – đã có PRD & Plan |
+| 10 | **Sprint 4 (R1.5)** · US08 Xem lịch sử theo ngày | US01, US06 | PRD `US08-daily-history.md` · `HistoryScreen` | PRD US08 · đặc tả · `EditTransactionSheet` | `feature/US08-daily-history` | Chưa làm – đã có PRD & Plan |
+| 11 | **Sprint 4 (R1.5)** · US21 Hoàn thiện biên R1 (Q17, Q18/TC17, `NewMonth`) & dọn xoá mềm 30 ngày (`BR-91`) | US02, US03, US06 | PRD `US21-r1-polish-purge.md` · `HomeScreen` | PRD US21 · `po-decision-proposals.md` Q17, Q18 · BR-91 | `feature/US21-r1-polish-purge` | Chưa làm – đã có PRD & Plan |
+| 12 | **Sprint 4 (R2.1)** · US16 Chuỗi ngày ghi chép liên tục (Streak) | US01, US19 | PRD `US16-logging-streak.md` · `HomeScreen` (Streak) | PRD US16 · BR-125 · `listEntryDates` | `feature/US16-logging-streak` | Chưa làm – đã có PRD & Plan |
+| 13 | **Sprint 4 (R2.1)** · US10 Sao lưu & khôi phục dữ liệu (JSON/CSV) | US01, US02, US19 | ADR-05 · PRD `US10-backup-restore.md` · `BackupScreen` | PRD US10 · ADR-05 · BR-92, BR-93, BR-128, EC-23 | `feature/US10-backup-restore` | Chưa làm – đã có PRD & Plan |
+| 14 | **Sprint 5 (R2.1)** · US09a Quy tắc giao dịch định kỳ & xác nhận phát sinh | US01, US05 | PRD `US09a-recurring-rules.md` · `RecurringListScreen` | PRD US09a · E10, E11 · BR-50 – BR-55, BR-122 | `feature/US09a-recurring-rules` | Chưa làm – đã có PRD & Plan |
+| 15 | **Sprint 5 (R2.1)** · US09b Dành sẵn khoản cố định trong hạn mức ngày | US02, US03, US09a | PRD `US09b-reserve-fixed-costs.md` · Q9 | PRD US09b · BR-25 · công thức 10.2 | `feature/US09b-reserve-fixed-costs` | Chưa làm – đã có PRD & Plan |
+| 16 | **Sprint 5 (R2.1)** · US25 Báo cáo nâng cao (chi tiết danh mục, chọn kỳ quá khứ, thu–chi) | US04, US06, US07 | PRD `US25-advanced-reports.md` · `ReportCategoryDetailScreen` | PRD US25 · đặc tả · `ReportScreen` | `feature/US25-advanced-reports` | Chưa làm – đã có PRD & Plan |
+| 17 | **Sprint 6 (R2.2)** · US11 Mục tiêu tiết kiệm | US01, US02, US03 | Đặc tả M10 · PRD US11 | `data-analysis.md` E12, E13 · BR-60 – BR-63, BR-124 | `feature/US11-savings-goals` | Chưa có PRD & Plan |
+| 18 | **Sprint 6 (R2.2)** · US22a Ghi giao dịch quá khứ (≤ 60 ngày) & loại khỏi báo cáo | US01, US06, US07 | Đặc tả M2+ · PRD US22a · Q12 | `data-analysis.md` BR-12, BR-16 | `feature/US22a-past-date-entry` | Chưa có PRD & Plan |
+| 19 | **Sprint 6 (R2.2)** · US22b Chia một giao dịch vào nhiều danh mục | US01, US04, US06 | Đặc tả M2+ (`SplitCategoriesSheet`) · PRD US22b | `data-analysis.md` E07 · BR-14 | `feature/US22b-split-categories` | Chưa có PRD & Plan |
+| 20 | **Sprint 6 (R2.2)** · US24 Gắn nhãn (`#tag`), tìm kiếm & lọc giao dịch | US08, US01 | Đặc tả M15 (`TagPickerSheet`) · PRD US24 | `data-analysis.md` E08 · `HistoryScreen` | `feature/US24-tags-search-filter` | Chưa có PRD & Plan |
+| 21 | **Sprint 7 (R2.2b)** · US23 Danh mục tự tạo (2 cấp), gộp danh mục & danh mục thu | US01, US04, US07 | Đặc tả M13 · PRD US23 | `data-analysis.md` E03 R2 · BR-40 – BR-43, EC-22 | `feature/US23-custom-categories` | Chưa có PRD & Plan |
+| 22 | **Sprint 7 (R2.2b)** · US14 Hạn mức chi theo từng danh mục | US02, US04, US23 | Đặc tả M14 · PRD US14 | `data-analysis.md` E09 · BR-26, BR-27 | `feature/US14-category-budgets` | Chưa có PRD & Plan |
+| 23 | **Sprint 7 (R2.2b)** · US26 Tuỳ biến giờ nhắc, chế độ ngân sách tháng & Dark Mode | US05, US03 | Token màu tối trong `design-system` · PRD US26 | `data-analysis.md` E04 (`reminderTime`, `budgetMode`) | `feature/US26-preferences-dark-mode` | Chưa có PRD & Plan |
+| 24 | **Sprint 8a (R2.3)** · US15 Chia tiền nhóm phòng trọ & gợi ý thanh toán | US01, US03 | Đặc tả M12 · PRD US15 · Q11 | `data-analysis.md` E16 – E18 · BR-80 – BR-84, EC-19 | `feature/US15-split-group-expenses` | Chưa có PRD & Plan |
+| 25 | **Sprint 8a (R2.3)** · US12 Vay mượn bạn bè & nhắc đến hạn | US01, US05 | Kiểm chứng PV (N5) · Đặc tả M11 · PRD US12 · Q10 | `data-analysis.md` E14, E15 · BR-70 – BR-75, BR-123 | `feature/US12-friend-debts` | Chưa có PRD & Plan |
+| 26 | **Sprint 8b (R2.3)** · US13a Đa ví (tiền mặt, ngân hàng, ví điện tử) & số dư | US01, US02, US03 | Kiểm chứng PV · Đặc tả M8 · PRD US13a | `data-analysis.md` E06 · BR-24, BR-34, BR-35, EC-18 | `feature/US13a-multi-wallets` | Chưa có PRD & Plan |
+| 27 | **Sprint 8b (R2.3)** · US13b Chuyển tiền giữa ví & đối chiếu số dư (`ADJUSTMENT`) | US13a | Đặc tả M8 · PRD US13b | `data-analysis.md` BR-15, BR-30 – BR-33, BR-36, EC-17 | `feature/US13b-wallet-transfers` | Chưa có PRD & Plan |
+| 28 | **Sprint 9 (R3)** · US17a Đăng nhập không mật khẩu, thiết bị & `ConsentRecord` | ADR-06, Q14 | ADR-06 `Đã chấp nhận` · Q14 chốt · Đặc tả M16 · PRD US17a | `data-analysis.md` E20, E21, E31 · BR-105 | `feature/US17a-auth-devices` | Chưa có ADR-06 & PRD |
+| 29 | **Sprint 9 (R3)** · US17b Đồng bộ offline-first (`serverVersion`) & xung đột | US17a | ADR-06 · Đặc tả M16 · PRD US17b | `data-analysis.md` E23 · BR-100 – BR-104, EC-24, EC-25 | `feature/US17b-offline-sync` | Chưa có ADR-06 & PRD |
+| 30 | **Sprint 10 (R3)** · US17c Sổ chi tiêu chia sẻ (`OWNER/EDITOR/VIEWER`) | US17b | Đặc tả M16 · PRD US17c | `data-analysis.md` E22 · EC-26 | `feature/US17c-shared-books` | Chưa có PRD & Plan |
+| 31 | **Sprint 10 (R3)** · US17d Yêu cầu xuất / xoá tài khoản & dữ liệu cá nhân | US17a, Q14 | Q14 chốt pháp lý · Đặc tả M16 · PRD US17d | `data-analysis.md` E32 · BR-116, EC-27 | `feature/US17d-account-deletion` | Chưa có PRD & Plan |
+| 32 | **Sprint 10 (R3)** · US18a Web Admin: đăng nhập 2FA, RBAC & `AuditLog` | ADR-06 | ADR-06 · Đặc tả M17 · PRD US18a | `data-analysis.md` E24, E25 · BR-112 | `feature/US18a-admin-auth-audit` | Chưa có PRD & Plan |
+| 33 | **Sprint 11 (R3)** · US18b Web Admin: Dashboard chỉ số gộp & Hộp thư góp ý | US18a, US17b | Đặc tả M17 · PRD US18b | `data-analysis.md` E29, E30 · BR-110, BR-115, BR-130 | `feature/US18b-admin-metrics-feedback` | Chưa có PRD & Plan |
+| 34 | **Sprint 11 (R3)** · US18c Web Admin: Thông báo, `AppConfig` & Danh mục hệ thống | US18a | Đặc tả M17 · PRD US18c | `data-analysis.md` E26 – E28 · BR-113, BR-114 | `feature/US18c-admin-content-config` | Chưa có PRD & Plan |
+| 35 | **Sprint 11 (R3)** · US18d Web Admin: Hỗ trợ tài khoản & xử lý `DataRequest` | US18a, US17d | Đặc tả M17 · PRD US18d | `data-analysis.md` E20, E25, E32 · BR-111, BR-116 | `feature/US18d-admin-support-requests` | Chưa có PRD & Plan |
 
 Hai người có thể chạy song song hai dòng **không phụ thuộc nhau** (ví dụ dòng 2 và dòng 4 cùng chỉ cần US01) – mỗi người một nhánh, ghi tên vào cột Trạng thái.
 
@@ -146,6 +171,24 @@ Hai người có thể chạy song song hai dòng **không phụ thuộc nhau** 
 | D7 | Tổng hợp kết quả A4 | `user-research` | `00-research-log.md`, `05-vision.md` (A4) | T2 | Thương, Kiệt | 11/12 |
 | T2 | Kịch bản demo, báo cáo tổng kết, dàn ý slide, bản đồ skill | `demo-present` | `docs/present/demo-script.md`, `final-report.md`, `skill-usage-map.md` | Demo 13/12 | Tân (SM) + mỗi cặp | 12/12 |
 | T3 | Sprint 2 Review, Sprint 3 Planning / Review | `scrum-sprint` (4.2) | `docs/sprints/sprint-2-review.md`, `sprint-3-*.md` | — | Tân (SM) | 04/12, 12/12 |
+
+---
+
+## 4a. Lộ trình Mở rộng sau MVP (Sprint 4 – Sprint 11)
+
+Cập nhật ngày 01/12/2026: phủ toàn bộ 161 khung Figma (`M0`–`M17`) và 32 thực thể dữ liệu (`E01`–`E32`), giữ mỗi Sprint ở mức 8–13 SP (phù hợp tốc độ nhóm) và mỗi User Story ≤ 5 SP.
+
+| Sprint | Lớp | Mục tiêu Sprint (Sprint Goal) | User Story | Tổng SP | Trạng thái tài liệu | Kế hoạch chi tiết |
+| :-: | :-: | :--- | :--- | :-: | :--- | :--- |
+| **Sprint 4** | R1.5 + R2.1 | Khép kín 100% lớp R1 (riêng tư, xoá dữ liệu, lịch sử, biên Q17/Q18/BR-91), thêm sao lưu chống mất dữ liệu (EC-10) và chuỗi ngày giữ thói quen (Streak) | `US20` (2), `US08` (2), `US21` (2), `US16` (2), `US10` (5) | **13** | Đủ đặc tả, ADR-05, PRD & Plan | [sprint-4-planning.md](../sprints/sprint-4-planning.md) |
+| **Sprint 5** | R2.1 | Giải quyết triệt để điểm đau "hụt tiền trọ cuối tháng" bằng khoản định kỳ + dành sẵn (công thức 10.2) và mở rộng báo cáo đa kỳ/chi tiết danh mục | `US09a` (5), `US09b` (3), `US25` (5) | **13** | Đủ đặc tả, PRD & Plan | [sprint-5-planning.md](../sprints/sprint-5-planning.md) |
+| **Sprint 6** | R2.2 | Chiều sâu quản lý cá nhân: mục tiêu tiết kiệm (Persona Minh G2), ghi bù quá khứ & chia hoá đơn, gắn nhãn & tìm kiếm giao dịch | `US11` (5), `US22a` (2), `US22b` (3), `US24` (3) | **13** | Đã có Figma M2+/M10/M15; viết đặc tả + PRD + Plan trước khi vào Sprint | [sprint-6-to-11-roadmap.md](../sprints/sprint-6-to-11-roadmap.md) |
+| **Sprint 7** | R2.2b | Cá nhân hoá hoàn chỉnh: danh mục tự tạo 2 cấp & danh mục thu, hạn mức theo danh mục, đổi giờ nhắc, chế độ `MONTHLY_ONLY` và Dark Mode | `US23` (5), `US14` (5), `US26` (3) | **13** | Đã có Figma M13/M14; cần token Dark Mode trước US26 | [sprint-6-to-11-roadmap.md](../sprints/sprint-6-to-11-roadmap.md) |
+| **Sprint 8a** | R2.3 | Tài chính xã hội cho sinh viên ở trọ chung: chia tiền nhóm + gợi ý thanh toán, theo dõi vay mượn bạn bè | `US15` (5), `US12` (5) | **10** | Đã có Figma M11/M12; xác nhận PV giả thuyết N5 cho US12 | [sprint-6-to-11-roadmap.md](../sprints/sprint-6-to-11-roadmap.md) |
+| **Sprint 8b** | R2.3 | Đa ví (tiền mặt, ngân hàng, ví điện tử), chuyển tiền giữa ví và đối chiếu số dư thực tế (`ADJUSTMENT`) | `US13a` (5), `US13b` (3) | **8** | Đã có Figma M8; xác nhận PV nhu cầu tách ví | [sprint-6-to-11-roadmap.md](../sprints/sprint-6-to-11-roadmap.md) |
+| **Sprint 9** | R3 | Tài khoản không mật khẩu, quản lý thiết bị & đồng bộ offline-first (`serverVersion`) | `US17a` (5), `US17b` (5) | **10** | Chặn bởi **ADR-06** (Backend/Sync) & **Q14** (Pháp lý VN) | [sprint-6-to-11-roadmap.md](../sprints/sprint-6-to-11-roadmap.md) |
+| **Sprint 10** | R3 | Sổ chia sẻ phân quyền, yêu cầu xoá tài khoản & nền tảng Web Admin (2FA, RBAC, `AuditLog`) | `US17c` (5), `US17d` (3), `US18a` (5) | **13** | Chặn bởi Sprint 9 + **Q14** | [sprint-6-to-11-roadmap.md](../sprints/sprint-6-to-11-roadmap.md) |
+| **Sprint 11** | R3 | Vận hành sản phẩm: Dashboard chỉ số gộp (≥ 10 thiết bị), Góp ý, Thông báo/Feature Flag & xử lý `DataRequest` | `US18b` (5), `US18c` (5), `US18d` (5) | **15** | Chặn bởi Sprint 10 | [sprint-6-to-11-roadmap.md](../sprints/sprint-6-to-11-roadmap.md) |
 
 ---
 
