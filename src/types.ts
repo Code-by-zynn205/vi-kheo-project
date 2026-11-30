@@ -37,6 +37,7 @@ export interface Settings {
   reminderTime: string; // Mặc định 21:00.
   weekStartsOn: WeekStartsOn;
   onboardingDoneAt: string | null;
+  reminderInviteShownAt: string | null; // ISO 8601; null = chưa mời bật nhắc (US05, AC6).
 }
 
 export interface AppMeta {

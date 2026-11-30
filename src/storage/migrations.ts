@@ -39,6 +39,12 @@ const createSchemaV1 = `
   PRAGMA user_version = 1;
 `;
 
+// US05: ghi thời điểm đã mời bật nhắc để chỉ mời một lần. Chỉ thêm cột, giữ nguyên dữ liệu v1.
+const migrateV1ToV2 = `
+  ALTER TABLE settings ADD COLUMN reminder_invite_shown_at TEXT;
+  PRAGMA user_version = 2;
+`;
+
 const pendingMigrations = new WeakMap<SqlDb, Promise<void>>();
 
 export function migrate(db: SqlDb): Promise<void> {
@@ -48,7 +54,12 @@ export function migrate(db: SqlDb): Promise<void> {
   const migration = db.withTransactionAsync(async () => {
     const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
     if (!version) throw new Error('Không đọc được phiên bản cơ sở dữ liệu.');
-    if (version.user_version === 0) await db.execAsync(createSchemaV1);
+    let current = version.user_version;
+    if (current === 0) {
+      await db.execAsync(createSchemaV1);
+      current = 1;
+    }
+    if (current === 1) await db.execAsync(migrateV1ToV2);
   }).finally(() => pendingMigrations.delete(db));
 
   pendingMigrations.set(db, migration);

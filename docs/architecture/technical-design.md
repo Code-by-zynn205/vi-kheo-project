@@ -11,7 +11,7 @@ File này là nơi duy nhất ghi công nghệ, cấu trúc thư mục và lện
 | Nền tảng app | React Native qua Expo, TypeScript – chỉ Android trong MVP | Expo SDK 58 (`expo` 58.1.0), React Native 0.88.1, React 19.3.0, TypeScript 6.0.3 | ADR-01 |
 | Lưu dữ liệu và sinh UUID | SQLite trên máy qua `expo-sqlite`, UUID v4 qua `expo-crypto` | `expo-sqlite` 58.0.18, `expo-crypto` 58.0.9 | ADR-02, SPEC US01 §3.3 |
 | Unit test | Jest với preset `jest-expo`, SQLite thật qua `sql.js` | Jest 30.5.2, `jest-expo` 58.0.16, `sql.js` 1.17.0 | ADR-01 (B5), spec US01 phần A2 |
-| Thông báo 21:00 (US05) | `expo-notifications` – thông báo cục bộ, lịch cuộn 7 ngày bằng trigger `DATE` | Theo SDK 58 (tài liệu v58) | ADR-04 (Đề xuất) |
+| Thông báo 21:00 (US05) | `expo-notifications` – thông báo cục bộ, lịch cuộn 7 ngày bằng trigger `DATE` | `expo-notifications` 58.1.10 (`~58.1.10`) | ADR-04 (Đề xuất) |
 | Phát hành bản dùng thử | EAS Build, profile `preview`, file APK | — | ADR-03 (Đề xuất) |
 | Điều hướng giữa màn hình | Expo Router, thư mục `src/app` | `expo-router` 58.0.33 | Spec US01 phần A2 (26/11/2026) |
 
@@ -47,7 +47,7 @@ Kiểu dữ liệu theo `budget-logic` mục 4.1 và `docs/requirements/data-ana
 | E01 `Transaction` | `transactions` | `id TEXT PRIMARY KEY` · `type TEXT NOT NULL` · `amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999)` · `category_id TEXT` · `note TEXT CHECK (note IS NULL OR length(note) <= 100)` · `date TEXT NOT NULL` · `created_at TEXT NOT NULL` · `updated_at TEXT NOT NULL` · `deleted_at TEXT` | Chỉ mục `idx_transactions_date ON transactions(date)`. Mọi truy vấn đọc có `deleted_at IS NULL` (BR-91). `PRIMARY KEY` chặn tạo trùng (EC-11) |
 | E02 `MonthlyBudget` | `monthly_budgets` | `month TEXT PRIMARY KEY` · `amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999)` · `source TEXT NOT NULL` · `created_at TEXT NOT NULL` · `updated_at TEXT NOT NULL` | Mỗi tháng tối đa 1 bản ghi (BR-20) – đặt lại là cập nhật dòng cũ |
 | E03 `Category` | Không có bảng ở R1 | — | 6 danh mục cố định là hằng số trong `src/logic/categories.ts` (`data-analysis.md` mục 4, E03); bảng khi có R2 |
-| E04 `Settings` | `settings` | Một dòng `id = 1`: `reminder_enabled INTEGER` · `reminder_time TEXT` · `week_starts_on TEXT` · `onboarding_done_at TEXT` | Mặc định theo `data-analysis.md` E04 |
+| E04 `Settings` | `settings` | Một dòng `id = 1`: `reminder_enabled INTEGER` · `reminder_time TEXT` · `week_starts_on TEXT` · `onboarding_done_at TEXT` · `reminder_invite_shown_at TEXT` (migration v2, US05) | Mặc định theo `data-analysis.md` E04 |
 | E05 `AppMeta` | `app_meta` + `PRAGMA user_version` | Một dòng `id = 1`: `install_id TEXT` · `first_open_date TEXT`; `schemaVersion` lưu bằng `PRAGMA user_version` | `first_open_date` dùng cho `TrialInfoScreen` (BR-126) |
 
 Ghi nhiều bản ghi (xoá toàn bộ dữ liệu BR-129, khởi tạo DB lần đầu) chạy trong `withTransactionAsync` để không có bản ghi dở (EC-13, ADR-02).
@@ -98,7 +98,7 @@ Chạy từ thư mục gốc repo, trên Windows (PowerShell hoặc Git Bash).
 | `expo`, `react`, `react-native`, `typescript`, `@types/react` | Nền tảng và kiểu React | ADR-01, mẫu SDK 58 |
 | `expo-sqlite` 58.0.18 | Lưu dữ liệu | ADR-02 |
 | `jest` 30.5.2, `jest-expo` 58.0.16, `@types/jest` 30.0.0 | Unit test, chỉ `devDependencies` | ADR-01 (B5) |
-| `expo-notifications` | Nhắc 21:00 (US05) | ADR-04 (Đề xuất) |
+| `expo-notifications` 58.1.10 | Nhắc 21:00 (US05) | ADR-04 (Đề xuất) |
 | `expo-router` 58.0.33 | Điều hướng | Spec US01 phần A2 |
 | `expo-constants`, `expo-linking`, `react-native-safe-area-context`, `react-native-screens`, `react-dom` 19.3.0 | Phụ thuộc của Router và các gói Router dùng. `react-dom` khớp React để npm giải được cây phụ thuộc của Router | Mẫu SDK 58 |
 | `expo-crypto` 58.0.9 | `Crypto.randomUUID()` cho `id`, `installId` | Spec US01 phần A4 |
@@ -110,6 +110,7 @@ Chạy từ thư mục gốc repo, trên Windows (PowerShell hoặc Git Bash).
 | Ngày | Thay đổi | ADR | Người sửa |
 | :--- | :--- | :--- | :--- |
 | 26/11/2026 | Tạo bản đầu | ADR-01, ADR-02, ADR-03 | Nguyễn Diên Tiến (AI Claude Code soạn) |
+| 01/12/2026 | Ghi `expo-notifications` 58.1.10 (mục 1, 6); thêm cột `reminder_invite_shown_at` (migration v2, `PRAGMA user_version = 2`) | ADR-04 | BE & Ops Builder (AI) |
 
 ## Nguồn (đọc ngày 26/11/2026)
 

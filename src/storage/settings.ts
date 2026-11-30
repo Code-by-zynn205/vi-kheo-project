@@ -6,10 +6,11 @@ interface SettingsRow {
   reminder_time: string;
   week_starts_on: WeekStartsOn;
   onboarding_done_at: string | null;
+  reminder_invite_shown_at: string | null;
 }
 
 const selectSettings = `
-  SELECT reminder_enabled, reminder_time, week_starts_on, onboarding_done_at
+  SELECT reminder_enabled, reminder_time, week_starts_on, onboarding_done_at, reminder_invite_shown_at
   FROM settings WHERE id = 1
 `;
 
@@ -31,6 +32,7 @@ export async function getSettings(): Promise<Settings> {
     reminderTime: row.reminder_time,
     weekStartsOn: row.week_starts_on,
     onboardingDoneAt: row.onboarding_done_at,
+    reminderInviteShownAt: row.reminder_invite_shown_at,
   };
 }
 
@@ -42,7 +44,8 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
        reminder_enabled = COALESCE(?, reminder_enabled),
        reminder_time = COALESCE(?, reminder_time),
        week_starts_on = COALESCE(?, week_starts_on),
-       onboarding_done_at = CASE WHEN ? = 1 THEN ? ELSE onboarding_done_at END
+       onboarding_done_at = CASE WHEN ? = 1 THEN ? ELSE onboarding_done_at END,
+       reminder_invite_shown_at = CASE WHEN ? = 1 THEN ? ELSE reminder_invite_shown_at END
      WHERE id = 1`,
     [
       patch.reminderEnabled === undefined ? null : Number(patch.reminderEnabled),
@@ -50,6 +53,8 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
       patch.weekStartsOn ?? null,
       Number(patch.onboardingDoneAt !== undefined),
       patch.onboardingDoneAt ?? null,
+      Number(patch.reminderInviteShownAt !== undefined),
+      patch.reminderInviteShownAt ?? null,
     ],
   );
 }
