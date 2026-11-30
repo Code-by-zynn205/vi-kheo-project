@@ -1,6 +1,6 @@
 import { usePreventRemove, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, ScrollView, StyleSheet, View, type HostInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AmountInput } from '@/components/AmountInput';
 import { Button } from '@/components/Button';
@@ -13,9 +13,10 @@ import { TopBar } from '@/components/TopBar';
 import { applyAmountKey, canSaveAmount, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
 import { DEFAULT_EXPENSE_CATEGORY } from '@/logic/categories';
 import { createTransaction } from '@/logic/createTransaction';
+import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { saveTransaction } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
-import { spacing } from '@/theme/spacing';
+import { radius, spacing } from '@/theme/spacing';
 import type { CategoryId } from '@/types';
 import { formatMoney } from '@/utils/formatMoney';
 
@@ -40,9 +41,18 @@ export function AddExpenseScreen() {
   // Khoá đồng bộ chống bấm Lưu hai lần trước khi state kịp cập nhật (EC-11).
   const savingRef = useRef(false);
   const repeatRef = useRef<(() => void) | undefined>(undefined);
+  const amountRef = useRef<HostInstance>(null);
   const amountErrorTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => () => clearTimeout(amountErrorTimer.current), []);
+
+  // AC1: ô số tiền là ô nhập hiện tại ngay khi mở. Đặt focus truy cập cho ô này; không mở bàn phím hệ thống
+  // (số tiền nhập bằng NumericKeypad hiện sẵn).
+  useEffect(() => {
+    if (typeof findNodeHandle !== 'function' || typeof AccessibilityInfo?.setAccessibilityFocus !== 'function') return;
+    const node = amountRef.current ? findNodeHandle(amountRef.current) : null;
+    if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+  }, []);
 
   // Mọi đường đóng (nút X, nút Back của máy, vuốt xuống) đi qua đây: có số tiền thì hỏi trước (AC12).
   const disablePrevention = usePreventRemove(!leaving && (amount > 0 || saving), ({ repeat }) => {
@@ -71,6 +81,8 @@ export function AddExpenseScreen() {
   }, []);
 
   const onClose = () => router.back();
+  // Vuốt xuống đi chung đường đóng với nút X (usePreventRemove quyết định hỏi hay đóng ngay).
+  const swipeHandlers = useSwipeDownToClose(onClose);
 
   const onDiscard = () => {
     setConfirmOpen(false);
@@ -104,14 +116,17 @@ export function AddExpenseScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <TopBar variant="sheet" title="Ghi khoản chi" onClose={onClose} />
+      <View {...swipeHandlers}>
+        <View style={styles.handle} />
+        <TopBar variant="sheet" title="Ghi khoản chi" onClose={onClose} />
+      </View>
 
       <ScrollView
         style={styles.body}
         contentContainerStyle={styles.bodyContent}
         keyboardShouldPersistTaps="handled"
       >
-        <AmountInput amount={amount} tone="expense" error={amountError} />
+        <AmountInput ref={amountRef} amount={amount} tone="expense" error={amountError} focused={!noteFocused} />
         <QuickCategoryChip value={categoryId} onChange={setCategoryId} />
         <NoteInput
           value={note}
@@ -155,6 +170,14 @@ export function AddExpenseScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
+  handle: {
+    alignSelf: 'center',
+    width: 36,
+    height: 4,
+    marginTop: spacing.sm,
+    borderRadius: radius.pill,
+    backgroundColor: colors.border,
+  },
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: spacing.page, paddingBottom: spacing.lg, gap: spacing.lg },
   footer: { paddingHorizontal: spacing.page, paddingBottom: spacing.sm, gap: spacing.sm },
