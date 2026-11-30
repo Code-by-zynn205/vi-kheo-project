@@ -97,8 +97,16 @@ jest.mock('@/storage/appMeta', () => ({ ensureAppMeta: jest.fn() }));
 jest.mock('@/storage/budgets', () => ({ getBudget: jest.fn() }));
 jest.mock('@/storage/db', () => ({ initStorage: jest.fn() }));
 jest.mock('@/storage/openAppDb', () => ({ openAppDb: jest.fn() }));
+jest.mock('@/reminder/scheduler', () => ({
+  syncReminders: jest.fn().mockResolvedValue(undefined),
+  subscribeReminderTap: jest.fn(() => () => {}),
+}));
 jest.mock('@/storage/settings', () => ({ getSettings: jest.fn() }));
-jest.mock('@/storage/transactions', () => ({ listTransactions: jest.fn(), saveTransaction: jest.fn() }));
+jest.mock('@/storage/transactions', () => ({
+  countAllTransactions: jest.fn().mockResolvedValue(0),
+  listTransactions: jest.fn(),
+  saveTransaction: jest.fn(),
+}));
 
 const { AccessibilityInfo, AppState, findNodeHandle, PanResponder, View } = jest.requireMock('react-native');
 const { useRouter, useLocalSearchParams, usePreventRemove } = jest.requireMock('expo-router');

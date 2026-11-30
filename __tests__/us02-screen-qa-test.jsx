@@ -60,6 +60,10 @@ jest.mock('react-native', () => {
 });
 
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: ({ children }) => <div>{children}</div> }));
+jest.mock('@/reminder/scheduler', () => ({
+  syncReminders: jest.fn().mockResolvedValue(undefined),
+  subscribeReminderTap: jest.fn(() => () => {}),
+}));
 jest.mock('@/hooks/useAppBootstrap', () => ({ useAppBootstrap: () => ({ status: 'ready', retry: jest.fn() }) }));
 jest.mock('@/storage/budgets', () => ({
   getBudget: jest.fn(), getPreviousBudget: jest.fn(), setBudget: jest.fn(), saveOnboardingBudget: jest.fn(),
