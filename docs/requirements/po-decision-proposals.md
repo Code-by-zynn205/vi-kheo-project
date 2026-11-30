@@ -19,9 +19,15 @@ Mã câu hỏi theo `docs/requirements/data-analysis.md` mục 13; Q15, Q16 là 
 | Q8 | Bỏ nhắc nếu hôm nay đã ghi? | Có | | |
 | Q15 | Xoá: hộp xác nhận hay nút Hoàn tác? | Hoàn tác 8 giây, bỏ hộp xác nhận | | |
 | Q16 | Nhắc 21:00 chính xác tới đâu? | Khoảng 21:00 – 22:00 | | |
-| Q17 | `OUT_OF_BUDGET` có hiện số tiền đã vượt không? (đặc tả hiện có: `0đ` + "Đã dùng hết ngân sách tháng") | Có: "Đã vượt ngân sách tháng <số tiền>" | | |
-| Q18 | Hạn mức = 0 mà đã chi: `WARNING` hay `OVER`? | `OVER` khi đã chi > 0; thêm TC17 | | |
-| Q19 | Thanh "đã dùng x%": làm tròn thế nào, mẫu số có cộng khoản thu không? | Làm tròn gần nhất (như báo cáo); mẫu số = ngân sách + tổng thu tháng | | |
+| Q17 | `OUT_OF_BUDGET` có hiện số tiền đã vượt không? (đặc tả hiện có: `0đ` + "Đã dùng hết ngân sách tháng") | Có: "Đã vượt ngân sách tháng <số tiền>" | Áp dụng ở US21 (chủ dự án duyệt đề xuất 01/12) | 01/12/2026 |
+| Q18 | Hạn mức = 0 mà đã chi: `WARNING` hay `OVER`? | `OVER` khi đã chi > 0; thêm TC17 | Áp dụng ở US21 (chủ dự án duyệt đề xuất 01/12) | 01/12/2026 |
+| Q19 | Thanh "đã dùng x%": làm tròn thế nào, mẫu số có cộng khoản thu không? | Làm tròn gần nhất (như báo cáo); mẫu số = ngân sách + tổng thu tháng | Đã áp dụng ở US03 (PR #10) | 01/12/2026 |
+| Q9 | R2 có "dành sẵn" khoản cố định (BR-25, công thức 10.2)? | Có – bật tuỳ chọn trên `BudgetScreen` (US09b) | Theo đề xuất (chủ dự án duyệt lộ trình R2 01/12) | 01/12/2026 |
+| Q10 | Vay nợ có tính vào hạn mức ngày không (BR-72)? | Không (US12) | Theo đề xuất (chủ dự án duyệt lộ trình R2 01/12) | 01/12/2026 |
+| Q11 | Chia tiền nhóm: phần dư làm tròn cộng cho người trả (BR-80)? | Có (US15) | Theo đề xuất (chủ dự án duyệt lộ trình R2 01/12) | 01/12/2026 |
+| Q12 | Giữ giới hạn 60 ngày cho ghi khoản quá khứ (BR-12)? | Có (US22a) | Theo đề xuất (chủ dự án duyệt lộ trình R2 01/12) | 01/12/2026 |
+| Q20 | Xác nhận xoá toàn bộ dữ liệu (`US20`, BR-129): chỉ nhận `XOÁ` hay nhận cả `XOA` không dấu? | Chấp nhận `XOÁ` (và `XOA` không dấu nếu bàn phím không gõ dấu — viết hoa, bỏ khoảng trắng đầu/cuối) | Theo đề xuất (chủ dự án duyệt 01/12) | 01/12/2026 |
+| Q14 | Thời hạn xoá hẳn dữ liệu & căn cứ pháp lý VN cho R3 | `Cần kiểm chứng` trước khi code Sprint 9–11 | Chưa chốt – chặn R3 | — |
 
 ---
 

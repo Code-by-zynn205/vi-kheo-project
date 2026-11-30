@@ -35,6 +35,8 @@
 | Trống | Hôm nay chưa có khoản nào | Mục 3 thay bằng `EmptyState`: "Chưa có khoản chi nào hôm nay" + nút "+ Ghi khoản chi" |
 | Có khoản thu hôm nay | Có `INCOME` hôm nay | Khoản thu hiện trong danh sách với `+1.200.000đ` màu `--color-success-text`; tổng mục 3 chỉ cộng khoản chi |
 | Lỗi đọc dữ liệu | Không đọc được dữ liệu trên máy | `EmptyState`: "Không tải được dữ liệu. Thử mở lại app." + nút "Thử lại" |
+| Tháng mới (`NewMonth` – US21) | Sang tháng mới chưa có ngân sách, tháng trước có ngân sách | Trong `DailyAllowanceCard` (`NO_BUDGET`), hiện thêm gợi ý "Tháng trước bạn đặt <số tiền>" cùng nút "Đặt ngân sách tháng" |
+| Chuỗi ngày (`Streak` – US16) | Có ≥ 1 ngày ghi liên tiếp (BR-125) | Thẻ gọn `StreakCard` dưới `DailyAllowanceCard`: "Chuỗi <n> ngày ghi chép liên tiếp" (tính tới hôm qua nếu hôm nay chưa ghi) |
 
 ## 3. Thao tác
 
