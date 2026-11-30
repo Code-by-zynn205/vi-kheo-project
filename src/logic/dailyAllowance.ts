@@ -1,4 +1,6 @@
-import { daysInMonth, monthOf } from '@/utils/date';
+import { sumByType } from '@/logic/sums';
+import type { MonthlyBudget, Transaction } from '@/types';
+import { addDays, daysInMonth, monthOf } from '@/utils/date';
 
 export interface DayLimitInput {
   budget: number; // integer VND >= 0
@@ -22,4 +24,79 @@ export function computeDayLimit(input: DayLimitInput): DayLimitResult {
     fundAtStartOfDay <= 0 ? 0 : Math.floor(Math.floor(fundAtStartOfDay / daysLeft) / 1000) * 1000;
 
   return { fundAtStartOfDay, daysLeft, dayLimit };
+}
+
+export type DailyAllowanceStatus = 'SAFE' | 'WARNING' | 'OVER' | 'OUT_OF_BUDGET' | 'NO_BUDGET';
+
+export interface DailyAllowanceInput {
+  budget: MonthlyBudget | null;
+  transactions: readonly Transaction[];
+  today: string; // 'YYYY-MM-DD'
+}
+
+export interface DailyAllowance {
+  status: DailyAllowanceStatus;
+  dayLimit: number | null; // null với NO_BUDGET và OUT_OF_BUDGET
+  remainingToday: number | null; // null với NO_BUDGET; 0 với OUT_OF_BUDGET; âm với OVER
+  overBy: number; // > 0 chỉ khi status === 'OVER', ngược lại 0
+}
+
+export interface MonthUsageInput {
+  budget: number; // integer VND
+  incomeThisMonth: number; // integer VND >= 0
+  spentThisMonth: number; // integer VND >= 0
+}
+
+export interface MonthUsage {
+  percent: number; // Math.round(used * 100 / base); 0 nếu base <= 0 (không chia cho 0)
+  used: number; // spentThisMonth
+  base: number; // budget + incomeThisMonth
+}
+
+/** Số tiền hôm nay còn được tiêu và trạng thái (budget-logic §4.2). Hàm thuần, không đọc giờ hệ thống. */
+export function computeDailyAllowance(input: DailyAllowanceInput): DailyAllowance {
+  const { budget, transactions, today } = input;
+  if (budget === null) {
+    return { status: 'NO_BUDGET', dayLimit: null, remainingToday: null, overBy: 0 };
+  }
+
+  const month = monthOf(today);
+  const monthStart = `${month}-01`;
+  const monthEnd = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
+  const spentBeforeToday =
+    today === monthStart ? 0 : sumByType(transactions, 'EXPENSE', monthStart, addDays(today, -1));
+  const spentToday = sumByType(transactions, 'EXPENSE', today, today);
+  const incomeThisMonth = sumByType(transactions, 'INCOME', monthStart, monthEnd);
+
+  const { fundAtStartOfDay, dayLimit } = computeDayLimit({
+    budget: budget.amount,
+    incomeThisMonth,
+    spentBeforeToday,
+    today,
+  });
+
+  if (fundAtStartOfDay <= 0) {
+    return { status: 'OUT_OF_BUDGET', dayLimit: null, remainingToday: 0, overBy: 0 };
+  }
+
+  const remainingToday = dayLimit - spentToday;
+  // So sánh số nguyên để tránh sai số dấu phẩy động. dayLimit === 0 quy ước tỷ lệ = 1 → WARNING.
+  if (dayLimit === 0) {
+    return { status: 'WARNING', dayLimit, remainingToday, overBy: 0 };
+  }
+  if (spentToday * 10 < dayLimit * 7) {
+    return { status: 'SAFE', dayLimit, remainingToday, overBy: 0 };
+  }
+  if (spentToday <= dayLimit) {
+    return { status: 'WARNING', dayLimit, remainingToday, overBy: 0 };
+  }
+  return { status: 'OVER', dayLimit, remainingToday, overBy: spentToday - dayLimit };
+}
+
+/** Tỷ lệ ngân sách tháng đã dùng; không chia cho 0, trên 100% giữ đúng số %. */
+export function computeMonthUsage(input: MonthUsageInput): MonthUsage {
+  const base = input.budget + input.incomeThisMonth;
+  const used = input.spentThisMonth;
+  const percent = base <= 0 ? 0 : Math.round((used * 100) / base);
+  return { percent, used, base };
 }
