@@ -8,6 +8,7 @@ import { ensureAppMeta } from '@/storage/appMeta';
 import { getBudget } from '@/storage/budgets';
 import { initStorage } from '@/storage/db';
 import { openAppDb } from '@/storage/openAppDb';
+import { getSettings } from '@/storage/settings';
 import { listTransactions, saveTransaction } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
 
@@ -96,6 +97,7 @@ jest.mock('@/storage/appMeta', () => ({ ensureAppMeta: jest.fn() }));
 jest.mock('@/storage/budgets', () => ({ getBudget: jest.fn() }));
 jest.mock('@/storage/db', () => ({ initStorage: jest.fn() }));
 jest.mock('@/storage/openAppDb', () => ({ openAppDb: jest.fn() }));
+jest.mock('@/storage/settings', () => ({ getSettings: jest.fn() }));
 jest.mock('@/storage/transactions', () => ({ listTransactions: jest.fn(), saveTransaction: jest.fn() }));
 
 const { AccessibilityInfo, AppState, findNodeHandle, PanResponder, View } = jest.requireMock('react-native');
@@ -131,6 +133,7 @@ beforeEach(() => {
   listTransactions.mockReset().mockResolvedValue([]);
   saveTransaction.mockReset().mockResolvedValue(undefined);
   openAppDb.mockReset().mockResolvedValue({});
+  getSettings.mockReset().mockResolvedValue({ onboardingDoneAt: '2026-11-01T02:00:00.000Z' });
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -406,12 +409,12 @@ test('AC6/AC15/AC17: Home tiêu thụ saved=1, thử đọc lại và làm mới
   expect(container.textContent).toContain('Đã lưu');
   expect(router.setParams).toHaveBeenCalledWith({ saved: undefined });
   await press('Thử lại');
-  expect(listTransactions).toHaveBeenLastCalledWith('2026-11-30', '2026-11-30');
+  expect(listTransactions).toHaveBeenLastCalledWith('2026-11-01', '2026-11-30');
   expect(container.textContent).toContain('Thứ Hai, 30/11');
   expect(container.textContent).toContain('Chưa có khoản chi nào hôm nay');
 
   await act(async () => jest.advanceTimersByTime(2000));
-  expect(listTransactions).toHaveBeenLastCalledWith('2026-12-01', '2026-12-01');
+  expect(listTransactions).toHaveBeenLastCalledWith('2026-12-01', '2026-12-31');
   expect(container.textContent).toContain('Thứ Ba, 01/12');
   await act(async () => jest.advanceTimersByTime(6000));
   expect(container.textContent).not.toContain('Đã lưu');
@@ -420,7 +423,8 @@ test('AC6/AC15/AC17: Home tiêu thụ saved=1, thử đọc lại và làm mới
   const [event, onAppStateChange] = AppState.addEventListener.mock.lastCall;
   expect(event).toBe('change');
   await act(async () => onAppStateChange('active'));
-  expect(listTransactions).toHaveBeenLastCalledWith('2026-12-02', '2026-12-02');
+  expect(listTransactions).toHaveBeenCalledTimes(4);
+  expect(listTransactions).toHaveBeenLastCalledWith('2026-12-01', '2026-12-31');
   expect(container.textContent).toContain('Thứ Tư, 02/12');
 });
 
@@ -437,7 +441,7 @@ test('AC15/EC-02: ngày mới trên Home không đi kèm giao dịch ngày cũ k
   jest.setSystemTime(new Date(2026, 11, 1, 0, 0, 1));
   const [, onAppStateChange] = AppState.addEventListener.mock.lastCall;
   await act(async () => onAppStateChange('active'));
-  expect(listTransactions).toHaveBeenLastCalledWith('2026-12-01', '2026-12-01');
+  expect(listTransactions).toHaveBeenLastCalledWith('2026-12-01', '2026-12-31');
   const whileReading = container.textContent;
   await act(async () => finishRead([]));
   expect(container.textContent).toContain('Chưa có khoản chi nào hôm nay');
@@ -457,12 +461,12 @@ test('AC15/EC-02: truy vấn muộn của ngày cũ không thay kết quả mớ
   listTransactions.mockResolvedValueOnce([newExpense]);
   jest.setSystemTime(oldDay);
   await act(async () => root.render(<HomeScreen />));
-  expect(listTransactions).toHaveBeenLastCalledWith('2026-11-30', '2026-11-30');
+  expect(listTransactions).toHaveBeenLastCalledWith('2026-11-01', '2026-11-30');
 
   jest.setSystemTime(newDay);
   const [, onAppStateChange] = AppState.addEventListener.mock.lastCall;
   await act(async () => onAppStateChange('active'));
-  expect(listTransactions).toHaveBeenLastCalledWith('2026-12-01', '2026-12-01');
+  expect(listTransactions).toHaveBeenLastCalledWith('2026-12-01', '2026-12-31');
   expect(container.textContent).toContain('Khoản ngày mới');
   await act(async () => finishOldRead([oldExpense]));
   expect(container.textContent).toContain('Thứ Ba, 01/12');

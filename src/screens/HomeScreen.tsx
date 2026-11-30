@@ -24,8 +24,8 @@ const LIST_BOTTOM_PADDING = FAB_HEIGHT + spacing.lg * 2;
 
 /**
  * HomeScreen: thanh trên (+ icon cài đặt, US19) + "Chi tiêu hôm nay" + nút nổi (US01);
- * thẻ `NO_BUDGET` khi chưa đặt ngân sách tháng (US02).
- * Chưa có thẻ hạn mức SAFE/WARNING/OVER/OUT_OF_BUDGET (US03), lịch sử (US08).
+ * thẻ hạn mức `DailyAllowanceCard` đủ 5 trạng thái (US02 `NO_BUDGET`, US03 còn lại).
+ * Chưa có lịch sử (US08).
  */
 export function HomeScreen() {
   const router = useRouter();
@@ -56,11 +56,12 @@ export function HomeScreen() {
   const hasError = bootstrap.status === 'error' || data.status === 'error';
   const retry = bootstrap.status === 'error' ? bootstrap.retry : data.reload;
 
-  // US02: chưa có ngân sách tháng này thì thay thẻ hạn mức bằng lời mời đặt ngân sách (AC6).
-  const noBudgetCard =
-    data.status === 'ok' && data.budget === null ? (
+  // US02 + US03: thẻ hạn mức luôn hiện khi đã đọc xong; tự là NO_BUDGET khi chưa có ngân sách tháng (AC6)
+  // hoặc một trong SAFE / WARNING / OVER / OUT_OF_BUDGET khi đã có (AC2 – AC5).
+  const allowanceCard =
+    data.status === 'ok' ? (
       <View style={styles.cardSlot}>
-        <DailyAllowanceCard status="NO_BUDGET" onSetBudget={openBudget} />
+        <DailyAllowanceCard allowance={data.allowance} monthUsage={data.monthUsage} onSetBudget={openBudget} />
       </View>
     ) : null;
 
@@ -85,7 +86,7 @@ export function HomeScreen() {
       ) : data.status === 'ok' ? (
         data.items.length === 0 ? (
           <View style={styles.emptyWrap}>
-            {noBudgetCard}
+            {allowanceCard}
             <EmptyState message="Chưa có khoản chi nào hôm nay" actionLabel="+ Ghi khoản chi" onAction={openAdd} />
           </View>
         ) : (
@@ -96,7 +97,7 @@ export function HomeScreen() {
             ItemSeparatorComponent={Separator}
             ListHeaderComponent={
               <>
-                {noBudgetCard}
+                {allowanceCard}
                 <SectionHeader totalExpense={data.totalExpense} />
               </>
             }

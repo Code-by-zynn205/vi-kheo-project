@@ -1,0 +1,309 @@
+import { computeDailyAllowance, computeMonthUsage } from '@/logic/dailyAllowance';
+import type { MonthlyBudget, Transaction, TransactionType } from '@/types';
+
+// Số liệu lấy đúng từ budget-logic §4.4 (tháng 11/2026 có 30 ngày, tháng 2/2027 có 28 ngày).
+let seq = 0;
+
+function tx(type: TransactionType, amount: number, date: string, deletedAt: string | null = null): Transaction {
+  seq += 1;
+  return {
+    id: `tx-${seq}`,
+    type,
+    amount,
+    categoryId: type === 'EXPENSE' ? 'an_uong' : null,
+    date,
+    createdAt: '2026-11-01T00:00:00.000Z',
+    updatedAt: '2026-11-01T00:00:00.000Z',
+    deletedAt,
+  };
+}
+
+const expense = (amount: number, date: string, deletedAt: string | null = null) =>
+  tx('EXPENSE', amount, date, deletedAt);
+const income = (amount: number, date: string, deletedAt: string | null = null) =>
+  tx('INCOME', amount, date, deletedAt);
+
+function budgetOf(amount: number, month: string): MonthlyBudget {
+  return {
+    month,
+    amount,
+    source: 'MANUAL',
+    createdAt: `${month}-01T00:00:00.000Z`,
+    updatedAt: `${month}-01T00:00:00.000Z`,
+  };
+}
+
+describe('computeDailyAllowance (budget-logic §4.2, §4.4)', () => {
+  test('TC1: 3.000.000, ngày 01/11, chưa chi → hạn mức 100.000, còn 100.000, SAFE', () => {
+    expect(
+      computeDailyAllowance({ budget: budgetOf(3_000_000, '2026-11'), transactions: [], today: '2026-11-01' }),
+    ).toStrictEqual({ status: 'SAFE', dayLimit: 100_000, remainingToday: 100_000, overBy: 0 });
+  });
+
+  test('TC2: ngày 01/11, chi hôm nay 47.000 → còn 53.000, SAFE', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [expense(47_000, '2026-11-01')],
+        today: '2026-11-01',
+      }),
+    ).toStrictEqual({ status: 'SAFE', dayLimit: 100_000, remainingToday: 53_000, overBy: 0 });
+  });
+
+  test('TC3: ngày 16/11, chi trước 1.800.000, chi hôm nay 60.000 → hạn mức 80.000, còn 20.000, WARNING', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [expense(1_000_000, '2026-11-03'), expense(800_000, '2026-11-15'), expense(60_000, '2026-11-16')],
+        today: '2026-11-16',
+      }),
+    ).toStrictEqual({ status: 'WARNING', dayLimit: 80_000, remainingToday: 20_000, overBy: 0 });
+  });
+
+  test('TC4: ngày 16/11, chi hôm nay 95.000 → còn −15.000, vượt 15.000, OVER', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [expense(1_800_000, '2026-11-10'), expense(95_000, '2026-11-16')],
+        today: '2026-11-16',
+      }),
+    ).toStrictEqual({ status: 'OVER', dayLimit: 80_000, remainingToday: -15_000, overBy: 15_000 });
+  });
+
+  test('TC5: ngày 25/11, chi trước 3.100.000 → quỹ âm, OUT_OF_BUDGET, còn 0, hạn mức null', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [expense(3_100_000, '2026-11-20')],
+        today: '2026-11-25',
+      }),
+    ).toStrictEqual({ status: 'OUT_OF_BUDGET', dayLimit: null, remainingToday: 0, overBy: 0 });
+  });
+
+  test('TC6: 2.500.000, ngày 10/11, chi trước 700.000 → 85.714 làm tròn xuống 85.000, SAFE', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(2_500_000, '2026-11'),
+        transactions: [expense(700_000, '2026-11-05')],
+        today: '2026-11-10',
+      }),
+    ).toStrictEqual({ status: 'SAFE', dayLimit: 85_000, remainingToday: 85_000, overBy: 0 });
+  });
+
+  test('TC7: 2.500.000 + thu 1.200.000, ngày 16/11, chi trước 2.000.000 → 113.333 làm tròn xuống 113.000, SAFE', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(2_500_000, '2026-11'),
+        transactions: [income(1_200_000, '2026-11-12'), expense(2_000_000, '2026-11-14')],
+        today: '2026-11-16',
+      }),
+    ).toStrictEqual({ status: 'SAFE', dayLimit: 113_000, remainingToday: 113_000, overBy: 0 });
+  });
+
+  test('TC8: ngày 30/11 (ngày cuối tháng), chi trước 2.950.000 → hạn mức 50.000, SAFE', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [expense(2_950_000, '2026-11-29')],
+        today: '2026-11-30',
+      }),
+    ).toStrictEqual({ status: 'SAFE', dayLimit: 50_000, remainingToday: 50_000, overBy: 0 });
+  });
+
+  test('TC9: 2.800.000, ngày 01/02/2027 (tháng 28 ngày) → hạn mức 100.000, SAFE', () => {
+    expect(
+      computeDailyAllowance({ budget: budgetOf(2_800_000, '2027-02'), transactions: [], today: '2027-02-01' }),
+    ).toStrictEqual({ status: 'SAFE', dayLimit: 100_000, remainingToday: 100_000, overBy: 0 });
+  });
+
+  test('TC10: chưa đặt ngân sách → NO_BUDGET, mọi số null / 0', () => {
+    expect(
+      computeDailyAllowance({ budget: null, transactions: [expense(50_000, '2026-12-01')], today: '2026-12-01' }),
+    ).toStrictEqual({ status: 'NO_BUDGET', dayLimit: null, remainingToday: null, overBy: 0 });
+  });
+
+  test('TC11: ngày 02/11, chi trước 2.990.000 (đặt ngân sách muộn) → hạn mức 0 (344 làm tròn xuống), còn 0, WARNING', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [expense(2_990_000, '2026-11-01')],
+        today: '2026-11-02',
+      }),
+    ).toStrictEqual({ status: 'WARNING', dayLimit: 0, remainingToday: 0, overBy: 0 });
+  });
+
+  test('AC10: khoản chi và khoản thu đã xoá mềm (deletedAt !== null) bị bỏ qua', () => {
+    const deletedAt = '2026-11-16T10:00:00.000Z';
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [
+          expense(1_800_000, '2026-11-10'),
+          expense(500_000, '2026-11-12', deletedAt), // chi trước đã xoá → không trừ vào quỹ
+          expense(95_000, '2026-11-16', deletedAt), // chi hôm nay đã xoá → không tính
+          expense(60_000, '2026-11-16'),
+          income(900_000, '2026-11-14', deletedAt), // thu đã xoá → không cộng vào quỹ
+        ],
+        today: '2026-11-16',
+      }),
+    ).toStrictEqual({ status: 'WARNING', dayLimit: 80_000, remainingToday: 20_000, overBy: 0 });
+  });
+
+  test('chỉ tính giao dịch trong tháng của today; chi ngày sau today hoặc tháng khác không ảnh hưởng', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [
+          expense(900_000, '2026-10-31'), // tháng trước
+          expense(900_000, '2026-12-01'), // tháng sau
+          income(900_000, '2026-10-20'), // thu tháng trước
+          expense(900_000, '2026-11-20'), // sau today → không phải chi hôm nay, không phải chi trước hôm nay
+        ],
+        today: '2026-11-01',
+      }),
+    ).toStrictEqual({ status: 'SAFE', dayLimit: 100_000, remainingToday: 100_000, overBy: 0 });
+  });
+
+  test('khoản thu của tháng (kể cả ngày sau today) được cộng vào quỹ đầu ngày', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [income(300_000, '2026-11-01')],
+        today: '2026-11-01',
+      }),
+    ).toStrictEqual({ status: 'SAFE', dayLimit: 110_000, remainingToday: 110_000, overBy: 0 });
+  });
+
+  describe('Review Focus #1 — tỷ lệ đúng 0,7 → WARNING (so sánh số nguyên)', () => {
+    const base = { budget: budgetOf(3_000_000, '2026-11'), today: '2026-11-01' };
+
+    test('chi 70.000 / hạn mức 100.000 (đúng 0,7) → WARNING', () => {
+      expect(computeDailyAllowance({ ...base, transactions: [expense(70_000, '2026-11-01')] })).toStrictEqual({
+        status: 'WARNING',
+        dayLimit: 100_000,
+        remainingToday: 30_000,
+        overBy: 0,
+      });
+    });
+
+    test('chi 69.000 / hạn mức 100.000 (< 0,7) → SAFE', () => {
+      expect(computeDailyAllowance({ ...base, transactions: [expense(69_000, '2026-11-01')] }).status).toBe('SAFE');
+    });
+  });
+
+  describe('Review Focus #2 — tỷ lệ đúng 1 → WARNING, còn 0', () => {
+    const base = { budget: budgetOf(3_000_000, '2026-11'), today: '2026-11-01' };
+
+    test('chi 100.000 / hạn mức 100.000 → WARNING, remainingToday 0, overBy 0', () => {
+      expect(computeDailyAllowance({ ...base, transactions: [expense(100_000, '2026-11-01')] })).toStrictEqual({
+        status: 'WARNING',
+        dayLimit: 100_000,
+        remainingToday: 0,
+        overBy: 0,
+      });
+    });
+
+    test('chi 101.000 / hạn mức 100.000 (> 1) → OVER, overBy 1.000', () => {
+      expect(computeDailyAllowance({ ...base, transactions: [expense(101_000, '2026-11-01')] })).toStrictEqual({
+        status: 'OVER',
+        dayLimit: 100_000,
+        remainingToday: -1_000,
+        overBy: 1_000,
+      });
+    });
+  });
+
+  describe('Review Focus #3 — khoản thu hôm nay đẩy quỹ từ ≤ 0 lên > 0 thì rời OUT_OF_BUDGET', () => {
+    const budget = budgetOf(3_000_000, '2026-11');
+    const spent = expense(3_100_000, '2026-11-20');
+
+    test('trước khi có khoản thu: quỹ −100.000 → OUT_OF_BUDGET', () => {
+      expect(computeDailyAllowance({ budget, transactions: [spent], today: '2026-11-25' }).status).toBe(
+        'OUT_OF_BUDGET',
+      );
+    });
+
+    test('thêm khoản thu 500.000 ngày hôm nay: quỹ 400.000 / 6 ngày → hạn mức 66.000, SAFE', () => {
+      expect(
+        computeDailyAllowance({ budget, transactions: [spent, income(500_000, '2026-11-25')], today: '2026-11-25' }),
+      ).toStrictEqual({ status: 'SAFE', dayLimit: 66_000, remainingToday: 66_000, overBy: 0 });
+    });
+
+    test('quỹ đúng 0 (thu bù vừa đủ) vẫn là OUT_OF_BUDGET', () => {
+      expect(
+        computeDailyAllowance({
+          budget,
+          transactions: [spent, income(100_000, '2026-11-25')],
+          today: '2026-11-25',
+        }),
+      ).toStrictEqual({ status: 'OUT_OF_BUDGET', dayLimit: null, remainingToday: 0, overBy: 0 });
+    });
+  });
+
+  test('hạn mức hôm nay = 0 mà vẫn có chi hôm nay → WARNING (tỷ lệ quy ước = 1), remainingToday âm, overBy 0', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [expense(2_990_000, '2026-11-01'), expense(5_000, '2026-11-02')],
+        today: '2026-11-02',
+      }),
+    ).toStrictEqual({ status: 'WARNING', dayLimit: 0, remainingToday: -5_000, overBy: 0 });
+  });
+
+  test('hàm thuần: không thay đổi mảng transactions đầu vào', () => {
+    const transactions = Object.freeze([expense(47_000, '2026-11-01')]);
+    expect(() =>
+      computeDailyAllowance({ budget: budgetOf(3_000_000, '2026-11'), transactions, today: '2026-11-01' }),
+    ).not.toThrow();
+  });
+});
+
+describe('computeMonthUsage (Q19 đề xuất + Review Focus #4)', () => {
+  test('53%: ngân sách 3.000.000, chi 1.590.000 → percent 53', () => {
+    expect(computeMonthUsage({ budget: 3_000_000, incomeThisMonth: 0, spentThisMonth: 1_590_000 })).toStrictEqual({
+      percent: 53,
+      used: 1_590_000,
+      base: 3_000_000,
+    });
+  });
+
+  test('100%: chi đúng bằng ngân sách → percent 100', () => {
+    expect(computeMonthUsage({ budget: 3_000_000, incomeThisMonth: 0, spentThisMonth: 3_000_000 }).percent).toBe(100);
+  });
+
+  test('120%: chi vượt ngân sách giữ đúng số % (không chặn ở 100)', () => {
+    expect(computeMonthUsage({ budget: 3_000_000, incomeThisMonth: 0, spentThisMonth: 3_600_000 })).toStrictEqual({
+      percent: 120,
+      used: 3_600_000,
+      base: 3_000_000,
+    });
+  });
+
+  test('base gồm cả khoản thu trong tháng: 2.500.000 + 500.000, chi 1.500.000 → 50%', () => {
+    expect(computeMonthUsage({ budget: 2_500_000, incomeThisMonth: 500_000, spentThisMonth: 1_500_000 })).toStrictEqual({
+      percent: 50,
+      used: 1_500_000,
+      base: 3_000_000,
+    });
+  });
+
+  test('làm tròn tới số nguyên gần nhất, 0,5 làm tròn lên: 1/3 → 33, 2/3 → 67, 0,5% → 1', () => {
+    expect(computeMonthUsage({ budget: 3, incomeThisMonth: 0, spentThisMonth: 1 }).percent).toBe(33);
+    expect(computeMonthUsage({ budget: 3, incomeThisMonth: 0, spentThisMonth: 2 }).percent).toBe(67);
+    expect(computeMonthUsage({ budget: 200, incomeThisMonth: 0, spentThisMonth: 1 }).percent).toBe(1);
+  });
+
+  test('Review Focus #4: base === 0 → percent 0, không chia cho 0 (không NaN / Infinity)', () => {
+    const result = computeMonthUsage({ budget: 0, incomeThisMonth: 0, spentThisMonth: 50_000 });
+    expect(result).toStrictEqual({ percent: 0, used: 50_000, base: 0 });
+    expect(Number.isFinite(result.percent)).toBe(true);
+  });
+
+  test('base âm → percent 0', () => {
+    expect(computeMonthUsage({ budget: -1_000, incomeThisMonth: 0, spentThisMonth: 500 }).percent).toBe(0);
+  });
+
+  test('chưa chi gì → percent 0', () => {
+    expect(computeMonthUsage({ budget: 3_000_000, incomeThisMonth: 0, spentThisMonth: 0 }).percent).toBe(0);
+  });
+});

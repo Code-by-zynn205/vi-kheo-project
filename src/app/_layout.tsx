@@ -1,4 +1,5 @@
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
+import { useEffect, useRef } from 'react';
 import { BootstrapContext } from '@/hooks/BootstrapContext';
 import { useAppBootstrap } from '@/hooks/useAppBootstrap';
 import { SplashScreen } from '@/screens/SplashScreen';
@@ -6,6 +7,16 @@ import { colors } from '@/theme/colors';
 
 export default function RootLayout() {
   const bootstrap = useAppBootstrap();
+  const router = useRouter();
+  // Chuyển sang onboarding đúng một lần (BR-120); `initialRoute` thiếu coi như '/(tabs)'.
+  const redirectedRef = useRef(false);
+
+  useEffect(() => {
+    if (bootstrap.status === 'ready' && bootstrap.initialRoute === '/onboarding' && !redirectedRef.current) {
+      redirectedRef.current = true;
+      router.replace('/onboarding');
+    }
+  }, [bootstrap.status, bootstrap.initialRoute, router]);
 
   // Splash chỉ hiện trong lúc đang khởi tạo. Lỗi (AC17) thì vào thẳng Home với trạng thái lỗi + "Thử lại".
   if (bootstrap.status === 'loading') return <SplashScreen />;
@@ -14,6 +25,7 @@ export default function RootLayout() {
     <BootstrapContext.Provider value={bootstrap}>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bgPage } }}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="onboarding" options={{ headerShown: false }} />
         <Stack.Screen name="add" options={{ presentation: 'modal' }} />
         <Stack.Screen name="onboarding-budget" options={{ headerShown: false }} />
         <Stack.Screen name="settings" />

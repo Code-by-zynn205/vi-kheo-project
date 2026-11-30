@@ -322,13 +322,16 @@ test('AC2/AC3/AC12: tab mở route Budget, hiện số hiện tại, cập nhậ
   await tab('Trang chủ');
   expect(getBudget).toHaveBeenCalledWith('2026-11');
   expect(await getBudget.mock.results[0].value).toEqual(expect.objectContaining({ amount: 2_500_000 }));
+  expect(hasText('Hôm nay còn được tiêu')).toBe(true);
+  expect(hasText('83.000đ')).toBe(true);
+  expect(hasText('Ngân sách tháng đã dùng 0% (0đ / 2.500.000đ)')).toBe(true);
   expect(alertText()).toBeUndefined();
 });
 
 test('AC2/AC6/TC10: Home chưa có ngân sách mở /budget?from=home, lưu quay về Home và hiện Snackbar một lần', async () => {
   jest.setSystemTime(december);
   budgets.set('2026-11', fixtureBudget('2026-11'));
-  listTransactions.mockResolvedValueOnce([expense('2026-12-01', 47_000)]);
+  listTransactions.mockResolvedValue([expense('2026-12-01', 47_000)]);
   await open('/');
   expect(getBudget).toHaveBeenCalledWith('2026-12');
   expect(hasText('Chi tiêu hôm nay')).toBe(true);
@@ -347,7 +350,10 @@ test('AC2/AC6/TC10: Home chưa có ngân sách mở /budget?from=home, lưu quay
   expect(hasText('Hôm nay')).toBe(true);
   expect(control('Đặt ngân sách tháng')).toBeUndefined();
   expect(hasText(noBudgetMessage)).toBe(false);
-  expect(screen().textContent).not.toMatch(/Hôm nay còn được tiêu|Đã dùng hết ngân sách tháng/);
+  expect(hasText('Hôm nay còn được tiêu')).toBe(true);
+  expect(hasText('49.000đ')).toBe(true);
+  expect(hasText('Ngân sách tháng đã dùng 2% (47.000đ / 3.000.000đ)')).toBe(true);
+  expect(hasText('Đã dùng hết ngân sách tháng')).toBe(false);
   expect(alertText()).toBe(savedMessage);
   await act(async () => jest.advanceTimersByTime(8000));
   expect(alertText()).toBeUndefined();

@@ -10,7 +10,7 @@ Mỗi User Story đã được PO duyệt có một PRD. Chưa có PRD `Đã duy
 | :--- | :--- | :--- | :--- | :--- |
 | 1. US01 – Ghi khoản chi | [US01-add-expense.md](US01-add-expense.md) | 2 | Chờ duyệt (chủ dự án duyệt code 30/11) | [Chờ review](../plans/2026-11-26-US01-add-expense.md) |
 | 2. US02 – Ngân sách tháng | [US02-monthly-budget.md](US02-monthly-budget.md) | 2 | Chờ duyệt (chủ dự án duyệt Đợt 2 30/11) | [Chờ review](../plans/2026-11-26-US02-monthly-budget.md) |
-| 3. US03 – Hôm nay còn được tiêu | [US03-daily-allowance.md](US03-daily-allowance.md) | 2 | Chờ duyệt (chờ Q1, Q17, Q18, Q19, A3) | [Nháp](../plans/2026-11-26-US03-daily-allowance.md) |
+| 3. US03 – Hôm nay còn được tiêu | [US03-daily-allowance.md](US03-daily-allowance.md) | 2 | Chờ duyệt (chủ dự án duyệt Đợt 3 01/12) | [Chờ review](../plans/2026-11-26-US03-daily-allowance.md) |
 | 4. US19 – Thông tin dùng thử | [US19-trial-info.md](US19-trial-info.md) | 2 | Chờ duyệt (chủ dự án duyệt Đợt 2 30/11) | [Chờ review](../plans/2026-11-26-US19-trial-info.md) |
 | 5. US07 – Ghi khoản thu | [US07-add-income.md](US07-add-income.md) | 2 | Chờ duyệt (chờ Q1) | [Nháp](../plans/2026-11-26-US07-add-income.md) |
 | 6. US05 – Nhắc ghi chép mỗi tối | [US05-evening-reminder.md](US05-evening-reminder.md) | 3 | Chờ duyệt (chờ Q5, Q8, Q16; ADR-04) | [Nháp](../plans/2026-11-26-US05-evening-reminder.md) |
