@@ -14,8 +14,8 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Trang chủ' }} />
-      {/* Ẩn tới khi có story: Ngân sách (US02), Báo cáo (US04). */}
-      <Tabs.Screen name="budget" options={{ href: null }} />
+      <Tabs.Screen name="budget" options={{ title: 'Ngân sách' }} />
+      {/* Ẩn tới khi có story: Báo cáo (US04). */}
       <Tabs.Screen name="report" options={{ href: null }} />
     </Tabs>
   );
