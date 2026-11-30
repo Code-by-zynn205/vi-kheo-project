@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Ví Khéo",
+    "slug": "vi-kheo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "vikheo",
+    "platforms": [
+      "android"
+    ],
+    "plugins": [
+      "expo-router",
+      "expo-sqlite"
+    ]
+  }
+}

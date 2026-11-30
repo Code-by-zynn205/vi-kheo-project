@@ -6,6 +6,14 @@
 .claude/settings.local.json
 
 node_modules/
+.expo/
+android/
+ios/
+dist/
+credentials.json
+*.jks
+*.keystore
+.env
 .DS_Store
 
 # Python cache (skill ui-ux-pro-max)

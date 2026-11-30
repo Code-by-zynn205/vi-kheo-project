@@ -8,12 +8,12 @@ File này là nơi duy nhất ghi công nghệ, cấu trúc thư mục và lện
 
 | Thành phần | Công nghệ | Phiên bản | Quyết định |
 | :--- | :--- | :--- | :--- |
-| Nền tảng app | React Native qua Expo, TypeScript – chỉ Android trong MVP | Expo SDK 58 (React Native 0.88, n1); phiên bản TypeScript theo mẫu `create-expo-app` của SDK 58 – ghi số cụ thể khi dựng khung | ADR-01 |
-| Lưu dữ liệu | SQLite trên máy qua `expo-sqlite` | Theo SDK 58, cài bằng `npx expo install expo-sqlite` | ADR-02 |
-| Unit test | Jest với preset `jest-expo` | Jest 30 (SDK 58 trở lên bắt buộc Jest 30, n4) | ADR-01 (B5) |
+| Nền tảng app | React Native qua Expo, TypeScript – chỉ Android trong MVP | Expo SDK 58 (`expo` 58.1.0), React Native 0.88.1, React 19.3.0, TypeScript 6.0.3 | ADR-01 |
+| Lưu dữ liệu và sinh UUID | SQLite trên máy qua `expo-sqlite`, UUID v4 qua `expo-crypto` | `expo-sqlite` 58.0.18, `expo-crypto` 58.0.9 | ADR-02, SPEC US01 §3.3 |
+| Unit test | Jest với preset `jest-expo`, SQLite thật qua `sql.js` | Jest 30.5.2, `jest-expo` 58.0.16, `sql.js` 1.17.0 | ADR-01 (B5), spec US01 phần A2 |
 | Thông báo 21:00 (US05) | `expo-notifications` – thông báo cục bộ, lịch cuộn 7 ngày bằng trigger `DATE` | Theo SDK 58 (tài liệu v58) | ADR-04 (Đề xuất) |
 | Phát hành bản dùng thử | EAS Build, profile `preview`, file APK | — | ADR-03 (Đề xuất) |
-| Điều hướng giữa màn hình | Expo Router – có sẵn trong mẫu mặc định SDK 55+, thư mục `src/app` | Theo mẫu SDK 58 – ghi số khi dựng khung | Spec US01 phần A2 (26/11/2026) |
+| Điều hướng giữa màn hình | Expo Router, thư mục `src/app` | `expo-router` 58.0.33 | Spec US01 phần A2 (26/11/2026) |
 
 Khi code: chạy thử trên **Expo Go** (Android) – `expo-sqlite` và thông báo cục bộ đều có sẵn trong Expo Go (ADR-01 n1, n4). Bản cho người dùng thử: APK theo ADR-03.
 
@@ -64,12 +64,14 @@ Chạy từ thư mục gốc repo, trên Windows (PowerShell hoặc Git Bash).
 
 | Việc | Lệnh | Kết quả mong đợi | Nguồn |
 | :--- | :--- | :--- | :--- |
-| Dựng khung (một lần, task đầu plan US01) | Cần kiểm chứng – lệnh `create-expo-app` cho thư mục đã có `docs/` | Có `package.json`, `app.json` ở gốc repo | — |
-| Cài thư viện | `npm install` | Không lỗi | — |
-| Cài bộ test (một lần) | `npx expo install jest-expo jest @types/jest "--" --dev` | Có `jest-expo` trong `devDependencies` | n4 |
-| Chạy app khi code | `npx expo start` rồi quét mã QR bằng Expo Go trên Android | App mở trên điện thoại | Cần kiểm chứng khi dựng khung |
+| Dựng khung (một lần, task đầu plan US01) | `npx --yes create-expo-app@latest ../vi-kheo-scaffold` | `create-expo-app` 5.0.0 chọn `default@sdk-58`. Từ dự án mẫu, giữ cấu hình gốc đã rút gọn và ba route tối thiểu | Đã chạy |
+| Cài thư viện theo lockfile | `npm ci` | Cài đúng phiên bản trong `package-lock.json` | — |
+| Thêm SQLite và UUID (một lần) | `npx expo install expo-sqlite expo-crypto` | Cài phiên bản tương thích SDK 58 | Đã chạy |
+| Cài bộ test (một lần) | `npx expo install jest-expo jest @types/jest "--" --dev`, rồi `npm install --save-dev sql.js @types/sql.js` | Trên Windows, Expo đưa ba gói Jest vào `dependencies`. Đã chuyển chúng sang `devDependencies` và chạy `npm install` để cập nhật lockfile | n4, đã chạy |
+| Chạy app khi code | `npx expo start` rồi quét mã QR bằng Expo Go trên Android | App mở trên điện thoại | Kiểm trên điện thoại khi tích hợp giao diện US01 |
+| Kiểm tra bundle Android | `npx expo export --platform android --output-dir dist` | Metro xuất bundle Android vào `dist/` | Đã chạy với `EXPO_OFFLINE=1` |
 | Chạy unit test | `npm run test` (script `"test": "jest"`, `"jest": { "preset": "jest-expo" }` trong `package.json`) | Mọi test pass | n4 (tài liệu dùng `jest --watchAll`; bỏ `--watchAll` để chạy một lần rồi dừng) |
-| Kiểm kiểu TypeScript | `npx tsc --noEmit` | Không lỗi | [NHẬN ĐỊNH] |
+| Kiểm kiểu TypeScript | `npm run typecheck` (script `tsc --noEmit`) | Không lỗi | — |
 | Build APK | `eas build -p android --profile preview` | Có link tải APK trên trang build của EAS | ADR-03 n2 |
 | Phát hành bản dùng thử | Gửi link build EAS cho người dùng thử (nhóm Zalo / mã QR) | Cài được theo mục 5 | ADR-03 |
 
@@ -93,13 +95,14 @@ Chạy từ thư mục gốc repo, trên Windows (PowerShell hoặc Git Bash).
 
 | Thư viện | Dùng cho | Quyết định |
 | :--- | :--- | :--- |
-| `expo`, `react`, `react-native`, `typescript` | Nền tảng | ADR-01 |
-| `expo-sqlite` | Lưu dữ liệu | ADR-02 |
-| `jest`, `jest-expo`, `@types/jest` | Unit test | ADR-01 (B5) |
+| `expo`, `react`, `react-native`, `typescript`, `@types/react` | Nền tảng và kiểu React | ADR-01, mẫu SDK 58 |
+| `expo-sqlite` 58.0.18 | Lưu dữ liệu | ADR-02 |
+| `jest` 30.5.2, `jest-expo` 58.0.16, `@types/jest` 30.0.0 | Unit test, chỉ `devDependencies` | ADR-01 (B5) |
 | `expo-notifications` | Nhắc 21:00 (US05) | ADR-04 (Đề xuất) |
-| `expo-router` | Điều hướng | Spec US01 phần A2 |
-| `expo-crypto` | `Crypto.randomUUID()` cho `id`, `installId` | Spec US01 phần A4 |
-| `sql.js` (chỉ `devDependencies`) | Chạy SQL thật trong unit test lớp `storage` | Spec US01 phần A2 – Cần kiểm chứng ở Task 1 plan US01 |
+| `expo-router` 58.0.33 | Điều hướng | Spec US01 phần A2 |
+| `expo-constants`, `expo-linking`, `react-native-safe-area-context`, `react-native-screens`, `react-dom` 19.3.0 | Phụ thuộc của Router và các gói Router dùng. `react-dom` khớp React để npm giải được cây phụ thuộc của Router | Mẫu SDK 58 |
+| `expo-crypto` 58.0.9 | `Crypto.randomUUID()` cho `id`, `installId` | Spec US01 phần A4 |
+| `sql.js` 1.17.0, `@types/sql.js` 1.16.1 (chỉ `devDependencies`) | Unit test lớp `storage` với SQLite thật | Spike đã chạy thành công với preset `jest-expo` |
 | `react-native-svg` | Vẽ `DonutChart` (US04) | Spec US04 – thêm khi làm US04 |
 
 ## 7. Lịch sử thay đổi
