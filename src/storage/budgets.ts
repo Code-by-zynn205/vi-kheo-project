@@ -1,6 +1,7 @@
 import type { BudgetSource, MonthlyBudget } from '@/types';
 import { previousMonth } from '@/utils/date';
-import { getDb } from './db';
+import { getDb, type SqlDb } from './db';
+import { updateSettings } from './settings';
 
 interface BudgetRow {
   month: string;
@@ -28,12 +29,13 @@ export async function getBudget(month: string): Promise<MonthlyBudget | null> {
   };
 }
 
-/** Ghi đè ngân sách cùng tháng (BR-20): mỗi tháng tối đa 1 dòng, giữ created_at gốc. */
-export async function setBudget(budget: MonthlyBudget): Promise<void> {
+function assertIntegerAmount(budget: MonthlyBudget): void {
   // SQLite INTEGER vẫn nhận số lẻ nếu giá trị thỏa CHECK khoảng tiền.
   if (!Number.isInteger(budget.amount)) throw new RangeError('Số tiền phải là số nguyên VND.');
+}
 
-  await getDb().runAsync(
+async function upsertBudget(db: SqlDb, budget: MonthlyBudget): Promise<void> {
+  await db.runAsync(
     `INSERT INTO monthly_budgets (month, amount, source, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(month) DO UPDATE SET
@@ -42,6 +44,28 @@ export async function setBudget(budget: MonthlyBudget): Promise<void> {
        updated_at = excluded.updated_at`,
     [budget.month, budget.amount, budget.source, budget.createdAt, budget.updatedAt],
   );
+}
+
+/** Ghi đè ngân sách cùng tháng (BR-20): mỗi tháng tối đa 1 dòng, giữ created_at gốc. */
+export async function setBudget(budget: MonthlyBudget): Promise<void> {
+  assertIntegerAmount(budget);
+  await upsertBudget(getDb(), budget);
+}
+
+/**
+ * "Bắt đầu dùng" ở onboarding: lưu ngân sách và `onboardingDoneAt` trong một transaction
+ * (EC-13, ADR-02) — lỗi ở bất kỳ bước nào thì rollback cả hai, không sót ngân sách.
+ */
+export async function saveOnboardingBudget(
+  budget: MonthlyBudget,
+  onboardingDoneAt: string,
+): Promise<void> {
+  assertIntegerAmount(budget);
+  const db = getDb();
+  await db.withTransactionAsync(async () => {
+    await upsertBudget(db, budget);
+    await updateSettings({ onboardingDoneAt });
+  });
 }
 
 /** Chỉ tháng liền trước (BR-22); không lùi tiếp về các tháng trước nữa. */

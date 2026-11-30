@@ -1,6 +1,7 @@
 import type { MonthlyBudget } from '@/types';
 import { getDb, initStorage } from '@/storage/db';
-import { getBudget, getPreviousBudget, setBudget } from '@/storage/budgets';
+import { getBudget, getPreviousBudget, saveOnboardingBudget, setBudget } from '@/storage/budgets';
+import { getSettings } from '@/storage/settings';
 import { makeTestDb } from './helpers/sqljsDb';
 
 function budget(month: string, amount: number, patch: Partial<MonthlyBudget> = {}): MonthlyBudget {
@@ -115,5 +116,51 @@ describe('getPreviousBudget (BR-22, Review Focus #3)', () => {
     await setBudget(budget('2026-12', 2_800_000));
     expect(await getPreviousBudget('2026-12')).toBeNull();
     expect(await getPreviousBudget('2026-11')).toBeNull();
+  });
+});
+
+describe('saveOnboardingBudget (EC-13 / B3: ghi nguyên tử 2 bảng)', () => {
+  const doneAt = '2026-11-30T09:00:00.000Z';
+
+  test('happy path: lưu đồng thời ngân sách và onboardingDoneAt', async () => {
+    const saved = budget('2026-11', 3_000_000);
+    await saveOnboardingBudget(saved, doneAt);
+
+    expect(await getBudget('2026-11')).toStrictEqual(saved);
+    expect((await getSettings()).onboardingDoneAt).toBe(doneAt);
+  });
+
+  test('ghi đè ngân sách đã có cùng tháng, vẫn chỉ 1 dòng', async () => {
+    await setBudget(budget('2026-11', 3_000_000));
+    await saveOnboardingBudget(budget('2026-11', 2_000_000, { updatedAt: '2026-11-30T09:00:00.000Z' }), doneAt);
+
+    expect(await countRows('2026-11')).toBe(1);
+    expect((await getBudget('2026-11'))?.amount).toBe(2_000_000);
+  });
+
+  test('ghi settings lỗi → rollback, không sót ngân sách và onboardingDoneAt vẫn null', async () => {
+    await getSettings(); // đảm bảo dòng settings id = 1 đã tồn tại trước khi gài trigger
+    await db.execAsync(
+      `CREATE TRIGGER fail_settings BEFORE UPDATE ON settings
+       BEGIN SELECT RAISE(ABORT, 'fail settings'); END;`,
+    );
+
+    await expect(saveOnboardingBudget(budget('2026-11', 3_000_000), doneAt)).rejects.toThrow(/fail settings/);
+
+    expect(await getBudget('2026-11')).toBeNull();
+    expect(await countRows('2026-11')).toBe(0);
+    expect((await getSettings()).onboardingDoneAt).toBeNull();
+  });
+
+  test('ngân sách vi phạm CHECK → rollback, onboardingDoneAt vẫn null', async () => {
+    await expect(saveOnboardingBudget(budget('2026-11', 0), doneAt)).rejects.toThrow();
+    expect(await getBudget('2026-11')).toBeNull();
+    expect((await getSettings()).onboardingDoneAt).toBeNull();
+  });
+
+  test('số tiền không nguyên → RangeError, không ghi gì', async () => {
+    await expect(saveOnboardingBudget(budget('2026-11', 1_000.5), doneAt)).rejects.toThrow(RangeError);
+    expect(await getBudget('2026-11')).toBeNull();
+    expect((await getSettings()).onboardingDoneAt).toBeNull();
   });
 });
