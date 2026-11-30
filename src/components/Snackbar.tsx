@@ -1,0 +1,84 @@
+import { useEffect, useRef } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { colors } from '@/theme/colors';
+import { radius, shadow, spacing } from '@/theme/spacing';
+import { typography } from '@/theme/typography';
+
+export const SNACKBAR_DURATION_MS = 8000;
+
+interface SnackbarProps {
+  message: string;
+  visible: boolean;
+  actionLabel?: string;
+  onAction?: () => void;
+  /** Gọi khi hết 8 giây hoặc sau khi bấm nút hành động – cha đặt `visible = false`. */
+  onDismiss?: () => void;
+  /** Đặt ở đáy (mặc định) hoặc ở đầu màn hình để không che nút chính. */
+  placement?: 'bottom' | 'top';
+  /** Khoảng cách từ mép (đáy hoặc đầu) tính theo px, để tránh nút nổi/thanh trên. */
+  offset?: number;
+}
+
+export function Snackbar({
+  message,
+  visible,
+  actionLabel,
+  onAction,
+  onDismiss,
+  placement = 'bottom',
+  offset = spacing.lg,
+}: SnackbarProps) {
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
+
+  useEffect(() => {
+    if (!visible) return;
+    const timer = setTimeout(() => dismissRef.current?.(), SNACKBAR_DURATION_MS);
+    return () => clearTimeout(timer);
+  }, [visible, message]);
+
+  if (!visible) return null;
+
+  return (
+    <View
+      pointerEvents="box-none"
+      style={[styles.wrapper, placement === 'top' ? { top: offset } : { bottom: offset }]}
+    >
+      <View style={styles.bar} accessibilityRole="alert" accessibilityLiveRegion="polite">
+        <Text style={styles.message}>{message}</Text>
+        {actionLabel ? (
+          <Pressable
+            onPress={() => {
+              onAction?.();
+              onDismiss?.();
+            }}
+            style={styles.action}
+            accessibilityRole="button"
+            accessibilityLabel={actionLabel}
+          >
+            <Text style={styles.actionLabel}>{actionLabel}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrapper: { position: 'absolute', left: spacing.page, right: spacing.page, zIndex: 10 },
+  bar: {
+    minHeight: spacing.touch,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.control,
+    backgroundColor: colors.textPrimary,
+    ...shadow,
+    elevation: 8,
+  },
+  message: { ...typography.body, color: colors.bgCard, flex: 1 },
+  action: { minHeight: spacing.touch, minWidth: spacing.touch, alignItems: 'center', justifyContent: 'center' },
+  actionLabel: { ...typography.body, fontWeight: '600', color: colors.primaryLight },
+});
