@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { DailyAllowanceCard } from '@/components/DailyAllowanceCard';
 import { EmptyState } from '@/components/EmptyState';
 import { Fab } from '@/components/Fab';
 import { Icon } from '@/components/Icon';
@@ -21,26 +22,47 @@ const FAB_HEIGHT = 56;
 // Chừa chỗ dưới danh sách để nút nổi không che khoản chi cuối.
 const LIST_BOTTOM_PADDING = FAB_HEIGHT + spacing.lg * 2;
 
-/** HomeScreen: thanh trên (+ icon cài đặt, US19) + "Chi tiêu hôm nay" + nút nổi. Chưa có thẻ hạn mức (US03), lịch sử (US08). */
+/**
+ * HomeScreen: thanh trên (+ icon cài đặt, US19) + "Chi tiêu hôm nay" + nút nổi (US01);
+ * thẻ `NO_BUDGET` khi chưa đặt ngân sách tháng (US02).
+ * Chưa có thẻ hạn mức SAFE/WARNING/OVER/OUT_OF_BUDGET (US03), lịch sử (US08).
+ */
 export function HomeScreen() {
   const router = useRouter();
-  const { saved } = useLocalSearchParams<{ saved?: string }>();
+  const { saved, budgetSaved } = useLocalSearchParams<{ saved?: string; budgetSaved?: string }>();
   const bootstrap = useBootstrap();
   const today = useToday();
   const data = useTodayTransactions(today);
-  const [showSaved, setShowSaved] = useState(false);
+  const [snackbar, setSnackbar] = useState<string | null>(null);
 
   // Quay về từ /add với saved=1: hiện "Đã lưu" một lần rồi xoá tham số.
   useEffect(() => {
     if (saved === '1') {
-      setShowSaved(true);
+      setSnackbar('Đã lưu');
       router.setParams({ saved: undefined });
     }
   }, [saved, router]);
 
+  // Quay về từ /budget (mở từ nút "Đặt ngân sách tháng") với budgetSaved=1: cùng cơ chế với saved=1.
+  useEffect(() => {
+    if (budgetSaved === '1') {
+      setSnackbar('Đã cập nhật ngân sách');
+      router.setParams({ budgetSaved: undefined });
+    }
+  }, [budgetSaved, router]);
+
   const openAdd = () => router.push('/add');
+  const openBudget = () => router.push({ pathname: '/budget', params: { from: 'home' } });
   const hasError = bootstrap.status === 'error' || data.status === 'error';
   const retry = bootstrap.status === 'error' ? bootstrap.retry : data.reload;
+
+  // US02: chưa có ngân sách tháng này thì thay thẻ hạn mức bằng lời mời đặt ngân sách (AC6).
+  const noBudgetCard =
+    data.status === 'ok' && data.budget === null ? (
+      <View style={styles.cardSlot}>
+        <DailyAllowanceCard status="NO_BUDGET" onSetBudget={openBudget} />
+      </View>
+    ) : null;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
@@ -62,14 +84,22 @@ export function HomeScreen() {
         <EmptyState message="Không tải được dữ liệu. Thử mở lại app." actionLabel="Thử lại" onAction={retry} />
       ) : data.status === 'ok' ? (
         data.items.length === 0 ? (
-          <EmptyState message="Chưa có khoản chi nào hôm nay" actionLabel="+ Ghi khoản chi" onAction={openAdd} />
+          <View style={styles.emptyWrap}>
+            {noBudgetCard}
+            <EmptyState message="Chưa có khoản chi nào hôm nay" actionLabel="+ Ghi khoản chi" onAction={openAdd} />
+          </View>
         ) : (
           <FlatList
             data={data.items}
             keyExtractor={(item) => item.id}
             renderItem={({ item }) => <TransactionItem transaction={item} />}
             ItemSeparatorComponent={Separator}
-            ListHeaderComponent={<SectionHeader totalExpense={data.totalExpense} />}
+            ListHeaderComponent={
+              <>
+                {noBudgetCard}
+                <SectionHeader totalExpense={data.totalExpense} />
+              </>
+            }
             contentContainerStyle={styles.listContent}
             style={styles.list}
           />
@@ -83,9 +113,9 @@ export function HomeScreen() {
       ) : null}
 
       <Snackbar
-        message="Đã lưu"
-        visible={showSaved}
-        onDismiss={() => setShowSaved(false)}
+        message={snackbar ?? ''}
+        visible={snackbar !== null}
+        onDismiss={() => setSnackbar(null)}
         offset={FAB_HEIGHT + spacing.lg * 2}
       />
     </SafeAreaView>
@@ -120,6 +150,8 @@ const styles = StyleSheet.create({
     marginRight: spacing.page - (spacing.touch - 24) / 2,
   },
   list: { flex: 1 },
+  emptyWrap: { paddingHorizontal: spacing.page },
+  cardSlot: { paddingTop: spacing.sm, paddingBottom: spacing.sm },
   listContent: { paddingHorizontal: spacing.page, paddingBottom: LIST_BOTTOM_PADDING },
   sectionHeader: {
     minHeight: spacing.touch,

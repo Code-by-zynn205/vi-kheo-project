@@ -5,6 +5,7 @@ import { createTransaction } from '@/logic/createTransaction';
 import { AddExpenseScreen } from '@/screens/AddExpenseScreen';
 import { HomeScreen } from '@/screens/HomeScreen';
 import { ensureAppMeta } from '@/storage/appMeta';
+import { getBudget } from '@/storage/budgets';
 import { initStorage } from '@/storage/db';
 import { openAppDb } from '@/storage/openAppDb';
 import { listTransactions, saveTransaction } from '@/storage/transactions';
@@ -92,6 +93,7 @@ jest.mock('expo-router', () => {
 
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'test-id' }));
 jest.mock('@/storage/appMeta', () => ({ ensureAppMeta: jest.fn() }));
+jest.mock('@/storage/budgets', () => ({ getBudget: jest.fn() }));
 jest.mock('@/storage/db', () => ({ initStorage: jest.fn() }));
 jest.mock('@/storage/openAppDb', () => ({ openAppDb: jest.fn() }));
 jest.mock('@/storage/transactions', () => ({ listTransactions: jest.fn(), saveTransaction: jest.fn() }));
@@ -125,6 +127,7 @@ beforeEach(() => {
   router.back.mockReset();
   usePreventRemove.mockReturnValue(releaseRemoval);
   useLocalSearchParams.mockReturnValue({});
+  getBudget.mockReset().mockResolvedValue(null);
   listTransactions.mockReset().mockResolvedValue([]);
   saveTransaction.mockReset().mockResolvedValue(undefined);
   openAppDb.mockReset().mockResolvedValue({});

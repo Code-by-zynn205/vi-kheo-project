@@ -32,6 +32,18 @@ export function monthOf(date: string): string {
   return date.slice(0, 7);
 }
 
+/** Tháng liền trước của 'YYYY-MM', có xử lý qua năm ('2027-01' → '2026-12'). */
+export function previousMonth(month: string): string {
+  const first = new Date(`${month}-01T00:00:00.000Z`);
+  first.setUTCMonth(first.getUTCMonth() - 1);
+  return first.toISOString().slice(0, 7);
+}
+
+/** 'YYYY-MM' → 'mm/yyyy'. */
+export function formatMonthYear(month: string): string {
+  return `${month.slice(5, 7)}/${month.slice(0, 4)}`;
+}
+
 export function formatDayHeader(date: string): string {
   const weekday = new Date(`${date}T00:00:00.000Z`).getUTCDay();
   return `${daysOfWeek[weekday]}, ${date.slice(8, 10)}/${date.slice(5, 7)}`;
