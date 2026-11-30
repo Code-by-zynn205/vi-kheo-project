@@ -8,6 +8,10 @@
     "platforms": [
       "android"
     ],
+    "android": {
+      "package": "com.vikheo.app",
+      "versionCode": 1
+    },
     "plugins": [
       "expo-router",
       "expo-sqlite"
