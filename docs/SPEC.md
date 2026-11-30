@@ -1,210 +1,118 @@
-# Feature Spec: US01 – Ghi khoản chi (kèm dựng khung dự án)
+# Feature Spec: US19 – Thông tin dùng thử
 
-> **Giai đoạn:** 4 – Vibe Code · **Skill:** tech-decision, budget-logic, design-system, frontend-ui, writing-plans · **Trạng thái:** Đã duyệt triển khai (chủ dự án phê duyệt ngày 30/11/2026; chốt `TransactionType = 'EXPENSE' | 'INCOME'` viết hoa) · **Phụ trách:** Coordinator & PR Lead · **Cập nhật:** 30/11/2026
+> **Giai đoạn:** 4 – Vibe Code · **Skill:** tech-decision, budget-logic, design-system, frontend-ui, writing-plans · **Trạng thái:** Đã duyệt triển khai (chủ dự án duyệt Đợt 2 ngày 30/11/2026) · **Phụ trách:** Coordinator & PR Lead · **Cập nhật:** 30/11/2026
 
-- **Source PRD:** `docs/requirements/US01-add-expense.md`
-- **Technical Spec & Plan:** `docs/plans/specs/2026-11-26-US01-add-expense-design.md`, `docs/plans/2026-11-26-US01-add-expense.md`
-- **Architecture & Design References:** `docs/architecture/ADR-01-app-platform.md`, `docs/architecture/ADR-02-local-storage.md`, `docs/architecture/technical-design.md`, `docs/design/screens/AddExpenseScreen.md`, `docs/design/screens/HomeScreen.md`, `docs/design/screens/SplashScreen.md`, `docs/requirements/data-analysis.md`
-- **Target PR Branch:** `feature/US01-add-expense` (chỉ `Coordinator & PR Lead` được tích hợp và mở PR; không commit/merge trực tiếp vào `main`)
-- **Execution Order:** **Tuần tự** — Phase 1: `BE & Ops Builder` hoàn tất trọn bộ Scaffold + Storage + Logic + Unit Tests (`feat/be-us01`) → `Coordinator & PR Lead` review chéo → Phase 2: `FE Builder` nối trực tiếp trên nền `feat/be-us01` (`feat/fe-us01`) → Phase 3: `QA & Reviewer` review chéo FE + bổ sung/chạy test AC (`test/us01`) → Phase 4: `Coordinator & PR Lead` gộp vào `feature/US01-add-expense` và mở PR.
+- **Source PRD:** `docs/requirements/US19-trial-info.md`
+- **Technical Spec & Plan:** `docs/plans/specs/2026-11-26-US19-trial-info-design.md`, `docs/plans/2026-11-26-US19-trial-info.md`
+- **Screen Specs:** `docs/design/screens/SettingsScreen.md` (phần khung US19), `docs/design/screens/TrialInfoScreen.md`, `docs/design/screens/HomeScreen.md` (icon cài đặt trên thanh trên)
+- **Target PR Branch:** `feature/US19-trial-info` (chỉ `Coordinator & PR Lead` tích hợp và mở PR; không commit/merge trực tiếp vào `main`)
+- **Execution Order:** Tuần tự — Phase 1: `BE & Ops Builder` (`feat/be-us19`) → `Coordinator & PR Lead` review chéo → Phase 2: `FE Builder` (`feat/fe-us19` nối trực tiếp trên `feat/be-us19`) → Phase 3: `QA & Reviewer` (`test/us19`) → Phase 4: `Coordinator & PR Lead` mở PR.
 
 ---
 
 ## 1. Scope & Out of Scope
 
-### In Scope (US01 — AC1 đến AC18)
-- Dựng khung ứng dụng **React Native (Expo SDK 58 / RN 0.88) + TypeScript + Expo Router (`src/app`)** chỉ nhắm **Android** trong MVP, kèm bộ unit test **Jest 30 + `jest-expo`** và `sql.js` (devDependency) để test SQL thật.
-- Lớp lưu trữ SQLite cục bộ (`expo-sqlite`), offline hoàn toàn, migration v1 (`PRAGMA user_version = 1`) trong `withTransactionAsync`, xoá mềm (`deleted_at IS NULL`), khởi tạo `AppMeta` (`installId`, `firstOpenDate`) và `Settings` mặc định.
-- Hàm thuần `src/utils/` (`formatMoney`, `date`) và `src/logic/` (`amountInput`, `createTransaction`, `categories`, `sums`, `loadTodayData`) phủ `TC12–TC15`, `EC-11`, `EC-13`.
-- Design tokens (`src/theme/`), 12 component `design-system` 4.3 (`src/components/`), 3 màn hình (`SplashScreen`, `HomeScreen` khung hôm nay, `AddExpenseScreen` chế độ Chi), hooks (`useToday`, `useTodayTransactions`) và Expo Router routes (`src/app/`).
+### In Scope (US19 — AC1 đến AC8)
+- Hàm thuần `src/logic/trialStats.ts`: `computeTrialStats` và `weekdayShort` phủ **T1–T5** (PRD mục 5.1) và **Review Focus #1–#3** (giờ máy lùi trước `firstOpenDate`, bỏ ngày trước `firstOpenDate`, qua tháng `28/11 → 04/12`).
+- Truy vấn lưu trữ `listEntryDates(fromDate, toDate): Promise<string[]>` trong `src/storage/transactions.ts`: `SELECT DISTINCT date FROM transactions WHERE deleted_at IS NULL AND date BETWEEN ? AND ? ORDER BY date ASC` — **chỉ đọc cột `date`, TUYỆT ĐỐI không đọc số tiền** (BR-126, BR-91, Review Focus #4).
+- Component `src/components/ListRow.tsx` theo `design-system` §4.3 (nhãn + `chevronRight`, vùng chạm cả hàng `>= 48px`, hỗ trợ `tone?: 'default' | 'danger'`).
+- `SettingsScreen` (`/settings`, phần khung US19): `TopBar` back-title `"Cài đặt"`, mục `"Về dữ liệu"` (`"Dữ liệu chỉ lưu trên điện thoại này. Gỡ app sẽ mất toàn bộ dữ liệu."`), mục `"Khác"` có **đúng 1 dòng** `"Thông tin dùng thử"` → `/trial-info`, dòng phiên bản app đọc từ `expo-constants` (đã có sẵn trong `package.json`: `expo-constants ~58.0.16`).
+- `TrialInfoScreen` (`/trial-info`): `TopBar` back-title `"Thông tin dùng thử"`, thẻ tổng quan (`"Bạn đã dùng Ví Khéo <n> ngày"`, `"<x>/<n> ngày"`, `"có ghi ít nhất 1 khoản"`), hàng 7 chấm tròn 32px (`success` / `border`) + nhãn thứ (`T2..CN`), thẻ nhãn–giá trị (`"Ngày bắt đầu"`, `"Ngày thứ 7"`, `"Ngày thứ 7 có ghi"` với giá trị `"Có"` / `"Không"` / `"Chưa tới"`), ghi chú cuối `"Màn này không hiện số tiền. Khi nhóm hỏi, bạn chỉ cần chụp màn hình này gửi lại."`, trạng thái lỗi `EmptyState`.
+- Nút icon cài đặt (`48 x 48`) bên phải thanh trên của `HomeScreen` → `/settings`.
 
-### Out of Scope (CẤM đưa vào US01)
-- **KHÔNG** máy chủ backend, API HTTP, đăng nhập, đồng bộ đám mây, quảng cáo, chọn ví, chụp hoá đơn, nhập giọng nói, chọn ngày khác hôm nay.
-- **KHÔNG** `DailyAllowanceCard` hay `ProgressBar` trên `HomeScreen` (US03) và chưa có trạng thái `NO_BUDGET` (US02).
-- **KHÔNG** hiển thị công tắc `Chi | Thu` trên `AddExpenseScreen` (ẩn cho tới US07).
-- **KHÔNG** `OnboardingScreen` — ở US01, `SplashScreen` đọc xong dữ liệu luôn chuyển sang `HomeScreen`.
-- **KHÔNG** hiển thị tab `Ngân sách` (US02), tab `Báo cáo` (US04) — đặt `href: null` trong `(tabs)/_layout.tsx`; **KHÔNG** hiện icon cài đặt (US19), nút sửa/xoá giao dịch (US06), liên kết `"Xem các ngày trước"` (US08).
-- **KHÔNG** thêm thư viện UI/state bên ngoài danh sách được phép trong `docs/architecture/technical-design.md` mục 6.
+### Out of Scope (CẤM đưa vào US19)
+- **KHÔNG** hiện mục `"Nhắc nhở"` hay `ToggleRow` trong `SettingsScreen` (US05 — Sprint 3).
+- **KHÔNG** hiện `"Quyền riêng tư"`, `"Giới thiệu"`, `"Xoá toàn bộ dữ liệu"` trong `SettingsScreen` (US20).
+- **KHÔNG** hiển thị số tiền, danh mục, ghi chú hay nút `"Gửi cho nhóm"` ở `TrialInfoScreen`; không gọi mạng, không gửi `installId`.
+- **KHÔNG** sửa tab `budget` hay `report` (tab `budget` thuộc nhánh US02).
 
 ---
 
 ## 2. Owned Paths (Chống Merge Conflict)
 
-| Bot | Nhánh | Owned Paths | Ghi chú |
-| :--- | :--- | :--- | :--- |
-| **BE & Ops Builder** (`codex`) | `feat/be-us01` (từ `feature/US01-add-expense`) | `package.json`, `package-lock.json`, `app.json`, `tsconfig.json`, `.gitignore`, `babel.config.js` / `metro.config.js` (nếu Expo tạo), `src/types.ts`, `src/utils/**`, `src/storage/**`, `src/logic/**`, `docs/architecture/technical-design.md` (cập nhật phiên bản/lệnh thực tế ở mục 1, 4, 6), và test TDD cho lớp data/logic: `__tests__/helpers/**`, `__tests__/smoke-test.ts`, `__tests__/sqljs-spike-test.ts`, `__tests__/formatMoney-test.ts`, `__tests__/date-test.ts`, `__tests__/migrations-test.ts`, `__tests__/storage-*-test.ts`, `__tests__/amountInput-test.ts`, `__tests__/createTransaction-test.ts`, `__tests__/sums-test.ts`, `__tests__/loadTodayData-test.ts` | Task 1 tạo khung `src/app/_layout.tsx`, `src/app/(tabs)/_layout.tsx`, `src/app/(tabs)/index.tsx` tối giản chạy được; **không** code UI màn hình/component/theme/hooks (`src/screens/**`, `src/components/**`, `src/theme/**`, `src/hooks/**`). |
-| **FE Builder** (`claude`) | `feat/fe-us01` (từ commit đã duyệt của `feat/be-us01`) | `src/theme/**`, `src/components/**`, `src/screens/**`, `src/hooks/**`, `src/app/**` | Nối trực tiếp với `src/types.ts`, `src/storage/**`, `src/logic/**`, `src/utils/**` đã có. **Cấm** sửa `src/storage/**`, `src/logic/**`, `src/types.ts`, `src/utils/**`, `package.json`. |
-| **QA & Reviewer** (`codex`) | `test/us01` (từ nhánh tích hợp BE+FE) | `__tests__/**` (bổ sung test QA/AC trong `__tests__/*-qa-test.ts` hoặc mở rộng test case mà không sửa code sản phẩm) | Review chéo toàn bộ diff FE. **Cấm** sửa code trong `src/**`. |
-| **Coordinator & PR Lead** | `feature/US01-add-expense` | `docs/SPEC.md`, cập nhật `docs/requirements/README.md` và `docs/plans/00-master-plan.md` khi mở PR | Review chéo diff BE, tích hợp 3 nhánh, chạy full check và mở PR bằng `gh pr create`. |
+| Bot | Nhánh | Owned Paths |
+| :--- | :--- | :--- |
+| **BE & Ops Builder** (`codex`) | `feat/be-us19` (từ `feature/US19-trial-info`) | `src/logic/trialStats.ts`, `src/storage/transactions.ts` (thêm `listEntryDates`), `src/utils/date.ts` (nếu thêm helper thuần `formatFullDate` dạng `dd/mm/yyyy`), và TDD tests: `__tests__/trialStats-test.ts`, `__tests__/storage-entryDates-test.ts` |
+| **FE Builder** (`claude`) | `feat/fe-us19` (từ commit đã duyệt của `feat/be-us19`) | `src/components/ListRow.tsx`, `src/screens/SettingsScreen.tsx`, `src/screens/TrialInfoScreen.tsx`, `src/screens/HomeScreen.tsx` (thêm icon cài đặt trên thanh trên), `src/app/settings.tsx`, `src/app/trial-info.tsx`, `src/app/_layout.tsx` (đăng ký route `settings` và `trial-info`) |
+| **QA & Reviewer** (`codex`) | `test/us19` (từ commit đã duyệt của `feat/fe-us19`) | `__tests__/**` (chỉ thêm/sửa test QA; **CẤM** sửa bất kỳ file nào trong `src/**` hay `package.json`) |
 
 ---
 
-## 3. Data, Storage & Module Contracts (Source of Truth)
+## 3. Data, Storage & Logic Contracts (Source of Truth)
 
-> MVP là ứng dụng di động offline local-first (ADR-01, ADR-02), không có REST/GraphQL server. Mục này là hợp đồng giao tiếp bắt buộc giữa lớp Data/Logic (`BE & Ops Builder`) và lớp UI (`FE Builder`).
-
-### 3.1 `src/types.ts`
+### 3.1 `src/logic/trialStats.ts`
 
 ```ts
-export type TransactionType = 'EXPENSE' | 'INCOME';
+export type WeekdayShort = 'T2' | 'T3' | 'T4' | 'T5' | 'T6' | 'T7' | 'CN';
+export type Day7Status = 'YES' | 'NO' | 'NOT_YET';
 
-export type CategoryId =
-  | 'an_uong'
-  | 'di_chuyen'
-  | 'nha_tro'
-  | 'hoc_tap'
-  | 'mua_sam'
-  | 'khac';
-
-export interface Transaction {
-  id: string;
-  type: TransactionType;
-  amount: number; // integer VND, 1..99_999_999
-  categoryId: CategoryId | null; // required for EXPENSE, null for INCOME
-  note?: string; // trimmed, <= 100 chars; omitted/undefined when empty
-  date: string; // 'YYYY-MM-DD' local time
-  createdAt: string; // ISO 8601
-  updatedAt: string; // ISO 8601
-  deletedAt: string | null; // soft delete (Q6, ADR-02)
+export interface TrialDayDot {
+  date: string; // 'YYYY-MM-DD'
+  hasEntry: boolean;
+  weekdayShort: WeekdayShort;
 }
 
-export type BudgetSource = 'MANUAL' | 'COPIED_FROM_PREVIOUS';
-
-export interface MonthlyBudget {
-  month: string; // 'YYYY-MM'
-  amount: number; // integer VND, 1..99_999_999
-  source: BudgetSource;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export type WeekStartsOn = 'MONDAY';
-
-export interface Settings {
-  reminderEnabled: boolean;
-  reminderTime: string; // '21:00'
-  weekStartsOn: WeekStartsOn;
-  onboardingDoneAt: string | null;
-}
-
-export interface AppMeta {
-  installId: string;
+export interface TrialStatsInput {
   firstOpenDate: string; // 'YYYY-MM-DD'
-  schemaVersion: number;
+  today: string; // 'YYYY-MM-DD'
+  entryDates: readonly string[]; // danh sách 'YYYY-MM-DD' có >= 1 giao dịch chưa xoá
 }
+
+export interface TrialStats {
+  daysUsed: number; // >= 1, tính cả 2 đầu [firstOpenDate..today]
+  daysWithEntry: number; // số ngày duy nhất trong [firstOpenDate..today] có trong entryDates
+  day7Date: string; // addDays(firstOpenDate, 6)
+  day7Status: Day7Status; // today < day7Date -> 'NOT_YET'; else entrySet.has(day7Date) ? 'YES' : 'NO'
+  last7: TrialDayDot[]; // đúng 7 ngày liên tiếp kết thúc ở today (từ addDays(today, -6) tới today)
+}
+
+export function weekdayShort(date: string): WeekdayShort;
+export function computeTrialStats(input: TrialStatsInput): TrialStats;
 ```
 
-### 3.2 SQLite Schema v1 (`src/storage/migrations.ts`, `technical-design.md` mục 3)
+- Quy tắc bắt buộc:
+  - Dùng UTC midnight cho phép trừ ngày lịch (nhất quán `src/utils/date.ts`, tránh lệch DST).
+  - Nếu `today < firstOpenDate` (đổi giờ máy lùi về trước — Review Focus #1): `daysUsed = 1`, `daysWithEntry = 0`, `day7Status = 'NOT_YET'`, mọi chấm trong `last7` có `hasEntry: false`.
+  - Mọi phần tử trong `entryDates` nằm ngoài `[firstOpenDate, today]` đều bị bỏ qua (Review Focus #2); trùng ngày trong `entryDates` chỉ đếm 1 lần.
+  - Trong `last7`: ngày nào `< firstOpenDate` luôn có `hasEntry: false` (theo chốt UI/UX 26/11 — hiển thị như ngày không ghi `--color-border`).
+  - Pass đầy đủ **T1–T5** (PRD US19 §5.1) và `weekdayShort('2026-12-04') === 'T6'`.
 
-- `PRAGMA user_version` nâng từ `0` → `1` bên trong `db.withTransactionAsync(...)`; chạy lại `migrate(db)` phải idempotent (không lỗi, không ghi đè dữ liệu).
-- **Bảng `transactions`:**
-  - `id TEXT PRIMARY KEY`
-  - `type TEXT NOT NULL CHECK (type IN ('EXPENSE', 'INCOME'))`
-  - `amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999)`
-  - `category_id TEXT`
-  - `note TEXT CHECK (note IS NULL OR length(note) <= 100)`
-  - `date TEXT NOT NULL`
-  - `created_at TEXT NOT NULL`
-  - `updated_at TEXT NOT NULL`
-  - `deleted_at TEXT`
-  - Chỉ mục: `CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date)`
-- **Bảng `monthly_budgets`:**
-  - `month TEXT PRIMARY KEY`
-  - `amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999)`
-  - `source TEXT NOT NULL`
-  - `created_at TEXT NOT NULL`
-  - `updated_at TEXT NOT NULL`
-- **Bảng `settings`:** (một dòng `id = 1 CHECK (id = 1)`)
-  - `id INTEGER PRIMARY KEY CHECK (id = 1)`
-  - `reminder_enabled INTEGER NOT NULL DEFAULT 0`
-  - `reminder_time TEXT NOT NULL DEFAULT '21:00'`
-  - `week_starts_on TEXT NOT NULL DEFAULT 'MONDAY'`
-  - `onboarding_done_at TEXT`
-- **Bảng `app_meta`:** (một dòng `id = 1 CHECK (id = 1)`)
-  - `id INTEGER PRIMARY KEY CHECK (id = 1)`
-  - `install_id TEXT NOT NULL`
-  - `first_open_date TEXT NOT NULL`
-- Mọi ánh xạ `snake_case` (DB) ↔ `camelCase` (TS) nằm trong `src/storage/`. Mọi truy vấn đọc giao dịch bắt buộc có `deleted_at IS NULL`.
+### 3.2 `src/storage/transactions.ts` (bổ sung)
 
-### 3.3 Storage Interfaces (`src/storage/`)
+```ts
+export function listEntryDates(fromDate: string, toDate: string): Promise<string[]>;
+```
 
-- `src/storage/db.ts`:
-  ```ts
-  export type SqlBindParams = ReadonlyArray<string | number | null>;
-  export interface SqlDb {
-    execAsync(source: string): Promise<void>;
-    runAsync(source: string, params?: SqlBindParams): Promise<{ changes: number }>;
-    getAllAsync<T>(source: string, params?: SqlBindParams): Promise<T[]>;
-    getFirstAsync<T>(source: string, params?: SqlBindParams): Promise<T | null>;
-    withTransactionAsync(task: () => Promise<void>): Promise<void>;
-  }
-  export function initStorage(db: SqlDb): Promise<void>;
-  export function getDb(): SqlDb;
-  ```
-- `src/storage/openAppDb.ts`:
-  - `export function openAppDb(): Promise<SqlDb>` (mở `SQLite.openDatabaseAsync('vi-kheo.db')` và bọc khớp `SqlDb`)
-- `src/storage/migrations.ts`:
-  - `export function migrate(db: SqlDb): Promise<void>`
-- `src/storage/transactions.ts`:
-  - `export function saveTransaction(t: Transaction): Promise<void>`
-  - `export function listTransactions(fromDate: string, toDate: string): Promise<Transaction[]>` (lọc `deleted_at IS NULL`, `date BETWEEN ? AND ?`, sắp xếp `created_at DESC, rowid DESC`)
-- `src/storage/appMeta.ts`:
-  - `export function ensureAppMeta(today: string, newId?: () => string): Promise<AppMeta>` (mặc định dùng `Crypto.randomUUID()`; lần đầu tạo mới với `firstOpenDate = today`, lần sau trả bản ghi cũ kèm `schemaVersion` từ `PRAGMA user_version`)
-- `src/storage/settings.ts`:
-  - `export function getSettings(): Promise<Settings>` (lần đầu khởi tạo/trả `{ reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null }`)
-  - `export function updateSettings(patch: Partial<Settings>): Promise<void>`
+- Câu lệnh SQL bắt buộc: `SELECT DISTINCT date FROM transactions WHERE deleted_at IS NULL AND date BETWEEN ? AND ? ORDER BY date ASC`.
+- Chỉ đọc cột `date` (không đọc `amount`, `category_id`, `note` — Review Focus #4, BR-126). Đếm cả `EXPENSE` và `INCOME` chưa xoá; loại bỏ bản ghi có `deleted_at IS NOT NULL` (`T5`, AC6).
 
-### 3.4 Utility & Pure Logic Interfaces (`src/utils/`, `src/logic/`)
+### 3.3 UI & Routes Contracts (`FE Builder`)
 
-- `src/utils/formatMoney.ts`:
-  - `export function formatMoney(amount: number, sign?: 'minus' | 'plus'): string`
-  - Tự nhóm 3 chữ số bằng dấu `.`, **không** dùng `Intl`; dấu trừ dùng ký tự **U+2212 `−`** (`formatMoney(35000, 'minus') === '−35.000đ'`, `formatMoney(1200000, 'plus') === '+1.200.000đ'`, `formatMoney(0) === '0đ'`).
-- `src/utils/date.ts`:
-  - `export function toLocalDate(d: Date): string` (`YYYY-MM-DD` theo giờ máy)
-  - `export function addDays(date: string, n: number): string`
-  - `export function daysInMonth(month: string): number`
-  - `export function monthOf(date: string): string`
-  - `export function formatDayHeader(date: string): string` (`"Thứ Hai"`..`"Thứ Bảy"`, `"Chủ Nhật"`, vd `"Thứ Sáu, 20/11"`)
-  - `export function nextMidnight(now: Date): Date`
-- `src/logic/categories.ts`:
-  - `export interface CategoryDefinition { id: CategoryId; kind: 'EXPENSE'; name: string; iconKey: string; sortOrder: number }`
-  - `export const DEFAULT_EXPENSE_CATEGORY: CategoryId = 'an_uong'`
-  - `export const CATEGORIES: readonly CategoryDefinition[]` — đúng 6 mục theo thứ tự `data-analysis.md` E03: `an_uong` ("Ăn uống"), `di_chuyen` ("Di chuyển"), `nha_tro` ("Nhà trọ & Điện nước"), `hoc_tap` ("Học tập & Tài liệu"), `mua_sam` ("Mua sắm & Sinh hoạt"), `khac` ("Khác").
-- `src/logic/amountInput.ts`:
-  - `export type AmountKey = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '000' | 'back'`
-  - `export const MAX_AMOUNT = 99_999_999`
-  - `export function applyAmountKey(current: number, key: AmountKey): { value: number; error?: 'ERR_AMOUNT_MAX' }`
-  - `export function canSaveAmount(amount: number): boolean` (`Number.isInteger(amount) && amount >= 1 && amount <= MAX_AMOUNT`)
-  - `export function clampNote(text: string): string` (cắt tối đa 100 ký tự)
-- `src/logic/createTransaction.ts`:
-  - `export interface CreateTransactionInput { type: TransactionType; amount: number; categoryId?: CategoryId | null; note?: string }`
-  - `export function createTransaction(input: CreateTransactionInput, now: Date, newId?: () => string): Transaction`
-  - Quy tắc: `EXPENSE` mặc định `categoryId = 'an_uong'`; `INCOME` thì `categoryId = null`; `note` trim 2 đầu + clamp 100 ký tự, rỗng thì `undefined`; `date = toLocalDate(now)`; `createdAt = updatedAt = now.toISOString()`; `deletedAt = null`.
-- `src/logic/sums.ts`:
-  - `export function sumByType(transactions: readonly Transaction[], type: TransactionType, from: string, to: string): number` (bỏ `deletedAt !== null`, lọc `from <= date <= to`).
-- `src/logic/loadTodayData.ts`:
-  - `export type TodayDataResult = { status: 'ok'; items: Transaction[]; totalExpense: number } | { status: 'error' }`
-  - `export function loadTodayData(list: (from: string, to: string) => Promise<Transaction[]>, today: string): Promise<TodayDataResult>` (trả `items` đúng thứ tự mới nhất trước, `totalExpense = sumByType(items, 'EXPENSE', today, today)`; bắt lỗi và trả `{ status: 'error' }`).
-
-### 3.5 Theme & UI Contracts (`src/theme/`, `src/components/`, `src/screens/`, `src/hooks/`, `src/app/`)
-
-- `src/theme/colors.ts`: đầy đủ token `design-system` §4.2 ở dạng camelCase (`primary: '#4F46E5'`, `onPrimary: '#FFFFFF'`, `primaryLight: '#EEF2FF'`, `success: '#10B981'`, `warning: '#F59E0B'`, `danger: '#EF4444'`, `successText: '#047857'`, `warningText: '#B45309'`, `dangerText: '#DC2626'`, `warningLight: '#FFFBEB'`, `scrim: 'rgba(17, 24, 39, 0.45)'`, `bgPage: '#F9FAFB'`, `bgCard: '#FFFFFF'`, `textPrimary: '#111827'`, `textSecondary: '#6B7280'`, `border: '#E5E7EB'`, `catAnUong: '#F97316'`, `catDiChuyen: '#0EA5E9'`, `catNhaTro: '#8B5CF6'`, `catHocTap: '#14B8A6'`, `catMuaSam: '#EC4899'`, `catKhac: '#94A3B8'`).
-- `src/theme/typography.ts` (`hero`, `screenTitle`, `sectionTitle`, `body`, `caption`) & `src/theme/spacing.ts` (`spacing`, `radius`, `shadow`).
-- 12 component trong `src/components/`: `Button`, `NumericKeypad`, `QuickCategoryChip`, `AmountInput`, `NoteInput`, `TransactionItem`, `EmptyState`, `Snackbar`, `ConfirmDialog`, `TopBar`, `Fab`, `Icon` — chỉ dùng token `src/theme/`, vùng chạm `>= 48 x 48`, không emoji.
-- 3 màn hình + hooks + routes theo đúng `AddExpenseScreen.md`, `HomeScreen.md`, `SplashScreen.md` và `2026-11-26-US01-add-expense.md` Task 6–7:
-  - `SplashScreen` ("Ví Khéo" / "Biết hôm nay còn được tiêu bao nhiêu") hiện khi `_layout.tsx` đang chạy `openAppDb` → `initStorage` → `ensureAppMeta`; nếu lỗi mở DB → không treo ở Splash, chuyển sang `HomeScreen` với trạng thái lỗi `"Không tải được dữ liệu. Thử mở lại app."` + nút `"Thử lại"`.
-  - `AddExpenseScreen` (`/add`, `presentation: 'modal'`): ẩn công tắc `Chi | Thu`; mặc định `0đ`, chip `Ăn uống`, nút `"Lưu khoản chi"` vô hiệu khi `amount === 0`; vượt 99.999.999đ hiện `"Số tiền tối đa 99.999.999đ"` 3 giây; bộ đếm `"x/100"` hiện từ 80 ký tự (100/100 dùng `warningText`); bấm Lưu khoá nút ngay (`EC-11`), gọi `createTransaction(..., new Date())` → `saveTransaction` → thành công `router.back()` với `saved=1` (`Snackbar` `"Đã lưu"` ở Home), thất bại giữ nguyên sheet + số đã nhập + `Snackbar` `"Chưa lưu được. Thử lại."`; bấm `X` khi `amount > 0` hiện `ConfirmDialog` `"Bỏ khoản đang nhập?"` · `"Bỏ"` · `"Tiếp tục nhập"`.
-  - `HomeScreen` (`/(tabs)/index`): thanh trên `"Hôm nay"` + `formatDayHeader(today)`, chưa có icon cài đặt, chưa có `DailyAllowanceCard`; danh sách `"Chi tiêu hôm nay"` + tổng `"−47.000đ"` (mới nhất trên cùng), trạng thái trống `"Chưa có khoản chi nào hôm nay"` + `"+ Ghi khoản chi"`, lỗi `"Không tải được dữ liệu. Thử mở lại app."` + `"Thử lại"`; `useToday()` tự cập nhật sau 00:00 (`nextMidnight` + `AppState` `active`); `(tabs)/_layout.tsx` chỉ hiện tab `"Trang chủ"`, ẩn `budget` & `report` bằng `href: null`.
+- **`HomeScreen`:** Thêm nút icon cài đặt (`Icon` `settings`, vùng bấm `48 x 48`, `accessibilityLabel="Cài đặt"`) ở bên phải thanh trên (`TopBar` hoặc header của `HomeScreen`) → `router.push('/settings')`.
+- **`ListRow` (`src/components/ListRow.tsx`):** `label: string`, `onPress: () => void`, `tone?: 'default' | 'danger'`. Cả hàng là vùng bấm cao `>= 48px`, bên trái nhãn, bên phải `Icon` `chevronRight`.
+- **`SettingsScreen` (`/settings`, `SettingsScreen.md` phần khung US19):**
+  - `TopBar` `variant="back-title"`, `title="Cài đặt"`, `onBack={() => router.back()}`.
+  - Mục `"Về dữ liệu"` + đoạn chữ: `"Dữ liệu chỉ lưu trên điện thoại này. Gỡ app sẽ mất toàn bộ dữ liệu."`.
+  - Mục `"Khác"` (Caption, `colors.textSecondary`) + thẻ chứa đúng 1 `ListRow` `"Thông tin dùng thử"` → `router.push('/trial-info')`.
+  - Dòng phiên bản app (12px, `colors.textSecondary`), đọc từ `Constants.expoConfig?.version ?? '1.0.0'` (`expo-constants`).
+- **`TrialInfoScreen` (`/trial-info`, `TrialInfoScreen.md`):**
+  - `TopBar` `variant="back-title"`, `title="Thông tin dùng thử"`, `onBack={() => router.back()}`.
+  - Tải dữ liệu qua `ensureAppMeta(today)` (hoặc đọc `firstOpenDate`) và `listEntryDates(firstOpenDate, today)` rồi gọi `computeTrialStats({ firstOpenDate, today, entryDates })` (không gọi `listTransactions`!). Có trạng thái lỗi `EmptyState` `"Không tải được dữ liệu. Thử mở lại app."` + `"Thử lại"`.
+  - Thẻ nền `colors.primaryLight` bo góc 16: `"Bạn đã dùng Ví Khéo <n> ngày"`, `"<x>/<n> ngày"` (Hero, `colors.primary`), `"có ghi ít nhất 1 khoản"` (Caption).
+  - Hàng 7 chấm tròn `32 x 32` (`borderRadius: 16`): `hasEntry ? colors.success : colors.border`, dưới mỗi chấm là `weekdayShort` (`T2..CN`).
+  - Thẻ nhãn–giá trị:
+    - `"Ngày bắt đầu"`: định dạng `dd/mm/yyyy` (vd `04/12/2026`)
+    - `"Ngày thứ 7"`: định dạng `dd/mm/yyyy` (vd `10/12/2026`)
+    - `"Ngày thứ 7 có ghi"`: `"Có"` (`YES`), `"Không"` (`NO`), `"Chưa tới"` (`NOT_YET`)
+  - Ghi chú cuối (Caption, `colors.textSecondary`): `"Màn này không hiện số tiền. Khi nhóm hỏi, bạn chỉ cần chụp màn hình này gửi lại."`.
 
 ---
 
 ## 4. Acceptance Criteria & Verification Gates
 
-- [ ] **AC1–AC18** trong `docs/requirements/US01-add-expense.md` mục 4 được kiểm đầy đủ (unit/integration test cho mọi AC tự động hoá được; bảng kiểm tay trên Android thật ghi vào mô tả PR).
-- [ ] **TC12, TC13, TC14, TC15** trong `budget-logic` §4.4 pass, có mã `TC<số>` trong tên test.
-- [ ] **Review Focus #1–#5** trong `2026-11-26-US01-add-expense.md`: qua mốc `00:00` lúc bấm Lưu, mở DB lỗi không treo Splash, lỗi ghi giữa chừng không tạo bản ghi dở (`EC-13`), ghi chú trim khoảng trắng, cỡ chữ lớn trên màn 360px.
-- [ ] `npm run typecheck` pass (0 lỗi).
-- [ ] `npm run test` pass 100% (Jest 30 + `jest-expo` + `sql.js`, hoặc fallback mock theo spec A2 nếu `sql.js` không chạy được trong Jest — phải báo rõ).
-- [ ] `grep -rnE "#[0-9A-Fa-f]{6}" src/screens src/components` trả về rỗng.
-- [ ] Mọi commit theo Conventional Commits (`chore(US01): ...`, `feat(US01): ...`, `test(US01): ...`), thân commit có dòng `Skill: ...` và `Agent: ...` (`CONTRIBUTING.md` mục 2).
-- [ ] `Coordinator & PR Lead` đã review chéo diff BE (`feat/be-us01`) và `QA & Reviewer` trả về `PASS` cho diff FE (`feat/fe-us01`) + bộ test (`test/us01`).
+- [ ] **AC1–AC8** (`docs/requirements/US19-trial-info.md`) & **T1–T5** (PRD §5.1).
+- [ ] **Review Focus #1–#5** trong `docs/plans/2026-11-26-US19-trial-info.md`.
+- [ ] `npm run typecheck` → 0 lỗi; `TZ=Asia/Ho_Chi_Minh npm run test` → 100% pass (không làm hỏng 92 test US01).
+- [ ] `grep -rnE "#[0-9A-Fa-f]{6}" src/screens src/components` → rỗng.
+- [ ] `EXPO_OFFLINE=1 npx expo export --platform android --output-dir dist` → pass.
+- [ ] Commits đúng Conventional Commits kèm `Skill:` và `Agent:`.
