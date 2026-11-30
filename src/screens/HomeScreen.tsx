@@ -129,7 +129,12 @@ function SectionHeader({ totalExpense }: { totalExpense: number }) {
       <Text style={styles.sectionTitle} accessibilityRole="header">
         Chi tiêu hôm nay
       </Text>
-      <Text style={styles.sectionTotal}>{formatMoney(totalExpense, 'minus')}</Text>
+      {/* Hôm nay chỉ có khoản thu: hiện "0đ" trung tính, không phải "−0đ" (US07 AC5). */}
+      {totalExpense > 0 ? (
+        <Text style={styles.sectionTotal}>{formatMoney(totalExpense, 'minus')}</Text>
+      ) : (
+        <Text style={styles.sectionTotalZero}>{formatMoney(0)}</Text>
+      )}
     </View>
   );
 }
@@ -163,6 +168,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { ...typography.sectionTitle, color: colors.textPrimary, flexShrink: 1 },
   sectionTotal: { ...typography.sectionTitle, color: colors.dangerText },
+  sectionTotalZero: { ...typography.sectionTitle, color: colors.textSecondary },
   separator: { height: spacing.sm },
   fabSlot: {
     position: 'absolute',

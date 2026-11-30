@@ -20,11 +20,9 @@ function formatTime(iso: string): string {
 
 export function TransactionItem({ transaction, onPress }: TransactionItemProps) {
   const isExpense = transaction.type === 'EXPENSE';
-  const category = CATEGORIES.find((c) => c.id === transaction.categoryId);
+  const category = isExpense ? CATEGORIES.find((c) => c.id === transaction.categoryId) : undefined;
   const title = transaction.note ?? category?.name ?? 'Khoản thu';
   const amountText = formatMoney(transaction.amount, isExpense ? 'minus' : 'plus');
-  const iconColor = category ? categoryColors[category.id] : colors.successText;
-  const iconName: IconName = category ? (category.iconKey as IconName) : 'wallet';
 
   return (
     <Pressable
@@ -34,9 +32,11 @@ export function TransactionItem({ transaction, onPress }: TransactionItemProps) 
       accessibilityLabel={`${title}, ${formatTime(transaction.createdAt)}, ${amountText}`}
       style={styles.row}
     >
-      <View style={styles.iconBadge}>
-        <Icon name={iconName} color={iconColor} />
-      </View>
+      {category ? (
+        <View style={styles.iconBadge}>
+          <Icon name={category.iconKey as IconName} color={categoryColors[category.id]} />
+        </View>
+      ) : null}
       <View style={styles.texts}>
         <Text style={styles.title} numberOfLines={1}>
           {title}
