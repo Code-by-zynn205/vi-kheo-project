@@ -1,21 +1,77 @@
 import { StyleSheet, Text, View } from 'react-native';
+import type { DailyAllowance, DailyAllowanceStatus, MonthUsage } from '@/logic/dailyAllowance';
 import { colors } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
+import { formatMoney } from '@/utils/formatMoney';
 import { Button } from './Button';
+import { ProgressBar, type ProgressTone } from './ProgressBar';
 
 interface DailyAllowanceCardProps {
-  /** US02 chỉ dựng `NO_BUDGET`; các trạng thái SAFE / WARNING / OVER / OUT_OF_BUDGET thuộc US03. */
-  status: 'NO_BUDGET';
+  /** Thiếu hoặc `NO_BUDGET` → lời mời đặt ngân sách (US02); 4 trạng thái còn lại thuộc US03. */
+  allowance?: DailyAllowance;
+  monthUsage?: MonthUsage | null;
   onSetBudget: () => void;
 }
 
-export function DailyAllowanceCard({ onSetBudget }: DailyAllowanceCardProps) {
-  // NO_BUDGET: thay số Hero bằng lời mời đặt ngân sách và ẩn ProgressBar (AC6, TC10).
+const HERO_COLORS: Record<Exclude<DailyAllowanceStatus, 'NO_BUDGET'>, string> = {
+  SAFE: colors.successText,
+  WARNING: colors.warningText,
+  OVER: colors.dangerText,
+  OUT_OF_BUDGET: colors.dangerText,
+};
+
+function barTone(status: DailyAllowanceStatus): ProgressTone {
+  if (status === 'OVER' || status === 'OUT_OF_BUDGET') return 'danger';
+  if (status === 'WARNING') return 'warning';
+  return 'safe';
+}
+
+function subLine(allowance: DailyAllowance): string | null {
+  switch (allowance.status) {
+    case 'WARNING':
+      return 'Sắp chạm hạn mức hôm nay';
+    case 'OVER':
+      return `Đã vượt ${formatMoney(allowance.overBy)}`;
+    case 'OUT_OF_BUDGET':
+      return 'Đã dùng hết ngân sách tháng';
+    default:
+      return null;
+  }
+}
+
+export function DailyAllowanceCard({ allowance, monthUsage = null, onSetBudget }: DailyAllowanceCardProps) {
+  if (!allowance || allowance.status === 'NO_BUDGET') {
+    // NO_BUDGET: thay số Hero bằng lời mời đặt ngân sách và ẩn ProgressBar (AC6, TC10).
+    return (
+      <View style={styles.card}>
+        <Text style={styles.message}>Đặt ngân sách để biết hôm nay được tiêu bao nhiêu</Text>
+        <Button label="Đặt ngân sách tháng" onPress={onSetBudget} style={styles.action} />
+      </View>
+    );
+  }
+
+  const { status } = allowance;
+  const heroText = status === 'OUT_OF_BUDGET' ? formatMoney(0) : formatMoney(allowance.remainingToday ?? 0);
+  const sub = subLine(allowance);
+  const overHundred = monthUsage !== null && monthUsage.percent > 100;
+  const tone: ProgressTone = overHundred ? 'danger' : barTone(status);
+
   return (
     <View style={styles.card}>
-      <Text style={styles.message}>Đặt ngân sách để biết hôm nay được tiêu bao nhiêu</Text>
-      <Button label="Đặt ngân sách tháng" onPress={onSetBudget} style={styles.action} />
+      <Text style={styles.label}>Hôm nay còn được tiêu</Text>
+      <Text style={[styles.hero, { color: HERO_COLORS[status] }]} numberOfLines={1} adjustsFontSizeToFit>
+        {heroText}
+      </Text>
+      {sub !== null ? <Text style={styles.subLine}>{sub}</Text> : null}
+      {monthUsage !== null ? (
+        <View style={styles.usage}>
+          <ProgressBar percent={monthUsage.percent} tone={tone} />
+          <Text style={[styles.usageText, overHundred && styles.usageTextDanger]}>
+            {`Ngân sách tháng đã dùng ${monthUsage.percent}% (${formatMoney(monthUsage.used)} / ${formatMoney(monthUsage.base)})`}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -23,10 +79,16 @@ export function DailyAllowanceCard({ onSetBudget }: DailyAllowanceCardProps) {
 const styles = StyleSheet.create({
   card: {
     padding: spacing.card,
-    gap: spacing.md,
+    gap: spacing.sm,
     borderRadius: radius.card,
     backgroundColor: colors.primaryLight,
   },
   message: { ...typography.sectionTitle, color: colors.textPrimary },
   action: { alignSelf: 'stretch' },
+  label: { ...typography.body, color: colors.textPrimary },
+  hero: { ...typography.hero },
+  subLine: { ...typography.caption, color: colors.textSecondary },
+  usage: { gap: spacing.xs, marginTop: spacing.xs },
+  usageText: { ...typography.caption, color: colors.textSecondary },
+  usageTextDanger: { color: colors.dangerText },
 });

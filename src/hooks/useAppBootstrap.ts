@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
+import { startRoute, type StartRoute } from '@/logic/startRoute';
 import { ensureAppMeta } from '@/storage/appMeta';
 import { initStorage } from '@/storage/db';
 import { openAppDb } from '@/storage/openAppDb';
+import { getSettings } from '@/storage/settings';
 import { toLocalDate } from '@/utils/date';
 import type { BootstrapState } from './BootstrapContext';
 
-/** Khởi động app: `openAppDb()` → `initStorage(db)` → `ensureAppMeta(today)`. Lỗi thì không treo ở Splash. */
+/**
+ * Khởi động app: `openAppDb()` → `initStorage(db)` → `ensureAppMeta(today)` → `getSettings()` → `startRoute`.
+ * Lỗi thì không treo ở Splash; khi đang tải hoặc lỗi, `initialRoute` mặc định `'/(tabs)'`.
+ */
 export function useAppBootstrap(): BootstrapState {
   const [status, setStatus] = useState<BootstrapState['status']>('loading');
+  const [initialRoute, setInitialRoute] = useState<StartRoute>('/(tabs)');
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -18,9 +24,16 @@ export function useAppBootstrap(): BootstrapState {
         const db = await openAppDb();
         await initStorage(db);
         await ensureAppMeta(toLocalDate(new Date()));
-        if (!cancelled) setStatus('ready');
+        const settings = await getSettings();
+        if (!cancelled) {
+          setInitialRoute(startRoute(settings));
+          setStatus('ready');
+        }
       } catch {
-        if (!cancelled) setStatus('error');
+        if (!cancelled) {
+          setInitialRoute('/(tabs)');
+          setStatus('error');
+        }
       }
     })();
 
@@ -31,8 +44,9 @@ export function useAppBootstrap(): BootstrapState {
 
   const retry = useCallback(() => {
     setStatus('loading');
+    setInitialRoute('/(tabs)');
     setAttempt((n) => n + 1);
   }, []);
 
-  return { status, retry };
+  return { status, retry, initialRoute };
 }

@@ -15,7 +15,10 @@ export type IconName =
   | 'back'
   | 'settings'
   | 'chevronLeft'
-  | 'chevronRight';
+  | 'chevronRight'
+  | 'bolt'
+  | 'target'
+  | 'lock';
 
 // Icon nét 2px trên lưới 24 x 24, dựng bằng View (không thêm thư viện SVG, không emoji).
 type Shape =
@@ -65,6 +68,27 @@ const SHAPES: Record<IconName, readonly Shape[]> = {
   ],
   chevronLeft: [line(15, 5.5, 8.5, 12), line(8.5, 12, 15, 18.5)],
   chevronRight: [line(9, 5.5, 15.5, 12), line(15.5, 12, 9, 18.5)],
+  // Tia chớp (onboarding trang 1).
+  bolt: [
+    line(13, 2, 5, 13),
+    line(5, 13, 11, 13),
+    line(11, 13, 10, 22),
+    line(10, 22, 19, 10),
+    line(19, 10, 13, 10),
+    line(13, 10, 13, 2),
+  ],
+  // Mục tiêu (onboarding trang 2).
+  target: [ring(12, 12, 9.5), ring(12, 12, 5), dot(12, 12, 1.5)],
+  // Ổ khoá (onboarding trang 3).
+  lock: [
+    rect(5, 11, 14, 10, 2),
+    line(8, 11, 8, 7),
+    line(8, 7, 10, 4),
+    line(10, 4, 14, 4),
+    line(14, 4, 16, 7),
+    line(16, 7, 16, 11),
+    dot(12, 16, 1.5),
+  ],
 };
 
 interface IconProps {

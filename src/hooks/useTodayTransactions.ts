@@ -1,32 +1,62 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { loadTodayData } from '@/logic/loadTodayData';
+import {
+  computeDailyAllowance,
+  computeMonthUsage,
+  type DailyAllowance,
+  type MonthUsage,
+} from '@/logic/dailyAllowance';
+import { sumByType } from '@/logic/sums';
 import { getBudget } from '@/storage/budgets';
 import { listTransactions } from '@/storage/transactions';
 import type { MonthlyBudget, Transaction } from '@/types';
-import { monthOf } from '@/utils/date';
+import { daysInMonth, monthOf } from '@/utils/date';
+
+type HomeOk = {
+  status: 'ok';
+  items: Transaction[];
+  totalExpense: number;
+  budget: MonthlyBudget | null;
+  allowance: DailyAllowance;
+  monthUsage: MonthUsage | null;
+};
 
 export type TodayTransactionsState =
   | { status: 'loading'; items: Transaction[]; totalExpense: number }
-  | { status: 'ok'; items: Transaction[]; totalExpense: number; budget: MonthlyBudget | null }
+  | HomeOk
   | { status: 'error' };
 
 // Kết quả đọc luôn kèm ngày của dữ liệu để không bao giờ ghép với `today` khác.
-type Loaded =
-  | { status: 'ok'; items: Transaction[]; totalExpense: number; budget: MonthlyBudget | null; date: string }
-  | { status: 'error'; date: string };
+type Loaded = (HomeOk & { date: string }) | { status: 'error'; date: string };
 
-// Đọc giao dịch hôm nay và ngân sách tháng của `today` cùng lượt; lỗi ở một trong hai là lỗi đọc dữ liệu.
-async function loadHomeData(today: string): Promise<Omit<Extract<Loaded, { status: 'ok' }>, 'date'> | { status: 'error' }> {
-  const [data, budget] = await Promise.all([
-    loadTodayData(listTransactions, today),
-    getBudget(monthOf(today)).then(
-      (value) => ({ ok: true as const, value }),
-      () => ({ ok: false as const }),
-    ),
-  ]);
-  if (data.status === 'error' || !budget.ok) return { status: 'error' };
-  return { status: 'ok', items: data.items, totalExpense: data.totalExpense, budget: budget.value };
+// Đọc cả tháng của `today` và ngân sách tháng cùng lượt; lỗi ở một trong hai là lỗi đọc dữ liệu.
+async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }> {
+  const month = monthOf(today);
+  const monthStart = `${month}-01`;
+  const monthEnd = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
+  try {
+    const [monthTransactions, budget] = await Promise.all([listTransactions(monthStart, monthEnd), getBudget(month)]);
+    // Khi trùng thời điểm, sort ổn định giữ thứ tự bản ghi SQLite trả về.
+    const items = monthTransactions
+      .filter((t) => t.date === today)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return {
+      status: 'ok',
+      items,
+      totalExpense: sumByType(items, 'EXPENSE', today, today),
+      budget,
+      allowance: computeDailyAllowance({ budget, transactions: monthTransactions, today }),
+      monthUsage: budget
+        ? computeMonthUsage({
+            budget: budget.amount,
+            incomeThisMonth: sumByType(monthTransactions, 'INCOME', monthStart, monthEnd),
+            spentThisMonth: sumByType(monthTransactions, 'EXPENSE', monthStart, monthEnd),
+          })
+        : null,
+    };
+  } catch {
+    return { status: 'error' };
+  }
 }
 
 const EMPTY: Transaction[] = [];
@@ -65,7 +95,14 @@ export function useTodayTransactions(today: string): TodayTransactionsState & { 
     loaded === null || loaded.date !== today
       ? { status: 'loading', items: EMPTY, totalExpense: 0 }
       : loaded.status === 'ok'
-        ? { status: 'ok', items: loaded.items, totalExpense: loaded.totalExpense, budget: loaded.budget }
+        ? {
+            status: 'ok',
+            items: loaded.items,
+            totalExpense: loaded.totalExpense,
+            budget: loaded.budget,
+            allowance: loaded.allowance,
+            monthUsage: loaded.monthUsage,
+          }
         : { status: 'error' };
 
   return { ...state, reload: load };
