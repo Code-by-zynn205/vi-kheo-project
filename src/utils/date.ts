@@ -49,6 +49,11 @@ export function formatDayHeader(date: string): string {
   return `${daysOfWeek[weekday]}, ${date.slice(8, 10)}/${date.slice(5, 7)}`;
 }
 
+// 'YYYY-MM-DD' -> 'dd/mm/yyyy' (US19: "Ngày bắt đầu", "Ngày thứ 7").
+export function formatFullDate(date: string): string {
+  return `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
+}
+
 export function nextMidnight(now: Date): Date {
   const midnight = new Date(now.getTime());
   midnight.setHours(24, 0, 0, 0);

@@ -1,10 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DailyAllowanceCard } from '@/components/DailyAllowanceCard';
 import { EmptyState } from '@/components/EmptyState';
 import { Fab } from '@/components/Fab';
+import { Icon } from '@/components/Icon';
 import { Snackbar } from '@/components/Snackbar';
 import { TopBar } from '@/components/TopBar';
 import { TransactionItem } from '@/components/TransactionItem';
@@ -22,8 +23,9 @@ const FAB_HEIGHT = 56;
 const LIST_BOTTOM_PADDING = FAB_HEIGHT + spacing.lg * 2;
 
 /**
- * HomeScreen: thanh trên + "Chi tiêu hôm nay" + nút nổi (US01); thẻ `NO_BUDGET` khi chưa đặt ngân sách tháng (US02).
- * Chưa có thẻ hạn mức SAFE/WARNING/OVER/OUT_OF_BUDGET (US03), cài đặt (US19), lịch sử (US08).
+ * HomeScreen: thanh trên (+ icon cài đặt, US19) + "Chi tiêu hôm nay" + nút nổi (US01);
+ * thẻ `NO_BUDGET` khi chưa đặt ngân sách tháng (US02).
+ * Chưa có thẻ hạn mức SAFE/WARNING/OVER/OUT_OF_BUDGET (US03), lịch sử (US08).
  */
 export function HomeScreen() {
   const router = useRouter();
@@ -64,7 +66,19 @@ export function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <TopBar variant="title" title="Hôm nay" subtitle={formatDayHeader(today)} />
+      <View style={styles.topRow}>
+        <View style={styles.topBar}>
+          <TopBar variant="title" title="Hôm nay" subtitle={formatDayHeader(today)} />
+        </View>
+        <Pressable
+          onPress={() => router.push('/settings')}
+          style={styles.settingsButton}
+          accessibilityRole="button"
+          accessibilityLabel="Cài đặt"
+        >
+          <Icon name="settings" />
+        </Pressable>
+      </View>
 
       {hasError ? (
         <EmptyState message="Không tải được dữ liệu. Thử mở lại app." actionLabel="Thử lại" onAction={retry} />
@@ -125,6 +139,16 @@ function Separator() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
+  topRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgPage },
+  topBar: { flex: 1 },
+  // Icon 24px nằm giữa vùng bấm 48px; bù lề để icon cách mép phải đúng lề trang.
+  settingsButton: {
+    width: spacing.touch,
+    height: spacing.touch,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing.page - (spacing.touch - 24) / 2,
+  },
   list: { flex: 1 },
   emptyWrap: { paddingHorizontal: spacing.page },
   cardSlot: { paddingTop: spacing.sm, paddingBottom: spacing.sm },

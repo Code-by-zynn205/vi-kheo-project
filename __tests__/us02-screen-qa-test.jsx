@@ -335,7 +335,6 @@ test('AC2/AC6/TC10: Home chưa có ngân sách mở /budget?from=home, lưu quay
   expect(hasText(noBudgetMessage)).toBe(true);
   expect(screen().querySelector('[role="progressbar"]')).toBeNull();
   expect(screen().textContent).not.toMatch(/Hôm nay còn được tiêu|Ngân sách tháng đã dùng|Xem các ngày trước/);
-  expect(control('Cài đặt')).toBeUndefined();
   await press('Đặt ngân sách tháng');
   expect(router.push).toHaveBeenCalledWith({ pathname: '/budget', params: { from: 'home' } });
   expect(router.setParams).toHaveBeenCalledWith({ from: undefined });
@@ -634,5 +633,5 @@ test.each([
   }
   expect(screen().textContent).not.toMatch(/\p{Extended_Pictographic}|\p{Emoji_Presentation}/u);
   expect(screen().querySelector('[role="progressbar"]')).toBeNull();
-  expect(control('Cài đặt')).toBeUndefined();
+  if (path !== '/') expect(control('Cài đặt')).toBeUndefined();
 });

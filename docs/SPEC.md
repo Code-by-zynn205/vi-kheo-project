@@ -1,30 +1,30 @@
-# Feature Spec: US02 – Ngân sách tháng
+# Feature Spec: US19 – Thông tin dùng thử
 
-> **Giai đoạn:** 4 – Vibe Code · **Skill:** tech-decision, budget-logic, design-system, frontend-ui, writing-plans · **Trạng thái:** Đã duyệt triển khai (chủ dự án duyệt Đợt 2 ngày 30/11/2026; áp dụng đề xuất Q2, Q3 và `source = MANUAL` khi sửa số gợi ý) · **Phụ trách:** Coordinator & PR Lead · **Cập nhật:** 30/11/2026
+> **Giai đoạn:** 4 – Vibe Code · **Skill:** tech-decision, budget-logic, design-system, frontend-ui, writing-plans · **Trạng thái:** Đã duyệt triển khai (chủ dự án duyệt Đợt 2 ngày 30/11/2026) · **Phụ trách:** Coordinator & PR Lead · **Cập nhật:** 30/11/2026
 
-- **Source PRD:** `docs/requirements/US02-monthly-budget.md`
-- **Technical Spec & Plan:** `docs/plans/specs/2026-11-26-US02-monthly-budget-design.md`, `docs/plans/2026-11-26-US02-monthly-budget.md`
-- **Screen Specs:** `docs/design/screens/BudgetScreen.md`, `docs/design/screens/OnboardingBudgetScreen.md`, `docs/design/screens/HomeScreen.md` (trạng thái `NO_BUDGET`)
-- **Target PR Branch:** `feature/US02-monthly-budget` (chỉ `Coordinator & PR Lead` tích hợp và mở PR; không commit/merge trực tiếp vào `main`)
-- **Execution Order:** Tuần tự — Phase 1: `BE & Ops Builder` (`feat/be-us02`) → `Coordinator & PR Lead` review chéo → Phase 2: `FE Builder` (`feat/fe-us02` nối trực tiếp trên `feat/be-us02`) → Phase 3: `QA & Reviewer` (`test/us02`) → Phase 4: `Coordinator & PR Lead` mở PR.
+- **Source PRD:** `docs/requirements/US19-trial-info.md`
+- **Technical Spec & Plan:** `docs/plans/specs/2026-11-26-US19-trial-info-design.md`, `docs/plans/2026-11-26-US19-trial-info.md`
+- **Screen Specs:** `docs/design/screens/SettingsScreen.md` (phần khung US19), `docs/design/screens/TrialInfoScreen.md`, `docs/design/screens/HomeScreen.md` (icon cài đặt trên thanh trên)
+- **Target PR Branch:** `feature/US19-trial-info` (chỉ `Coordinator & PR Lead` tích hợp và mở PR; không commit/merge trực tiếp vào `main`)
+- **Execution Order:** Tuần tự — Phase 1: `BE & Ops Builder` (`feat/be-us19`) → `Coordinator & PR Lead` review chéo → Phase 2: `FE Builder` (`feat/fe-us19` nối trực tiếp trên `feat/be-us19`) → Phase 3: `QA & Reviewer` (`test/us19`) → Phase 4: `Coordinator & PR Lead` mở PR.
 
 ---
 
 ## 1. Scope & Out of Scope
 
-### In Scope (US02 — AC1 đến AC12)
-- Hàm thuần `computeDayLimit` (`src/logic/dailyAllowance.ts`, dùng lại ở US03) phủ **TC1, TC3, TC5, TC6, TC7, TC8, TC9, TC11**.
-- Lớp lưu trữ `src/storage/budgets.ts`: `getBudget(month)`, `setBudget(b)` (ghi đè cùng tháng — BR-20), `getPreviousBudget(month)` (chỉ tháng liền trước — BR-22).
-- Hàm thuần `src/logic/budgetForm.ts`: `budgetSource(saved, suggested, usedSuggestion)` và `budgetPreview({ amount, transactions, today })`.
-- `BudgetScreen` (`/budget`, tab `Ngân sách`, bỏ `href: null` của tab `budget`): tiêu đề `"Ngân sách tháng <mm/yyyy>"`, thẻ gợi ý tháng trước (`"Tháng trước bạn đặt <số tiền>"` + nút `"Dùng lại số này"` chỉ điền chưa lưu), khung xem trước, lỗi vượt mức `"Ngân sách tối đa 99.999.999đ"`, cảnh báo không chặn `"Ngân sách thấp hơn số bạn đã chi tháng này (<số tiền>)"`, nút `"Cập nhật ngân sách"`, `Snackbar` `"Đã cập nhật ngân sách"`, nhận param `from=home` → `router.back()` sau khi lưu (mở từ tab thì ở lại).
-- `OnboardingBudgetScreen` (`/onboarding-budget`): dựng màn và route theo `OnboardingBudgetScreen.md`; `"Bắt đầu dùng"` lưu ngân sách + `onboardingDoneAt` → Home; `"Để sau"` chỉ lưu `onboardingDoneAt` → Home (`NO_BUDGET`).
-- `DailyAllowanceCard` (`src/components/DailyAllowanceCard.tsx`) với **duy nhất trạng thái `NO_BUDGET`** (TC10): hiện trên `HomeScreen` khi tháng hiện tại chưa có ngân sách (`"Đặt ngân sách để biết hôm nay được tiêu bao nhiêu"` + nút `"Đặt ngân sách tháng"` → `/budget?from=home`, ẩn thanh ngân sách).
+### In Scope (US19 — AC1 đến AC8)
+- Hàm thuần `src/logic/trialStats.ts`: `computeTrialStats` và `weekdayShort` phủ **T1–T5** (PRD mục 5.1) và **Review Focus #1–#3** (giờ máy lùi trước `firstOpenDate`, bỏ ngày trước `firstOpenDate`, qua tháng `28/11 → 04/12`).
+- Truy vấn lưu trữ `listEntryDates(fromDate, toDate): Promise<string[]>` trong `src/storage/transactions.ts`: `SELECT DISTINCT date FROM transactions WHERE deleted_at IS NULL AND date BETWEEN ? AND ? ORDER BY date ASC` — **chỉ đọc cột `date`, TUYỆT ĐỐI không đọc số tiền** (BR-126, BR-91, Review Focus #4).
+- Component `src/components/ListRow.tsx` theo `design-system` §4.3 (nhãn + `chevronRight`, vùng chạm cả hàng `>= 48px`, hỗ trợ `tone?: 'default' | 'danger'`).
+- `SettingsScreen` (`/settings`, phần khung US19): `TopBar` back-title `"Cài đặt"`, mục `"Về dữ liệu"` (`"Dữ liệu chỉ lưu trên điện thoại này. Gỡ app sẽ mất toàn bộ dữ liệu."`), mục `"Khác"` có **đúng 1 dòng** `"Thông tin dùng thử"` → `/trial-info`, dòng phiên bản app đọc từ `expo-constants` (đã có sẵn trong `package.json`: `expo-constants ~58.0.16`).
+- `TrialInfoScreen` (`/trial-info`): `TopBar` back-title `"Thông tin dùng thử"`, thẻ tổng quan (`"Bạn đã dùng Ví Khéo <n> ngày"`, `"<x>/<n> ngày"`, `"có ghi ít nhất 1 khoản"`), hàng 7 chấm tròn 32px (`success` / `border`) + nhãn thứ (`T2..CN`), thẻ nhãn–giá trị (`"Ngày bắt đầu"`, `"Ngày thứ 7"`, `"Ngày thứ 7 có ghi"` với giá trị `"Có"` / `"Không"` / `"Chưa tới"`), ghi chú cuối `"Màn này không hiện số tiền. Khi nhóm hỏi, bạn chỉ cần chụp màn hình này gửi lại."`, trạng thái lỗi `EmptyState`.
+- Nút icon cài đặt (`48 x 48`) bên phải thanh trên của `HomeScreen` → `/settings`.
 
-### Out of Scope (CẤM đưa vào US02)
-- **KHÔNG** triển khai các trạng thái `SAFE`, `WARNING`, `OVER`, `OUT_OF_BUDGET` hay `ProgressBar` trên `DailyAllowanceCard` (US03).
-- **KHÔNG** làm `OnboardingScreen` 3 trang hay nối luồng Splash → Onboarding (US03).
-- **KHÔNG** hiện tab `Báo cáo` (giữ `href: null`), **KHÔNG** hiện icon cài đặt (US19 làm ở nhánh riêng), **KHÔNG** hiện `"Xem các ngày trước"` (US08), **KHÔNG** thêm công tắc `Chi | Thu` (US07).
-- **KHÔNG** phân bổ ngân sách theo danh mục, không đặt ngân sách cho tháng tương lai hoặc quá khứ.
+### Out of Scope (CẤM đưa vào US19)
+- **KHÔNG** hiện mục `"Nhắc nhở"` hay `ToggleRow` trong `SettingsScreen` (US05 — Sprint 3).
+- **KHÔNG** hiện `"Quyền riêng tư"`, `"Giới thiệu"`, `"Xoá toàn bộ dữ liệu"` trong `SettingsScreen` (US20).
+- **KHÔNG** hiển thị số tiền, danh mục, ghi chú hay nút `"Gửi cho nhóm"` ở `TrialInfoScreen`; không gọi mạng, không gửi `installId`.
+- **KHÔNG** sửa tab `budget` hay `report` (tab `budget` thuộc nhánh US02).
 
 ---
 
@@ -32,116 +32,86 @@
 
 | Bot | Nhánh | Owned Paths |
 | :--- | :--- | :--- |
-| **BE & Ops Builder** (`codex`) | `feat/be-us02` (từ `feature/US02-monthly-budget`) | `src/logic/dailyAllowance.ts`, `src/logic/budgetForm.ts`, `src/storage/budgets.ts`, `src/utils/date.ts` (nếu thêm helper `previousMonth` / `formatMonthYear` thuần), và TDD unit tests: `__tests__/dailyAllowance-dayLimit-test.ts`, `__tests__/storage-budgets-test.ts`, `__tests__/budgetForm-test.ts` |
-| **FE Builder** (`claude`) | `feat/fe-us02` (từ commit đã duyệt của `feat/be-us02`) | `src/components/DailyAllowanceCard.tsx`, `src/screens/BudgetScreen.tsx`, `src/screens/OnboardingBudgetScreen.tsx`, `src/screens/HomeScreen.tsx`, `src/hooks/useTodayTransactions.ts`, `src/hooks/useBudgetForm.ts` (nếu tách hook), `src/app/(tabs)/_layout.tsx`, `src/app/(tabs)/budget.tsx`, `src/app/onboarding-budget.tsx`, `src/app/_layout.tsx` (đăng ký route `onboarding-budget`) |
-| **QA & Reviewer** (`codex`) | `test/us02` (từ commit đã duyệt của `feat/fe-us02`) | `__tests__/**` (chỉ thêm/sửa test QA; **CẤM** sửa bất kỳ file nào trong `src/**` hay `package.json`) |
+| **BE & Ops Builder** (`codex`) | `feat/be-us19` (từ `feature/US19-trial-info`) | `src/logic/trialStats.ts`, `src/storage/transactions.ts` (thêm `listEntryDates`), `src/utils/date.ts` (nếu thêm helper thuần `formatFullDate` dạng `dd/mm/yyyy`), và TDD tests: `__tests__/trialStats-test.ts`, `__tests__/storage-entryDates-test.ts` |
+| **FE Builder** (`claude`) | `feat/fe-us19` (từ commit đã duyệt của `feat/be-us19`) | `src/components/ListRow.tsx`, `src/hooks/useTrialInfo.ts`, `src/screens/SettingsScreen.tsx`, `src/screens/TrialInfoScreen.tsx`, `src/screens/HomeScreen.tsx` (thêm icon cài đặt trên thanh trên), `src/app/settings.tsx`, `src/app/trial-info.tsx`, `src/app/_layout.tsx` (đăng ký route `settings` và `trial-info`) |
+| **QA & Reviewer** (`codex`) | `test/us19` (từ commit đã duyệt của `feat/fe-us19`) | `__tests__/**` (chỉ thêm/sửa test QA; **CẤM** sửa bất kỳ file nào trong `src/**` hay `package.json`) |
 
 ---
 
 ## 3. Data, Storage & Logic Contracts (Source of Truth)
 
-### 3.1 `src/logic/dailyAllowance.ts` (US02 viết, US03 dùng lại)
+### 3.1 `src/logic/trialStats.ts`
 
 ```ts
-export interface DayLimitInput {
-  budget: number; // integer VND >= 0
-  incomeThisMonth: number; // integer VND >= 0
-  spentBeforeToday: number; // integer VND >= 0 (chi từ ngày 1 đến d-1)
+export type WeekdayShort = 'T2' | 'T3' | 'T4' | 'T5' | 'T6' | 'T7' | 'CN';
+export type Day7Status = 'YES' | 'NO' | 'NOT_YET';
+
+export interface TrialDayDot {
+  date: string; // 'YYYY-MM-DD'
+  hasEntry: boolean;
+  weekdayShort: WeekdayShort;
+}
+
+export interface TrialStatsInput {
+  firstOpenDate: string; // 'YYYY-MM-DD'
   today: string; // 'YYYY-MM-DD'
+  entryDates: readonly string[]; // danh sách 'YYYY-MM-DD' có >= 1 giao dịch chưa xoá
 }
 
-export interface DayLimitResult {
-  fundAtStartOfDay: number; // budget + incomeThisMonth - spentBeforeToday (có thể âm)
-  daysLeft: number; // daysInMonth(monthOf(today)) - day + 1 (>= 1)
-  dayLimit: number; // max(0, Math.floor(fundAtStartOfDay / daysLeft / 1000) * 1000)
+export interface TrialStats {
+  daysUsed: number; // >= 1, tính cả 2 đầu [firstOpenDate..today]
+  daysWithEntry: number; // số ngày duy nhất trong [firstOpenDate..today] có trong entryDates
+  day7Date: string; // addDays(firstOpenDate, 6)
+  day7Status: Day7Status; // today < day7Date -> 'NOT_YET'; else entrySet.has(day7Date) ? 'YES' : 'NO'
+  last7: TrialDayDot[]; // đúng 7 ngày liên tiếp kết thúc ở today (từ addDays(today, -6) tới today)
 }
 
-export function computeDayLimit(input: DayLimitInput): DayLimitResult;
+export function weekdayShort(date: string): WeekdayShort;
+export function computeTrialStats(input: TrialStatsInput): TrialStats;
 ```
 
-- Công thức đúng `budget-logic` §4.2:
-  - `fundAtStartOfDay = budget + incomeThisMonth - spentBeforeToday`
-  - `daysLeft = daysInMonth(monthOf(today)) - Number(today.slice(8, 10)) + 1`
-  - Nếu `fundAtStartOfDay <= 0` → `dayLimit = 0`; ngược lại `dayLimit = Math.floor(Math.floor(fundAtStartOfDay / daysLeft) / 1000) * 1000` (luôn số nguyên VND, không âm, không làm tròn lên).
-- Phải pass đầy đủ **TC1, TC3, TC5, TC6, TC7, TC8, TC9, TC11** (mã `TC<số>` ghi trong tên test).
+- Quy tắc bắt buộc:
+  - Dùng UTC midnight cho phép trừ ngày lịch (nhất quán `src/utils/date.ts`, tránh lệch DST).
+  - Nếu `today < firstOpenDate` (đổi giờ máy lùi về trước — Review Focus #1): `daysUsed = 1`, `daysWithEntry = 0`, `day7Status = 'NOT_YET'`, mọi chấm trong `last7` có `hasEntry: false`.
+  - Mọi phần tử trong `entryDates` nằm ngoài `[firstOpenDate, today]` đều bị bỏ qua (Review Focus #2); trùng ngày trong `entryDates` chỉ đếm 1 lần.
+  - Trong `last7`: ngày nào `< firstOpenDate` luôn có `hasEntry: false` (theo chốt UI/UX 26/11 — hiển thị như ngày không ghi `--color-border`).
+  - Pass đầy đủ **T1–T5** (PRD US19 §5.1) và `weekdayShort('2026-12-04') === 'T6'`.
 
-### 3.2 `src/storage/budgets.ts`
+### 3.2 `src/storage/transactions.ts` (bổ sung)
 
 ```ts
-import type { MonthlyBudget } from '@/types';
-
-export function getBudget(month: string): Promise<MonthlyBudget | null>;
-export function setBudget(budget: MonthlyBudget): Promise<void>;
-export function saveOnboardingBudget(budget: MonthlyBudget, onboardingDoneAt: string): Promise<void>;
-export function getPreviousBudget(month: string): Promise<MonthlyBudget | null>;
+export function listEntryDates(fromDate: string, toDate: string): Promise<string[]>;
 ```
 
-- `setBudget`: kiểm tra `Number.isInteger(budget.amount)` (ném `RangeError` nếu không phải số nguyên), `INSERT INTO monthly_budgets (month, amount, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(month) DO UPDATE SET amount = excluded.amount, source = excluded.source, updated_at = excluded.updated_at` (BR-20: mỗi tháng tối đa 1 dòng; bảng `monthly_budgets` đã có `CHECK (amount BETWEEN 1 AND 99999999)` từ migration v1 — **không cần migration mới**!).
-- `getPreviousBudget(month: string)`: tính chính xác tháng liền trước (`'2026-12'` → `'2026-11'`, `'2027-01'` → `'2026-12'`), rồi gọi `getBudget(prevMonth)` — tuyệt đối **không** lùi về tháng trước nữa (Review Focus #3).
+- Câu lệnh SQL bắt buộc: `SELECT DISTINCT date FROM transactions WHERE deleted_at IS NULL AND date BETWEEN ? AND ? ORDER BY date ASC`.
+- Chỉ đọc cột `date` (không đọc `amount`, `category_id`, `note` — Review Focus #4, BR-126). Đếm cả `EXPENSE` và `INCOME` chưa xoá; loại bỏ bản ghi có `deleted_at IS NOT NULL` (`T5`, AC6).
 
-### 3.3 `src/logic/budgetForm.ts`
+### 3.3 UI & Routes Contracts (`FE Builder`)
 
-```ts
-import type { BudgetSource, MonthlyBudget, Transaction } from '@/types';
-
-export interface BudgetPreviewInput {
-  amount: number;
-  transactions: readonly Transaction[]; // giao dịch tháng hiện tại (chưa xoá hoặc lẫn đã xoá -> hàm tự bỏ deletedAt !== null)
-  today: string; // 'YYYY-MM-DD'
-}
-
-export interface BudgetPreviewResult {
-  dayLimit: number;
-  spentThisMonth: number; // tổng chi toàn tháng tính cả hôm nay
-  daysLeft: number;
-}
-
-export function budgetSource(
-  saved: number,
-  suggested: number | null,
-  usedSuggestion: boolean,
-): BudgetSource;
-
-export function budgetPreview(input: BudgetPreviewInput): BudgetPreviewResult;
-
-export function createMonthlyBudget(
-  input: { amount: number; source: BudgetSource },
-  now: Date,
-): MonthlyBudget;
-```
-
-- `budgetSource`: trả `'COPIED_FROM_PREVIOUS'` khi `usedSuggestion && suggested !== null && saved === suggested`; còn lại `'MANUAL'` (Review Focus #4).
-- `budgetPreview`: tách chi từ ngày `01` đến hôm qua (`addDays(today, -1)` nếu ngày > 1, còn ngày 1 thì `0`) để truyền vào `computeDayLimit` cùng `incomeThisMonth = sumByType(transactions, 'INCOME', monthStart, monthEnd)`; `spentThisMonth = sumByType(transactions, 'EXPENSE', monthStart, monthEnd)`.
-- `createMonthlyBudget`: lấy `month = monthOf(toLocalDate(now))` **tại thời điểm bấm lưu** (Review Focus #2), `createdAt = updatedAt = now.toISOString()`.
-
-### 3.4 UI & Routes Contracts (`FE Builder`)
-
-- **Tab `Ngân sách`:** bỏ `href: null` cho `budget` trong `src/app/(tabs)/_layout.tsx`, giữ `report` với `href: null`. Tạo `src/app/(tabs)/budget.tsx` (nhận param `from?: string`) và `src/app/onboarding-budget.tsx` (đăng ký trong `src/app/_layout.tsx`).
-- **`BudgetScreen` (`BudgetScreen.md`):**
-  - Tiêu đề: `"Ngân sách tháng <mm/yyyy>"` (tính từ `today` qua `useToday()`).
-  - Thẻ gợi ý (chỉ khi tháng này chưa có ngân sách và `previousBudget` tồn tại): `"Tháng trước bạn đặt <số tiền>"` + nút `"Dùng lại số này"` (chỉ điền vào ô, set `usedSuggestion = true`, **KHÔNG lưu**).
-  - Ô số tiền (`AmountInput`) + `NumericKeypad` dùng lại `applyAmountKey` (US01): vượt `99.999.999` hiện dòng lỗi `"Ngân sách tối đa 99.999.999đ"` 3 giây; `amount === 0` thì nút `"Cập nhật ngân sách"` vô hiệu.
-  - Khung xem trước nền `colors.primaryLight`: `"Từ hôm nay đến hết tháng, mỗi ngày bạn được tiêu khoảng <số tiền>."` + dòng phụ `"Đã chi tháng này: <số tiền> · Còn <n> ngày"`.
-  - Cảnh báo khi `amount > 0 && amount < preview.spentThisMonth` (**không chặn lưu**): chữ `colors.warningText`: `"Ngân sách thấp hơn số bạn đã chi tháng này (<số tiền>)"`.
-  - Bấm `"Cập nhật ngân sách"`: khoá nút chống bấm 2 lần → `createMonthlyBudget({ amount, source }, new Date())` (lấy `new Date()` lúc bấm, Review Focus #2) → `await setBudget(b)` → nếu `from === 'home'` quay về Home (kèm `budgetSaved=1` để Home hiện `Snackbar` `"Đã cập nhật ngân sách"` hoặc hiện `Snackbar` và quay về sạch); nếu mở từ tab thì ở lại và hiện `Snackbar` `"Đã cập nhật ngân sách"`. Lỗi lưu hiện `Snackbar` `"Chưa lưu được. Thử lại."`.
-  - Trạng thái lỗi đọc dữ liệu: `EmptyState` `"Không tải được dữ liệu. Thử mở lại app."` + nút `"Thử lại"`.
-- **`OnboardingBudgetScreen` (`OnboardingBudgetScreen.md`):**
-  - Câu hỏi: `"Tháng này bạn có bao nhiêu để chi tiêu?"`; câu phụ: `"Gồm tiền nhà gửi và tiền làm thêm. Sửa được bất cứ lúc nào."`; nhãn ô: `"Ngân sách tháng <mm/yyyy>"`.
-  - Ô trống (`amount === 0`): ẩn thẻ xem trước, nút `"Bắt đầu dùng"` vô hiệu.
-  - `amount > 0`: hiện thẻ xem trước nền `colors.primaryLight` (`"Từ hôm nay, mỗi ngày bạn được tiêu khoảng"` + `formatMoney(preview.dayLimit)` màu `colors.primary`), bật `"Bắt đầu dùng"`.
-  - Lỗi vượt mức: `"Ngân sách tối đa 99.999.999đ"` (3 giây).
-  - Bấm `"Bắt đầu dùng"` → `setBudget(createMonthlyBudget({ amount, source: 'MANUAL' }, new Date()))` + `updateSettings({ onboardingDoneAt: new Date().toISOString() })` → chuyển sang `/` (`HomeScreen`).
-  - Bấm `"Để sau"` → không lưu ngân sách, chỉ `updateSettings({ onboardingDoneAt: new Date().toISOString() })` → chuyển sang `/` (`HomeScreen`, trạng thái `NO_BUDGET`).
-- **`DailyAllowanceCard` & `HomeScreen`:**
-  - `src/components/DailyAllowanceCard.tsx` dựng trạng thái `NO_BUDGET` (nền `colors.primaryLight`, bo góc 16): câu `"Đặt ngân sách để biết hôm nay được tiêu bao nhiêu"` + nút `"Đặt ngân sách tháng"` → `/budget?from=home`; **ẩn `ProgressBar`**.
-  - `useTodayTransactions` đọc thêm `getBudget(monthOf(today))` cùng `date` guard (giữ nguyên sửa lỗi B1 AC15/EC-02 từ US01!); khi `status === 'ok'` và `budget === null`, `HomeScreen` hiện `DailyAllowanceCard` (`NO_BUDGET`); khi `budget !== null`, ở US02 chưa hiện thẻ `SAFE/WARNING/OVER/OUT_OF_BUDGET` (để US03).
+- **`HomeScreen`:** Thêm nút icon cài đặt (`Icon` `settings`, vùng bấm `48 x 48`, `accessibilityLabel="Cài đặt"`) ở bên phải thanh trên (`TopBar` hoặc header của `HomeScreen`) → `router.push('/settings')`.
+- **`ListRow` (`src/components/ListRow.tsx`):** `label: string`, `onPress: () => void`, `tone?: 'default' | 'danger'`. Cả hàng là vùng bấm cao `>= 48px`, bên trái nhãn, bên phải `Icon` `chevronRight`.
+- **`SettingsScreen` (`/settings`, `SettingsScreen.md` phần khung US19):**
+  - `TopBar` `variant="back-title"`, `title="Cài đặt"`, `onBack={() => router.back()}`.
+  - Mục `"Về dữ liệu"` + đoạn chữ: `"Dữ liệu chỉ lưu trên điện thoại này. Gỡ app sẽ mất toàn bộ dữ liệu."`.
+  - Mục `"Khác"` (Caption, `colors.textSecondary`) + thẻ chứa đúng 1 `ListRow` `"Thông tin dùng thử"` → `router.push('/trial-info')`.
+  - Dòng phiên bản app (12px, `colors.textSecondary`), đọc từ `Constants.expoConfig?.version ?? '1.0.0'` (`expo-constants`).
+- **`TrialInfoScreen` (`/trial-info`, `TrialInfoScreen.md`):**
+  - `TopBar` `variant="back-title"`, `title="Thông tin dùng thử"`, `onBack={() => router.back()}`.
+  - Tải dữ liệu qua `ensureAppMeta(today)` (hoặc đọc `firstOpenDate`) và `listEntryDates(firstOpenDate, today)` rồi gọi `computeTrialStats({ firstOpenDate, today, entryDates })` (không gọi `listTransactions`!). Có trạng thái lỗi `EmptyState` `"Không tải được dữ liệu. Thử mở lại app."` + `"Thử lại"`.
+  - Thẻ nền `colors.primaryLight` bo góc 16: `"Bạn đã dùng Ví Khéo <n> ngày"`, `"<x>/<n> ngày"` (Hero, `colors.primary`), `"có ghi ít nhất 1 khoản"` (Caption).
+  - Hàng 7 chấm tròn `32 x 32` (`borderRadius: 16`): `hasEntry ? colors.success : colors.border`, dưới mỗi chấm là `weekdayShort` (`T2..CN`).
+  - Thẻ nhãn–giá trị:
+    - `"Ngày bắt đầu"`: định dạng `dd/mm/yyyy` (vd `04/12/2026`)
+    - `"Ngày thứ 7"`: định dạng `dd/mm/yyyy` (vd `10/12/2026`)
+    - `"Ngày thứ 7 có ghi"`: `"Có"` (`YES`), `"Không"` (`NO`), `"Chưa tới"` (`NOT_YET`)
+  - Ghi chú cuối (Caption, `colors.textSecondary`): `"Màn này không hiện số tiền. Khi nhóm hỏi, bạn chỉ cần chụp màn hình này gửi lại."`.
 
 ---
 
 ## 4. Acceptance Criteria & Verification Gates
 
-- [ ] **AC1–AC12** (`docs/requirements/US02-monthly-budget.md`) & **TC1, TC3, TC5, TC6, TC7, TC8, TC9, TC10, TC11**.
-- [ ] **Review Focus #1–#5** trong `docs/plans/2026-11-26-US02-monthly-budget.md`.
+- [ ] **AC1–AC8** (`docs/requirements/US19-trial-info.md`) & **T1–T5** (PRD §5.1).
+- [ ] **Review Focus #1–#5** trong `docs/plans/2026-11-26-US19-trial-info.md`.
 - [ ] `npm run typecheck` → 0 lỗi; `TZ=Asia/Ho_Chi_Minh npm run test` → 100% pass (không làm hỏng 92 test US01).
 - [ ] `grep -rnE "#[0-9A-Fa-f]{6}" src/screens src/components` → rỗng.
 - [ ] `EXPO_OFFLINE=1 npx expo export --platform android --output-dir dist` → pass.

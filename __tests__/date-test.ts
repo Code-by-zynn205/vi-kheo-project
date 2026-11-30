@@ -2,6 +2,7 @@ import {
   addDays,
   daysInMonth,
   formatDayHeader,
+  formatFullDate,
   monthOf,
   nextMidnight,
   toLocalDate,
@@ -42,4 +43,9 @@ test('tìm nửa đêm địa phương kế tiếp mà không đổi thời đi�
   const now = new Date(2026, 10, 20, 23, 59);
   expect(nextMidnight(now)).toEqual(new Date(2026, 10, 21, 0, 0));
   expect(now).toEqual(new Date(2026, 10, 20, 23, 59));
+});
+
+test('formatFullDate đổi YYYY-MM-DD sang dd/mm/yyyy', () => {
+  expect(formatFullDate('2026-12-04')).toBe('04/12/2026');
+  expect(formatFullDate('2026-11-28')).toBe('28/11/2026');
 });
