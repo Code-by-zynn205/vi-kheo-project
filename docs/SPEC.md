@@ -126,7 +126,7 @@ export function startRoute(settings: Pick<Settings, 'onboardingDoneAt'>): StartR
   - 3 trang trong `FlatList` ngang `pagingEnabled`:
     1. `"Ghi một khoản chi trong 5 giây"` / `"Mở app, gõ số tiền, bấm Lưu. Danh mục Ăn uống được chọn sẵn."` / icon `bolt` 80px / nút `"Tiếp tục"`
     2. `"Luôn biết hôm nay còn được tiêu bao nhiêu"` / `"Ví Khéo chia ngân sách tháng thành hạn mức mỗi ngày và tự tính lại sau mỗi khoản chi."` / icon `target` 80px / nút `"Tiếp tục"`
-    3. `"Dữ liệu chỉ nằm trên điện thoại của bạn"` / `"Không đăng nhập, không quảng cáo. Gỡ app sẽ mất dữ liệu."` / icon `lock` 80px / nút `"Bắt đầu"` → `router.push('/onboarding-budget')`
+    3. `"Dữ liệu chỉ nằm trên điện thoại của bạn"` / `"Không đăng nhập, không quảng cáo. Gỡ app sẽ mất dữ liệu."` / icon `lock` 80px / nút `"Bắt đầu"` → `router.replace('/onboarding-budget')`
   - Nút `"Bỏ qua"` góc trên phải (`>= 48 x 48`, `colors.textSecondary`): khoá chống bấm đúp → `await updateSettings({ onboardingDoneAt: new Date().toISOString() })` → `router.replace('/')` (Home `NO_BUDGET`); lỗi lưu giữ nguyên màn + `Snackbar` `"Chưa lưu được. Thử lại."`.
   - `ProgressDots` 3 chấm, chấm trang hiện tại `colors.primary`, còn lại `colors.border`.
 - **Bootstrap & `_layout.tsx`:** `useAppBootstrap` đọc thêm `getSettings()` và trả `initialRoute = startRoute(settings)`. Khi bootstrap xong và `initialRoute === '/onboarding'`, chuyển sang `/onboarding` một lần duy nhất (không chặn các điều hướng sau đó như `/onboarding-budget` → `/`!). Khi bootstrap lỗi, giữ nguyên hành vi cũ: thoát Splash vào Home hiện `EmptyState` lỗi + `"Thử lại"`.
