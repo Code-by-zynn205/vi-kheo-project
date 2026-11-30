@@ -13,7 +13,7 @@ export interface CreateTransactionInput {
 
 export function createTransaction(input: CreateTransactionInput, now: Date, newId = randomUUID): Transaction {
   const timestamp = now.toISOString();
-  const note = clampNote(input.note?.trim() ?? '');
+  const note = clampNote(input.note?.trim() ?? '').trimEnd();
 
   return {
     id: newId(),

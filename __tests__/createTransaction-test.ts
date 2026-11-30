@@ -34,6 +34,7 @@ test.each([
   ['   \t', undefined],
   ['  cơm  ', 'cơm'],
   [`  ${'a'.repeat(101)}  `, 'a'.repeat(100)],
+  [`cơm${' '.repeat(100)}trưa`, 'cơm'],
 ] as const)('chuẩn hóa ghi chú %p', (note, expected) => {
   expect(createTransaction({ ...expense, note }, now, newId).note).toBe(expected);
 });
