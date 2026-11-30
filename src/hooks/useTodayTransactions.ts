@@ -75,6 +75,8 @@ export function useTodayTransactions(today: string): TodayTransactionsState & { 
 
   const load = useCallback(() => {
     const id = ++requestId.current;
+    // Bỏ ngay dữ liệu đã lưu (kể cả của đúng `today`) để A → B → A không lộ lại số liệu cũ của A.
+    setLoaded(null);
     void loadHomeData(today).then((result) => {
       if (id !== requestId.current) return;
       setLoaded({ ...result, date: today });
@@ -85,8 +87,9 @@ export function useTodayTransactions(today: string): TodayTransactionsState & { 
     useCallback(() => {
       load();
       return () => {
-        // Mất focus hoặc `today` đổi: bỏ kết quả của lần đọc đang chờ.
+        // Mất focus hoặc `today` đổi: bỏ kết quả của lần đọc đang chờ và dữ liệu đang giữ.
         requestId.current += 1;
+        setLoaded(null);
       };
     }, [load]),
   );

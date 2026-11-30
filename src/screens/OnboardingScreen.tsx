@@ -98,7 +98,8 @@ export function OnboardingScreen() {
       goToPage(pageIndex + 1);
       return;
     }
-    router.push('/onboarding-budget');
+    // replace: stack không còn '/onboarding' nên Back từ Home không quay lại onboarding (BR-120).
+    router.replace('/onboarding-budget');
   };
 
   const onScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
