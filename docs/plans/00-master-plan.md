@@ -61,7 +61,7 @@ Mỗi bước có skill và file đầu ra – bảng này cũng là câu trả 
 
 | # | Story | Phụ thuộc | Cổng riêng (phải đạt) | Đọc trước | Nhánh | Trạng thái |
 | :-: | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | US01 Ghi khoản chi – **task đầu: dựng khung dự án** (`technical-design.md` mục 4) | — | PRD `US01-add-expense.md` `Đã duyệt` · `AddExpenseScreen`, `HomeScreen`, `SplashScreen` `Xong` | PRD US01 · 3 đặc tả · `technical-design.md` · `budget-logic` 4.1, 4.4 · `design-system` 4.2, 4.3 | `feature/US01-add-expense` | Chưa làm |
+| 1 | US01 Ghi khoản chi – **task đầu: dựng khung dự án** (`technical-design.md` mục 4) | — | PRD `US01-add-expense.md` `Đã duyệt` · `AddExpenseScreen`, `HomeScreen`, `SplashScreen` `Xong` | PRD US01 · 3 đặc tả · `technical-design.md` · `budget-logic` 4.1, 4.4 · `design-system` 4.2, 4.3 | `feature/US01-add-expense` | Chờ review |
 | 2 | US02 Ngân sách tháng | US01 | PRD `US02-monthly-budget.md` `Đã duyệt` · `BudgetScreen`, `OnboardingBudgetScreen` `Xong` | PRD US02 · 2 đặc tả · `budget-logic` 4.1, 4.2 | `feature/US02-monthly-budget` | Chưa làm |
 | 3 | US03 Hôm nay còn được tiêu | US01, US02 | PRD `US03-daily-allowance.md` `Đã duyệt` · `HomeScreen`, `OnboardingScreen` `Xong` · kết quả A3 đã ghi | PRD US03 · 2 đặc tả · `budget-logic` 4.2, 4.4 (TDD) | `feature/US03-daily-allowance` | Chưa làm |
 | 4 | US19 Thông tin dùng thử | US01 | US19 có trong Backlog (PO duyệt) · PRD `US19-trial-info.md` `Đã duyệt` · `TrialInfoScreen`, `SettingsScreen` (khung) `Xong` | PRD US19 · 2 đặc tả | `feature/US19-trial-info` | Chưa làm |
