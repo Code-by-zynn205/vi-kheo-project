@@ -33,7 +33,7 @@
 | Bot | Nhánh | Owned Paths |
 | :--- | :--- | :--- |
 | **BE & Ops Builder** (`codex`) | `feat/be-us19` (từ `feature/US19-trial-info`) | `src/logic/trialStats.ts`, `src/storage/transactions.ts` (thêm `listEntryDates`), `src/utils/date.ts` (nếu thêm helper thuần `formatFullDate` dạng `dd/mm/yyyy`), và TDD tests: `__tests__/trialStats-test.ts`, `__tests__/storage-entryDates-test.ts` |
-| **FE Builder** (`claude`) | `feat/fe-us19` (từ commit đã duyệt của `feat/be-us19`) | `src/components/ListRow.tsx`, `src/screens/SettingsScreen.tsx`, `src/screens/TrialInfoScreen.tsx`, `src/screens/HomeScreen.tsx` (thêm icon cài đặt trên thanh trên), `src/app/settings.tsx`, `src/app/trial-info.tsx`, `src/app/_layout.tsx` (đăng ký route `settings` và `trial-info`) |
+| **FE Builder** (`claude`) | `feat/fe-us19` (từ commit đã duyệt của `feat/be-us19`) | `src/components/ListRow.tsx`, `src/hooks/useTrialInfo.ts`, `src/screens/SettingsScreen.tsx`, `src/screens/TrialInfoScreen.tsx`, `src/screens/HomeScreen.tsx` (thêm icon cài đặt trên thanh trên), `src/app/settings.tsx`, `src/app/trial-info.tsx`, `src/app/_layout.tsx` (đăng ký route `settings` và `trial-info`) |
 | **QA & Reviewer** (`codex`) | `test/us19` (từ commit đã duyệt của `feat/fe-us19`) | `__tests__/**` (chỉ thêm/sửa test QA; **CẤM** sửa bất kỳ file nào trong `src/**` hay `package.json`) |
 
 ---
