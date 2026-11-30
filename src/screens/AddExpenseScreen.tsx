@@ -8,6 +8,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { NoteInput } from '@/components/NoteInput';
 import { NumericKeypad } from '@/components/NumericKeypad';
 import { QuickCategoryChip } from '@/components/QuickCategoryChip';
+import { SegmentedControl } from '@/components/SegmentedControl';
 import { Snackbar } from '@/components/Snackbar';
 import { TopBar } from '@/components/TopBar';
 import { applyAmountKey, canSaveAmount, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
@@ -17,17 +18,26 @@ import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { saveTransaction } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
-import type { CategoryId } from '@/types';
+import type { CategoryId, TransactionType } from '@/types';
 import { formatMoney } from '@/utils/formatMoney';
 
 const AMOUNT_ERROR_MS = 3000;
 const AMOUNT_ERROR_TEXT = `Số tiền tối đa ${formatMoney(MAX_AMOUNT)}`;
 const SAVE_ERROR_TEXT = 'Chưa lưu được. Thử lại.';
 
-/** AddExpenseScreen chế độ Chi (US01). Công tắc Chi | Thu ẩn tới US07. */
+const MODE_OPTIONS = [
+  { value: 'EXPENSE', label: 'Chi' },
+  { value: 'INCOME', label: 'Thu' },
+] as const;
+
+/**
+ * AddExpenseScreen: ghi khoản chi (US01) và khoản thu (US07) qua công tắc Chi | Thu.
+ * Mặc định mở ở chế độ Chi; đổi chế độ giữ nguyên số tiền, ghi chú và danh mục đã chọn.
+ */
 export function AddExpenseScreen() {
   const router = useRouter();
 
+  const [mode, setMode] = useState<TransactionType>('EXPENSE');
   const [amount, setAmount] = useState(0);
   const [categoryId, setCategoryId] = useState<CategoryId>(DEFAULT_EXPENSE_CATEGORY);
   const [note, setNote] = useState('');
@@ -80,6 +90,16 @@ export function AddExpenseScreen() {
     setAmount(0);
   }, []);
 
+  // Đổi Chi <-> Thu giữ nguyên số tiền, ghi chú, danh mục (AC1); lỗi vượt mức của lần nhập trước thì xoá ngay.
+  const onModeChange = (nextMode: TransactionType) => {
+    if (savingRef.current || nextMode === mode) return;
+    setMode(nextMode);
+    setAmountError(undefined);
+    clearTimeout(amountErrorTimer.current);
+  };
+
+  const isExpense = mode === 'EXPENSE';
+
   const onClose = () => router.back();
   // Vuốt xuống đi chung đường đóng với nút X (usePreventRemove quyết định hỏi hay đóng ngay).
   const swipeHandlers = useSwipeDownToClose(onClose);
@@ -97,8 +117,11 @@ export function AddExpenseScreen() {
     setSaveFailed(false);
 
     try {
-      // Ngày của khoản chi lấy tại lúc bấm Lưu, không phải lúc mở màn (Review Focus #1).
-      const transaction = createTransaction({ type: 'EXPENSE', amount, categoryId, note }, new Date());
+      // Ngày của khoản chi/thu lấy tại lúc bấm Lưu, không phải lúc mở màn (Review Focus #1).
+      const transaction = createTransaction(
+        { type: mode, amount, categoryId: isExpense ? categoryId : null, note },
+        new Date(),
+      );
       await saveTransaction(transaction);
     } catch {
       // Giữ nguyên sheet và số đã nhập, mở khoá nút để thử lại (AC13).
@@ -118,7 +141,7 @@ export function AddExpenseScreen() {
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <View {...swipeHandlers}>
         <View style={styles.handle} />
-        <TopBar variant="sheet" title="Ghi khoản chi" onClose={onClose} />
+        <TopBar variant="sheet" title={isExpense ? 'Ghi khoản chi' : 'Ghi khoản thu'} onClose={onClose} />
       </View>
 
       <ScrollView
@@ -126,9 +149,17 @@ export function AddExpenseScreen() {
         contentContainerStyle={styles.bodyContent}
         keyboardShouldPersistTaps="handled"
       >
-        <AmountInput ref={amountRef} amount={amount} tone="expense" error={amountError} focused={!noteFocused} />
-        <QuickCategoryChip value={categoryId} onChange={setCategoryId} />
+        <SegmentedControl options={MODE_OPTIONS} value={mode} onChange={onModeChange} disabled={saving} />
+        <AmountInput
+          ref={amountRef}
+          amount={amount}
+          tone={isExpense ? 'expense' : 'income'}
+          error={amountError}
+          focused={!noteFocused}
+        />
+        {isExpense ? <QuickCategoryChip value={categoryId} onChange={setCategoryId} /> : null}
         <NoteInput
+          placeholder={isExpense ? 'Ghi chú nhanh (không bắt buộc)…' : 'Ví dụ: lương làm thêm, nhà gửi'}
           value={note}
           onChange={setNote}
           onFocus={() => setNoteFocused(true)}
@@ -138,7 +169,7 @@ export function AddExpenseScreen() {
 
       <View style={styles.footer}>
         <Button
-          label="Lưu khoản chi"
+          label={isExpense ? 'Lưu khoản chi' : 'Lưu khoản thu'}
           onPress={onSave}
           disabled={!canSaveAmount(amount) || saving}
         />
