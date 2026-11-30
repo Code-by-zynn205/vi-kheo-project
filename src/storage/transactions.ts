@@ -25,6 +25,15 @@ export async function saveTransaction(t: Transaction): Promise<void> {
   );
 }
 
+// US19 (BR-126): chỉ đọc cột `date`, không bao giờ đọc số tiền, danh mục hay ghi chú.
+export async function listEntryDates(fromDate: string, toDate: string): Promise<string[]> {
+  const rows = await getDb().getAllAsync<{ date: string }>(
+    `SELECT DISTINCT date FROM transactions WHERE deleted_at IS NULL AND date BETWEEN ? AND ? ORDER BY date ASC`,
+    [fromDate, toDate],
+  );
+  return rows.map((row) => row.date);
+}
+
 export async function listTransactions(fromDate: string, toDate: string): Promise<Transaction[]> {
   const rows = await getDb().getAllAsync<TransactionRow>(
     `SELECT id, type, amount, category_id, note, date, created_at, updated_at, deleted_at
