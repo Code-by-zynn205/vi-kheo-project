@@ -1,0 +1,118 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { EmptyState } from '@/components/EmptyState';
+import { Fab } from '@/components/Fab';
+import { Snackbar } from '@/components/Snackbar';
+import { TopBar } from '@/components/TopBar';
+import { TransactionItem } from '@/components/TransactionItem';
+import { useBootstrap } from '@/hooks/BootstrapContext';
+import { useToday } from '@/hooks/useToday';
+import { useTodayTransactions } from '@/hooks/useTodayTransactions';
+import { colors } from '@/theme/colors';
+import { spacing } from '@/theme/spacing';
+import { typography } from '@/theme/typography';
+import { formatDayHeader } from '@/utils/date';
+import { formatMoney } from '@/utils/formatMoney';
+
+const FAB_HEIGHT = 56;
+// Chừa chỗ dưới danh sách để nút nổi không che khoản chi cuối.
+const LIST_BOTTOM_PADDING = FAB_HEIGHT + spacing.lg * 2;
+
+/** HomeScreen cho US01: thanh trên + "Chi tiêu hôm nay" + nút nổi. Chưa có thẻ hạn mức (US03), cài đặt (US19), lịch sử (US08). */
+export function HomeScreen() {
+  const router = useRouter();
+  const { saved } = useLocalSearchParams<{ saved?: string }>();
+  const bootstrap = useBootstrap();
+  const today = useToday();
+  const data = useTodayTransactions(today);
+  const [showSaved, setShowSaved] = useState(false);
+
+  // Quay về từ /add với saved=1: hiện "Đã lưu" một lần rồi xoá tham số.
+  useEffect(() => {
+    if (saved === '1') {
+      setShowSaved(true);
+      router.setParams({ saved: undefined });
+    }
+  }, [saved, router]);
+
+  const openAdd = () => router.push('/add');
+  const hasError = bootstrap.status === 'error' || data.status === 'error';
+  const retry = bootstrap.status === 'error' ? bootstrap.retry : data.reload;
+
+  return (
+    <SafeAreaView style={styles.screen} edges={['top']}>
+      <TopBar variant="title" title="Hôm nay" subtitle={formatDayHeader(today)} />
+
+      {hasError ? (
+        <EmptyState message="Không tải được dữ liệu. Thử mở lại app." actionLabel="Thử lại" onAction={retry} />
+      ) : data.status === 'ok' ? (
+        data.items.length === 0 ? (
+          <EmptyState message="Chưa có khoản chi nào hôm nay" actionLabel="+ Ghi khoản chi" onAction={openAdd} />
+        ) : (
+          <FlatList
+            data={data.items}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => <TransactionItem transaction={item} />}
+            ItemSeparatorComponent={Separator}
+            ListHeaderComponent={<SectionHeader totalExpense={data.totalExpense} />}
+            contentContainerStyle={styles.listContent}
+            style={styles.list}
+          />
+        )
+      ) : null}
+
+      {!hasError && data.status === 'ok' ? (
+        <View style={styles.fabSlot} pointerEvents="box-none">
+          <Fab label="+ Ghi khoản chi" onPress={openAdd} />
+        </View>
+      ) : null}
+
+      <Snackbar
+        message="Đã lưu"
+        visible={showSaved}
+        onDismiss={() => setShowSaved(false)}
+        offset={FAB_HEIGHT + spacing.lg * 2}
+      />
+    </SafeAreaView>
+  );
+}
+
+function SectionHeader({ totalExpense }: { totalExpense: number }) {
+  return (
+    <View style={styles.sectionHeader}>
+      <Text style={styles.sectionTitle} accessibilityRole="header">
+        Chi tiêu hôm nay
+      </Text>
+      <Text style={styles.sectionTotal}>{formatMoney(totalExpense, 'minus')}</Text>
+    </View>
+  );
+}
+
+function Separator() {
+  return <View style={styles.separator} />;
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bgPage },
+  list: { flex: 1 },
+  listContent: { paddingHorizontal: spacing.page, paddingBottom: LIST_BOTTOM_PADDING },
+  sectionHeader: {
+    minHeight: spacing.touch,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  sectionTitle: { ...typography.sectionTitle, color: colors.textPrimary, flexShrink: 1 },
+  sectionTotal: { ...typography.sectionTitle, color: colors.dangerText },
+  separator: { height: spacing.sm },
+  fabSlot: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: spacing.lg,
+    alignItems: 'center',
+  },
+});
