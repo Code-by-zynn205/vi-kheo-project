@@ -1,0 +1,46 @@
+export type TransactionType = 'EXPENSE' | 'INCOME';
+
+export type CategoryId =
+  | 'an_uong'
+  | 'di_chuyen'
+  | 'nha_tro'
+  | 'hoc_tap'
+  | 'mua_sam'
+  | 'khac';
+
+export interface Transaction {
+  id: string;
+  type: TransactionType;
+  amount: number; // Số nguyên VND, 1..99_999_999.
+  categoryId: CategoryId | null; // Có danh mục với EXPENSE, null với INCOME.
+  note?: string; // Đã trim, tối đa 100 ký tự, bỏ trống nếu rỗng.
+  date: string; // YYYY-MM-DD theo giờ địa phương.
+  createdAt: string; // ISO 8601.
+  updatedAt: string; // ISO 8601.
+  deletedAt: string | null;
+}
+
+export type BudgetSource = 'MANUAL' | 'COPIED_FROM_PREVIOUS';
+
+export interface MonthlyBudget {
+  month: string; // YYYY-MM.
+  amount: number; // Số nguyên VND, 1..99_999_999.
+  source: BudgetSource;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type WeekStartsOn = 'MONDAY';
+
+export interface Settings {
+  reminderEnabled: boolean;
+  reminderTime: string; // Mặc định 21:00.
+  weekStartsOn: WeekStartsOn;
+  onboardingDoneAt: string | null;
+}
+
+export interface AppMeta {
+  installId: string;
+  firstOpenDate: string; // YYYY-MM-DD.
+  schemaVersion: number;
+}

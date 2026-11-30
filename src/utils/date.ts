@@ -1,0 +1,44 @@
+const daysOfWeek = [
+  'Chủ Nhật',
+  'Thứ Hai',
+  'Thứ Ba',
+  'Thứ Tư',
+  'Thứ Năm',
+  'Thứ Sáu',
+  'Thứ Bảy',
+];
+
+export function toLocalDate(d: Date): string {
+  const year = String(d.getFullYear()).padStart(4, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function addDays(date: string, n: number): string {
+  // Ngày không kèm giờ dùng UTC cho phép tính lịch, tránh ảnh hưởng đổi múi giờ.
+  const day = new Date(`${date}T00:00:00.000Z`);
+  day.setUTCDate(day.getUTCDate() + n);
+  return day.toISOString().slice(0, 10);
+}
+
+export function daysInMonth(month: string): number {
+  const day = new Date(`${month}-01T00:00:00.000Z`);
+  day.setUTCMonth(day.getUTCMonth() + 1, 0);
+  return day.getUTCDate();
+}
+
+export function monthOf(date: string): string {
+  return date.slice(0, 7);
+}
+
+export function formatDayHeader(date: string): string {
+  const weekday = new Date(`${date}T00:00:00.000Z`).getUTCDay();
+  return `${daysOfWeek[weekday]}, ${date.slice(8, 10)}/${date.slice(5, 7)}`;
+}
+
+export function nextMidnight(now: Date): Date {
+  const midnight = new Date(now.getTime());
+  midnight.setHours(24, 0, 0, 0);
+  return midnight;
+}
