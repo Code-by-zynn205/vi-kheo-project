@@ -121,6 +121,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   infoLabel: { ...typography.body, color: colors.textSecondary, flexShrink: 1 },
-  infoValue: { ...typography.body, color: colors.textPrimary, fontWeight: '600', textAlign: 'right' },
+  infoValue: { ...typography.body, color: colors.textPrimary, textAlign: 'right' },
   note: { ...typography.caption, color: colors.textSecondary },
 });
