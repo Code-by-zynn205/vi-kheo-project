@@ -9,7 +9,7 @@ import {
   syncReminders,
 } from '@/reminder/scheduler';
 import { initStorage } from '@/storage/db';
-import { updateSettings } from '@/storage/settings';
+import { getSettings, updateSettings } from '@/storage/settings';
 import { countAllTransactions, saveTransaction } from '@/storage/transactions';
 import type { Transaction } from '@/types';
 import { makeTestDb } from './helpers/sqljsDb';
@@ -41,6 +41,16 @@ function entry(id: string, date: string, deletedAt: string | null = null): Trans
     id, type: 'EXPENSE', amount: 35000, categoryId: 'an_uong', date,
     createdAt: `${date}T01:00:00.000Z`, updatedAt: `${date}T01:00:00.000Z`, deletedAt,
   };
+}
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+function deferred() {
+  let resolve: () => void = () => undefined;
+  const promise = new Promise<void>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
 }
 
 const scheduledDates = () => mockScheduled.map((item) => item.trigger.date);
@@ -164,6 +174,64 @@ describe('syncReminders (US05, ADR-04)', () => {
     expect(mockScheduled).toHaveLength(7);
   });
 
+  test('hàng đợi: hai syncReminders song song khi đang bật nhắc → đúng 7 thông báo, không nhân đôi thành 14', async () => {
+    await updateSettings({ reminderEnabled: true });
+    const gate = deferred();
+    notifications.cancelAllScheduledNotificationsAsync.mockImplementationOnce(async () => {
+      mockCalls.push('cancelAll');
+      mockScheduled.length = 0;
+      await gate.promise;
+    });
+
+    const first = syncReminders(local(11, 26, 20));
+    const second = syncReminders(local(11, 26, 20, 1));
+    await flush();
+    expect(notifications.cancelAllScheduledNotificationsAsync).toHaveBeenCalledTimes(1);
+    gate.resolve();
+    await Promise.all([first, second]);
+
+    expect(notifications.cancelAllScheduledNotificationsAsync).toHaveBeenCalledTimes(2);
+    expect(mockScheduled).toHaveLength(7);
+    expect(mockCalls.indexOf('cancelAll', 1)).toBe(8);
+  });
+
+  test('hàng đợi / AC9: tắt nhắc xen giữa lần sync đang dở → SQLite false và còn 0 thông báo', async () => {
+    await updateSettings({ reminderEnabled: true });
+    const gate = deferred();
+    let scheduleCalls = 0;
+    notifications.scheduleNotificationAsync.mockImplementation(async (request) => {
+      mockCalls.push('schedule');
+      scheduleCalls += 1;
+      if (scheduleCalls === 1) await gate.promise;
+      mockScheduled.push(request as (typeof mockScheduled)[number]);
+      return `id-${mockScheduled.length}`;
+    });
+
+    const first = syncReminders(local(11, 26, 20));
+    await flush();
+    expect(scheduleCalls).toBe(1);
+    await updateSettings({ reminderEnabled: false });
+    const second = syncReminders(local(11, 26, 20, 5));
+    await flush();
+    gate.resolve();
+    await Promise.all([first, second]);
+
+    expect((await getSettings()).reminderEnabled).toBe(false);
+    expect(mockScheduled).toHaveLength(0);
+  });
+
+  test('hàng đợi tự phục hồi: lần 1 lỗi thì reject, lần 2 vẫn chạy và hẹn đủ 7', async () => {
+    await updateSettings({ reminderEnabled: true });
+    notifications.cancelAllScheduledNotificationsAsync.mockRejectedValueOnce(new Error('cancel failed'));
+
+    const first = syncReminders(local(11, 26, 20));
+    const second = syncReminders(local(11, 26, 20, 1));
+
+    await expect(first).rejects.toThrow('cancel failed');
+    await expect(second).resolves.toBeUndefined();
+    expect(mockScheduled).toHaveLength(7);
+  });
+
   test('chưa được cấp quyền → huỷ hết nhưng không hẹn', async () => {
     await updateSettings({ reminderEnabled: true });
     notifications.getPermissionsAsync.mockResolvedValue({ status: 'denied' } as Notifications.NotificationPermissionsStatus);
@@ -227,8 +295,6 @@ describe('ensureReminderPermission / getReminderPermissionStatus', () => {
 describe('subscribeReminderTap', () => {
   const response = (identifier: string) =>
     ({ notification: { request: { identifier } } }) as Notifications.NotificationResponse;
-  const flush = () => new Promise((resolve) => setImmediate(resolve));
-
   function setup(last: Notifications.NotificationResponse | null) {
     let listener: (value: Notifications.NotificationResponse) => void = () => undefined;
     const remove = jest.fn();

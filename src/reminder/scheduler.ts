@@ -39,7 +39,7 @@ function slotToDate(slot: string): Date {
  * Huỷ hết rồi hẹn lại lịch cuộn 7 ngày (ADR-04). Luôn huỷ trước nên tắt nhắc xoá sạch (AC9) và gọi
  * nhiều lần liên tiếp không nhân đôi thông báo. Gọi khi mở app, lưu / xoá / hoàn tác khoản, bật / tắt nhắc.
  */
-export async function syncReminders(now: Date = new Date()): Promise<void> {
+async function runSyncReminders(now: Date): Promise<void> {
   const settings = await getSettings();
   await Notifications.cancelAllScheduledNotificationsAsync();
   if (!settings.reminderEnabled) return;
@@ -63,6 +63,20 @@ export async function syncReminders(now: Date = new Date()): Promise<void> {
       },
     });
   }
+}
+
+// Hàng đợi dùng chung cấp module: mọi lần đồng bộ chạy tuần tự, không bao giờ xen kẽ. Nếu không, hai lần gọi
+// chồng nhau sẽ cùng huỷ rồi cùng hẹn (nhân đôi), hoặc lần cũ hẹn lại sau khi người dùng đã tắt nhắc (AC9).
+let syncQueue: Promise<void> = Promise.resolve();
+
+/**
+ * Huỷ hết rồi hẹn lại lịch cuộn 7 ngày, tuần tự theo `syncQueue`. Lần gọi sau đọc lại cài đặt sau khi lần trước xong.
+ * Lỗi của một lần vẫn trả về cho chính caller của nó, nhưng hàng đợi tự hấp thụ để lần kế tiếp vẫn chạy.
+ */
+export function syncReminders(now?: Date): Promise<void> {
+  const run = syncQueue.then(() => runSyncReminders(now ?? new Date()));
+  syncQueue = run.catch(() => undefined);
+  return run;
 }
 
 /**
