@@ -14,8 +14,11 @@ import { TopBar } from '@/components/TopBar';
 import { applyAmountKey, canSaveAmount, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
 import { DEFAULT_EXPENSE_CATEGORY } from '@/logic/categories';
 import { createTransaction } from '@/logic/createTransaction';
+import { shouldInviteReminder } from '@/logic/reminderSchedule';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
-import { saveTransaction } from '@/storage/transactions';
+import { syncReminders } from '@/reminder/scheduler';
+import { getSettings, updateSettings } from '@/storage/settings';
+import { countAllTransactions, saveTransaction } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import type { CategoryId, TransactionType } from '@/types';
@@ -131,10 +134,38 @@ export function AddExpenseScreen() {
       return;
     }
 
+    // Hẹn lại lịch nhắc theo khoản vừa ghi (best-effort: không bao giờ làm hỏng luồng lưu – US05).
+    try {
+      await syncReminders();
+    } catch {
+      // Bỏ qua: lịch sẽ được làm mới ở lần mở app sau.
+    }
+
+    // Lời mời bật nhắc sau khoản thứ 3, chỉ một lần (US05 AC2); lỗi ở bước kiểm tra cũng không chặn lưu.
+    let shouldInvite = false;
+    try {
+      const [totalCreated, settings] = await Promise.all([countAllTransactions(), getSettings()]);
+      if (
+        shouldInviteReminder({
+          totalCreated,
+          reminderEnabled: settings.reminderEnabled,
+          inviteShownAt: settings.reminderInviteShownAt,
+        })
+      ) {
+        await updateSettings({ reminderInviteShownAt: new Date().toISOString() });
+        shouldInvite = true;
+      }
+    } catch {
+      // Không chặn luồng lưu giao dịch nếu kiểm tra mời nhắc gặp lỗi.
+    }
+
     // Đã lưu: bỏ chặn đóng rồi về Home kèm saved=1 (nút Lưu giữ khoá tới khi sheet đóng).
     setLeaving(true);
     disablePrevention();
-    router.dismissTo({ pathname: '/', params: { saved: '1' } });
+    router.dismissTo({
+      pathname: '/',
+      params: shouldInvite ? { saved: '1', inviteReminder: '1' } : { saved: '1' },
+    });
   };
 
   return (
