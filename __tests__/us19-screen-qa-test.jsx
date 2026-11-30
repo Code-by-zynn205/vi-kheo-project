@@ -6,6 +6,7 @@ import { setInitialRoute } from 'expo-router';
 import RootLayout from '@/app/_layout';
 import { ensureAppMeta } from '@/storage/appMeta';
 import { openAppDb } from '@/storage/openAppDb';
+import { getSettings } from '@/storage/settings';
 import { listEntryDates, listTransactions } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
 
@@ -89,6 +90,7 @@ jest.mock('expo-router', () => {
 jest.mock('@/storage/appMeta', () => ({ ensureAppMeta: jest.fn() }));
 jest.mock('@/storage/db', () => ({ initStorage: jest.fn() }));
 jest.mock('@/storage/openAppDb', () => ({ openAppDb: jest.fn() }));
+jest.mock('@/storage/settings', () => ({ getSettings: jest.fn() }));
 jest.mock('@/storage/transactions', () => ({ listEntryDates: jest.fn(), listTransactions: jest.fn() }));
 
 const firstDay = '2026-12-04';
@@ -119,6 +121,7 @@ beforeEach(() => {
   setInitialRoute('/');
   Constants.expoConfig = { version: '2.3.4' };
   openAppDb.mockReset().mockResolvedValue({});
+  getSettings.mockReset().mockResolvedValue({ onboardingDoneAt: '2026-12-04T02:00:00.000Z' });
   ensureAppMeta.mockReset().mockResolvedValue({ firstOpenDate: firstDay, installId: 'private-install-id', schemaVersion: 1 });
   listEntryDates.mockReset().mockResolvedValue(t1Dates);
   listTransactions.mockReset().mockResolvedValue([]);
