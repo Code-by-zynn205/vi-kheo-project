@@ -372,17 +372,21 @@ export async function cancelGoal(
     const goal = await requireGoal(id);
     if (goal.status === 'CANCELLED') throw new GoalStorageError('ERR_GOAL_CANCELLED', 'Mục tiêu đã được huỷ.');
     const refundAmount = await readSavedAmount(id);
-    if (refundAmount > 0) {
+    // Mỗi dòng goal_contributions bị CHECK amount <= MAX_GOAL_AMOUNT: chia nhỏ khoản hoàn trả.
+    let remainingRefund = refundAmount;
+    while (remainingRefund > 0) {
+      const chunk = Math.min(remainingRefund, MAX_GOAL_AMOUNT);
       await insertContribution({
         id: newId(),
         goalId: id,
-        amount: refundAmount,
+        amount: chunk,
         date: today,
         direction: 'WITHDRAW',
         note: CANCEL_REFUND_NOTE,
         createdAt: iso,
         deletedAt: null,
       });
+      remainingRefund -= chunk;
     }
     await db.runAsync(
       "UPDATE savings_goals SET status = 'CANCELLED', reserve_monthly = 0, updated_at = ? WHERE id = ?",
