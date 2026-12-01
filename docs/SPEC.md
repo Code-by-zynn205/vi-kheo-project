@@ -1,29 +1,28 @@
-# SPEC — US06: Sửa / xoá giao dịch (Hoàn tác 8 giây)
+# SPEC — US04: Báo cáo theo danh mục
 
-> **Branch mục tiêu:** `feature/US06-edit-delete-transaction` (tách từ `main` @ `058a61a`)  
-> **Sprint:** Sprint 3 · **Story Point:** 3 · **Ưu tiên:** Should  
-> **Phụ trách:** `Coordinator & PR Lead` (SPEC & PR) · `BE & Ops Builder` (Storage/Logic/Utils) · `FE Builder` (UI/Router/Home Undo) · `QA & Reviewer` (Cross-review & Automated QA)  
+> **Branch mục tiêu:** `feature/US04-category-report` (tách từ `main` @ `aa493f1`)  
+> **Sprint:** Sprint 3 (story cuối của Sprint 3) · **Story Point:** 5 · **Ưu tiên:** Must  
+> **Phụ trách:** `Coordinator & PR Lead` (SPEC & PR) · `BE & Ops Builder` (`react-native-svg`, `reportByCategory`, `weekRange`/`monthRange`/`formatDateRange`, TC18–TC20) · `FE Builder` (`DonutChart`, `ProgressBar`, `ReportScreen`, tab `Báo cáo`) · `QA & Reviewer` (Cross-review & Automated QA)  
 > **Tài liệu nguồn:**
-> - `docs/requirements/US06-edit-delete-transaction.md` (AC1–AC11, BR-11, BR-90, Q6/Q7/Q15)
-> - `docs/design/screens/EditTransactionSheet.md` (bố cục, trạng thái, chữ giao diện mục 1–4)
-> - `docs/design/design-system.md` (mục 4.2, 4.3, 6)
-> - `docs/plans/2026-11-26-US06-edit-delete-transaction.md` & `docs/plans/specs/2026-11-26-US06-edit-delete-transaction-design.md`
+> - `docs/requirements/US04-category-report.md` (AC1–AC8, BR-04, BR-05, BR-91, TC18–TC20)
+> - `docs/design/screens/ReportScreen.md` (bố cục, trạng thái, chữ giao diện mục 1–4)
+> - `docs/plans/2026-11-26-US04-category-report.md` & `docs/plans/specs/2026-11-26-US04-category-report-design.md`
+> - `docs/architecture/technical-design.md` (mục 1, mục 6 — bổ sung phiên bản `react-native-svg`)
 
 ---
 
 ## 1. Mục tiêu & Phạm vi
 
-Cho phép người dùng chạm vào một giao dịch trong danh sách trên `HomeScreen` để mở `EditTransactionSheet` (`/edit/[id]`, `presentation: 'modal'`):
-- **Sửa** số tiền, danh mục (chỉ với khoản chi) và ghi chú; **không cho đổi ngày, không cho đổi Chi <-> Thu** (BR-11, Q7).
-- **Xoá mềm** (`deleted_at` trong SQLite, BR-90, Q6) **không cần hộp xác nhận** (Q15), đóng sheet ngay và hiện `Snackbar` `"Đã xoá khoản <số tiền>"` kèm nút `"Hoàn tác"` trong **8 giây** ở `HomeScreen`.
-- Mọi con số ngân sách / hạn mức hôm nay (`TC16`) đều tính lại ngay sau khi sửa, xoá hoặc hoàn tác; lịch nhắc buổi tối (`syncReminders()`, US05) tự đồng bộ lại sau khi xoá hoặc hoàn tác (sửa không đổi ngày hay trạng thái xoá mềm theo BR-11).
+Mở tab **Báo cáo** trên thanh điều hướng dưới cùng để sinh viên xem chi tiêu theo từng danh mục trong **Tháng này** (mặc định) hoặc **Tuần này** (thứ Hai -> Chủ Nhật, BR-05):
+- Hiển thị dòng khoảng ngày (`"01/11 – 30/11"` hoặc `"16/11 – 22/11"`), biểu đồ vòng `DonutChart` (`react-native-svg`) có tâm `"Tổng chi"` + số tiền, và danh sách danh mục chi nhiều nhất trên cùng (chấm màu `--color-cat-*`, tên danh mục, `ProgressBar`, phần trăm nguyên, số tiền).
+- Chỉ tính khoản chi (`type = 'EXPENSE'`) chưa xoá (`deletedAt === null`) trong khoảng ngày theo `date` (BR-04, BR-91); bỏ khoản thu (`INCOME`) và bỏ danh mục bằng 0đ.
+- Khi chưa có khoản chi nào trong kỳ lọc: hiện `EmptyState` với nút `"+ Ghi khoản chi"` mở `/add`.
 
 ### Ngoài phạm vi (CẤM thêm)
-- Không có công tắc `Chi | Thu`, không có bộ chọn ngày.
-- Không có hộp xác nhận trước khi xoá (chỉ dùng Hoàn tác 8 giây theo Q15).
-- Không có thùng rác "Đã xoá gần đây", không xoá nhiều khoản cùng lúc.
-- Không làm dọn cứng bản ghi xoá mềm sau 30 ngày (`BR-91` thuộc `US21` Sprint 4).
-- Không làm `HistoryScreen` (`US08` Sprint 4 sẽ tái sử dụng `EditTransactionSheet`).
+- Không so sánh giữa các tháng, không xuất file, không báo cáo khoản thu.
+- Không chọn tuần / tháng quá khứ hay tương lai ngoài hiện tại (thuộc `US25` Sprint 5).
+- Không bấm vào hàng danh mục để xem chi tiết giao dịch (thuộc `US25` Sprint 5).
+- Không thêm thư viện biểu đồ trọn gói; chỉ cài `react-native-svg` theo `technical-design.md` mục 6.
 
 ---
 
@@ -31,184 +30,167 @@ Cho phép người dùng chạm vào một giao dịch trong danh sách trên `H
 
 | Bot | Nhánh | Owned Paths |
 | :--- | :--- | :--- |
-| `BE & Ops Builder` | `feat/be-us06` | `src/storage/transactions.ts`, `src/logic/editForm.ts` (mới), `src/utils/date.ts`, `__tests__/storage-editDelete-test.ts` (mới), `__tests__/tc16-test.ts` (mới), `__tests__/editForm-test.ts` (mới), `__tests__/date-test.ts` |
-| `FE Builder` | `feat/fe-us06` | `src/screens/EditTransactionSheet.tsx` (mới), `src/app/edit/[id].tsx` (mới), `src/app/_layout.tsx`, `src/screens/HomeScreen.tsx`, `src/components/TransactionItem.tsx` (nếu cần tinh chỉnh phản hồi bấm) |
-| `QA & Reviewer` | `test/us06` | `__tests__/us06-screen-qa-test.jsx` (mới), và cập nhật mock ở các file `__tests__/*.jsx` cũ nếu cần |
+| `BE & Ops Builder` | `feat/be-us04` | `package.json`, `package-lock.json`, `docs/architecture/technical-design.md`, `src/logic/reportByCategory.ts` (mới), `src/utils/date.ts`, `__tests__/reportByCategory-test.ts` (mới), `__tests__/date-test.ts` |
+| `FE Builder` | `feat/fe-us04` | `src/components/DonutChart.tsx` (mới), `src/components/ProgressBar.tsx` (mở rộng ngược tương thích thêm `color?`), `src/screens/ReportScreen.tsx` (mới), `src/app/(tabs)/report.tsx` (mới), `src/app/(tabs)/_layout.tsx` |
+| `QA & Reviewer` | `test/us04` | `__tests__/us04-screen-qa-test.jsx` (mới), và cập nhật mock ở các file `__tests__/*.jsx` cũ nếu cần |
 
-**Cấm:** Không chỉnh sửa `src/theme/**`, `package.json`, `app.json`, hoặc `src/reminder/**`. Không thêm thư viện mới.
+**Cấm:** Không chỉnh sửa `src/storage/**`, `src/reminder/**`, `src/theme/**`, `app.json` (trừ khi Expo thực sự yêu cầu plugin — `react-native-svg` không cần plugin trong `app.json`).
 
 ---
 
 ## 3. Hợp đồng kỹ thuật chi tiết
 
-### 3.1 BE & Ops Contracts (`feat/be-us06`)
+### 3.1 BE & Ops Contracts (`feat/be-us04`)
 
-#### A. `src/storage/transactions.ts`
-Bổ sung 4 hàm (giữ nguyên toàn bộ hàm cũ `saveTransaction`, `listEntryDates`, `countAllTransactions`, `listTransactions`):
+#### A. Thư viện `react-native-svg` & `docs/architecture/technical-design.md`
+- Chạy `npm ci` trong worktree `feat-be-us04`, sau đó cài `npx expo install react-native-svg` để tương thích Expo SDK 58 (không dùng junction `node_modules` ở BE worktree).
+- Cập nhật `docs/architecture/technical-design.md`:
+  - Mục 1 (hoặc mục 6): ghi rõ phiên bản `react-native-svg` đã cài (thay dòng chờ ở mục 6) và ghi lịch sử ở mục 7.
+- Kiểm chứng `npx expo config --type public --json` và `EXPO_OFFLINE=1 npx expo export --platform android --output-dir dist` thành công.
+
+#### B. `src/utils/date.ts`
+Bổ sung 3 hàm thuần và kiểu `DateRange` (giữ nguyên toàn bộ hàm hiện có):
 
 ```ts
-export async function getTransaction(id: string): Promise<Transaction | null>;
-export async function updateTransaction(t: Transaction, now?: Date): Promise<void>;
-export async function deleteTransaction(id: string, now?: Date): Promise<void>;
-export async function restoreTransaction(id: string, now?: Date): Promise<void>;
+export interface DateRange {
+  from: string; // 'YYYY-MM-DD'
+  to: string;   // 'YYYY-MM-DD'
+}
+
+/** Tuần chứa `today`, bắt đầu Thứ Hai và kết thúc Chủ Nhật (BR-05). */
+export function weekRange(today: string): DateRange;
+
+/** Tháng chứa `today`, từ ngày 01 tới ngày cuối tháng (xử lý 28/29/30/31). */
+export function monthRange(today: string): DateRange;
+
+/** Định dạng "01/11 – 30/11" (en-dash U+2013 có khoảng trắng hai bên). */
+export function formatDateRange(range: DateRange): string;
 ```
 
-**Yêu cầu cụ thể:**
-1. **`getTransaction(id)`:**
-   - Truy vấn `SELECT id, type, amount, category_id, note, date, created_at, updated_at, deleted_at FROM transactions WHERE id = ?` (KHÔNG lọc `deleted_at IS NULL`, để caller/test kiểm tra được `deletedAt` sau xoá mềm và `EditTransactionSheet` nhận biết khoản đã bị xoá theo Review Focus #3).
-   - Map `row.note === null` → bỏ trường `note` (đồng nhất với `listTransactions`).
-2. **`updateTransaction(t, now = new Date())`:**
-   - Kiểm tra `Number.isInteger(t.amount)` (nếu không phải số nguyên thì ném `RangeError('Số tiền phải là số nguyên VND.')`).
-   - Chuẩn hoá ghi chú giống `createTransaction`: `const normalizedNote = clampNote(t.note?.trim() ?? '').trimEnd() || null`.
-   - Cập nhật `updated_at = now.toISOString()`.
-   - Câu lệnh SQL **CHỈ** được ghi `amount`, `category_id`, `note`, `updated_at` trên bản ghi chưa xoá (`WHERE id = ? AND deleted_at IS NULL`), **TUYỆT ĐỐI KHÔNG** thay đổi `type`, `date`, `created_at` dù đối tượng `t` truyền vào có `type`/`date` khác (BR-11, Q7):
-     ```sql
-     UPDATE transactions
-     SET amount = ?,
-         category_id = CASE WHEN type = 'INCOME' THEN NULL ELSE ? END,
-         note = ?,
-         updated_at = ?
-     WHERE id = ? AND deleted_at IS NULL
-     ```
-3. **`deleteTransaction(id, now = new Date())`:**
-   - Xoá mềm bản ghi chưa xoá (`deleted_at = nowIso`, `updated_at = nowIso`, `WHERE id = ? AND deleted_at IS NULL`).
-   - Gọi lại lần 2 trên bản ghi đã xoá là no-op (không ghi đè `deleted_at` cũ).
-   - Bản ghi vẫn tồn tại trong DB với số tiền hiện tại (Review Focus #2), không xuất hiện trong `listTransactions` và `listEntryDates`.
-4. **`restoreTransaction(id, now = new Date())`:**
-   - Khôi phục bản ghi đã xoá mềm (`deleted_at = NULL`, `updated_at = nowIso`, `WHERE id = ? AND deleted_at IS NOT NULL`).
-   - Giữ nguyên `created_at` và `rowid` để khi `listTransactions` sắp xếp `ORDER BY created_at DESC, rowid DESC`, khoản khôi phục quay lại đúng vị trí ban đầu kể cả sau khi đã thêm khoản mới (Review Focus #1).
+**Yêu cầu biên:**
+- `weekRange('2026-11-19')` (Thứ Năm, TC19) → `{ from: '2026-11-16', to: '2026-11-22' }`.
+- `weekRange('2026-11-22')` (Chủ Nhật, Review Focus #1) → `{ from: '2026-11-16', to: '2026-11-22' }`.
+- `weekRange('2026-11-16')` (Thứ Hai) → `{ from: '2026-11-16', to: '2026-11-22' }`.
+- Xử lý đúng tuần vắt qua tháng và qua năm (ví dụ `2026-12-31` → `{ from: '2026-12-28', to: '2027-01-03' }`).
+- `monthRange('2026-11-19')` → `{ from: '2026-11-01', to: '2026-11-30' }`; năm nhuận `2028-02-10` → `{ from: '2028-02-01', to: '2028-02-29' }`.
+- `formatDateRange({ from: '2026-11-01', to: '2026-11-30' })` → `'01/11 – 30/11'`.
 
-#### B. `src/logic/editForm.ts` (mới)
+#### C. `src/logic/reportByCategory.ts` (mới)
 ```ts
-import type { Transaction } from '@/types';
+import type { CategoryId, Transaction } from '@/types';
+import type { DateRange } from '@/utils/date';
 
-export type EditableTransactionFields = Pick<Transaction, 'amount' | 'categoryId' | 'note'>;
+export interface CategoryReportRow {
+  categoryId: CategoryId;
+  amount: number;  // số nguyên VND > 0
+  percent: number; // Math.round(amount * 100 / total), số nguyên 0..100
+}
 
-export function isEdited(
-  original: EditableTransactionFields,
-  draft: EditableTransactionFields,
-): boolean;
+export interface CategoryReport {
+  total: number; // số nguyên VND >= 0
+  rows: CategoryReportRow[];
+}
+
+export function reportByCategory(
+  transactions: readonly Transaction[],
+  range: DateRange,
+): CategoryReport;
 ```
-- Chuẩn hoá ghi chú trước khi so sánh bằng `clampNote((note ?? '').trim()).trimEnd()` (hoặc `(note ?? '').trim()`).
-- Giống hệt → `false`.
-- Đổi `amount`, `categoryId`, hoặc `note` sau trim → `true`.
-- Đổi rồi đổi lại về giá trị gốc → `false` (Review Focus #5).
-- `'cơm '` so với `'cơm'`, hoặc `undefined` so với `''` / `'   '` → `false`.
 
-#### C. `src/utils/date.ts`
-Thêm hàm thuần định dạng dòng thời gian chỉ đọc trên `EditTransactionSheet` (`AC1`, `EditTransactionSheet.md` mục 4):
-```ts
-/** "Ghi lúc 12:05, Thứ Sáu 20/11" — giờ phút theo giờ địa phương của createdAt, thứ + dd/mm theo date. */
-export function formatRecordedAt(createdAt: string, date?: string): string;
-```
-- Định dạng chính xác: `"Ghi lúc <HH:mm>, <Thứ> <dd/mm>"` (dấu phẩy sau `<HH:mm>`, **không** có dấu phẩy giữa `<Thứ>` và `<dd/mm>`). Ví dụ: `createdAt = '2026-11-20T12:05:00+07:00'`, `date = '2026-11-20'` → `"Ghi lúc 12:05, Thứ Sáu 20/11"`.
+**Quy tắc tính toán (`budget-logic` §4.3, `BR-04`, `BR-91`):**
+1. Chỉ nhận các bản ghi thoả đồng thời: `t.type === 'EXPENSE'`, `t.deletedAt === null`, `t.categoryId !== null`, và `t.date >= range.from && t.date <= range.to`.
+2. Cộng dồn `amount` theo `categoryId`; chỉ giữ các danh mục có tổng `> 0` (AC4: danh mục không có chi không xuất hiện).
+3. `total` = tổng các khoản chi hợp lệ. Nếu `total === 0` → trả `{ total: 0, rows: [] }` (TC20 / AC6).
+4. Mỗi hàng: `percent = Math.round((amount * 100) / total)` (AC5: chấp nhận tổng các `%` lệch `100 ± 1`; Review Focus #3: khoản rất nhỏ như `1.000đ / 1.577.000đ` làm tròn thành `0%` nhưng **vẫn có hàng** vì `amount > 0`).
+5. Sắp xếp `rows`: `amount` giảm dần; nếu hai danh mục bằng tiền nhau thì sắp theo thứ tự gốc trong `CATEGORIES` (`sortOrder` tăng dần — Review Focus #2).
 
-#### D. Bộ test BE bắt buộc
-1. `__tests__/storage-editDelete-test.ts`:
-   - Sửa 30.000 → 35.000: `amount` mới, `updatedAt` mới, `type` & `date` & `createdAt` giữ nguyên dù `t` truyền vào có `type`/`date` khác (BR-11); khoản `INCOME` giữ `categoryId = null`; lỗi khi `amount` không nguyên / `<= 0` / `> 99999999`.
-   - Xoá mềm: `listTransactions` & `listEntryDates` không còn; `getTransaction` vẫn trả với `deletedAt !== null`.
-   - Hoàn tác: `deletedAt === null`; thêm một khoản mới sau khi xoá rồi mới hoàn tác → khoản cũ quay lại **đúng vị trí theo `createdAt`**, không nhảy lên đầu (Review Focus #1).
-   - Review Focus #2: sửa khoản 30.000 → 35.000 rồi xoá → `getTransaction` giữ `amount = 35000` và `deletedAt !== null`.
-   - AC9: sửa khoản chi của tháng 10 (`2026-10-15`) chỉ thay đổi tổng tháng 10; `computeDailyAllowance` của ngày tháng 11 (`2026-11-16`) không đổi.
-2. `__tests__/tc16-test.ts`:
-   - `TC16` (AC5, EC-04): Ngày `2026-11-16`, ngân sách tháng `2026-11` là `2.500.000đ`, chi từ `01/11` đến `15/11` tổng `1.300.000đ` (gồm khoản hôm qua `2026-11-15` là `50.000đ`) → trước khi xoá `dayLimit = 80.000đ`; sau `deleteTransaction` khoản hôm qua → `computeDailyAllowance(...).dayLimit = 83.000đ` (và `computeDayLimit(...).dayLimit = 83.000đ`); sau `restoreTransaction` → `dayLimit` trở về `80.000đ`.
-3. `__tests__/editForm-test.ts`:
-   - Giống hệt, đổi số, đổi danh mục, đổi ghi chú, đổi rồi hoàn về gốc (Review Focus #5), `'cơm '` vs `'cơm'`, `undefined` vs `''` / `'   '`.
-4. `__tests__/date-test.ts`:
-   - Thêm unit test cho `formatRecordedAt` (ví dụ `2026-11-20T12:05:00+07:00` → `"Ghi lúc 12:05, Thứ Sáu 20/11"`, cả `Chủ Nhật` và giờ/phút 1 chữ số `09:05`).
+#### D. Bộ test BE bắt buộc (TDD)
+1. `__tests__/reportByCategory-test.ts`:
+   - **TC18** (AC1, AC3, AC4, AC5): tháng 11/2026 có Ăn uống `757.000`, Nhà trọ `505.000`, Di chuyển `142.000`, Học tập `95.000`, Mua sắm `78.000`, khoản thu `1.200.000`, không có Khác → `total = 1.577.000`, 5 hàng đúng thứ tự với `%` lần lượt `48, 32, 9, 6, 5`, không có `khac`, không tính khoản thu.
+   - **TC19** (AC2): `today = '2026-11-19'`, `weekRange` `{ from: '2026-11-16', to: '2026-11-22' }`, gồm Ăn uống `30.000` (16/11), Di chuyển `20.000` (19/11), khoản 15/11 (ngoài tuần), khoản thu trong tuần, khoản đã xoá mềm trong tuần → `total = 50.000`, Ăn uống `60%`, Di chuyển `40%`.
+   - **TC20** (AC6): chỉ có khoản thu trong tuần (hoặc mảng rỗng / chỉ có khoản đã xoá) → `{ total: 0, rows: [] }`.
+   - **AC7:** Mọi khoản chi đều thuộc 1 danh mục (`an_uong`) → 1 hàng `percent = 100`.
+   - **Review Focus #2:** Hai danh mục bằng tiền nhau (ví dụ `di_chuyen` và `an_uong` cùng `100.000đ`) → `an_uong` đứng trước `di_chuyen` theo thứ tự `CATEGORIES`.
+   - **Review Focus #3:** Khoản `1.000đ` (`khac`) trong tổng `1.577.000đ` → có hàng `khac` với `amount = 1000`, `percent = 0`.
+2. `__tests__/date-test.ts`:
+   - `weekRange` (Thứ Năm TC19, Chủ Nhật Review Focus #1, Thứ Hai, vắt qua tháng, vắt qua năm), `monthRange` (tháng 30, 31, tháng 2 thường & nhuận), `formatDateRange`.
 
 ---
 
-### 3.2 FE Contracts (`feat/fe-us06`)
+### 3.2 FE Contracts (`feat/fe-us04`)
 
-#### A. `src/app/edit/[id].tsx` & `src/app/_layout.tsx`
-- Tạo route `src/app/edit/[id].tsx` export default `EditTransactionSheet`.
-- Đăng ký trong `src/app/_layout.tsx`:
-  ```tsx
-  <Stack.Screen name="edit/[id]" options={{ presentation: 'modal' }} />
+#### A. `src/components/ProgressBar.tsx` (mở rộng ngược tương thích)
+- Thêm prop tuỳ chọn `color?: string` và đặt `tone?: ProgressTone` (mặc định `'safe'`):
+  - `fillColor = color ?? (safePercent > 100 ? colors.danger : TONE_COLORS[tone])`.
+- Giữ nguyên 100% hành vi hiện có cho `DailyAllowanceCard` khi truyền `tone`.
+
+#### B. `src/components/DonutChart.tsx` (mới, dùng `react-native-svg`)
+- Props:
+  ```ts
+  export interface DonutChartProps {
+    rows: readonly CategoryReportRow[];
+    total: number;
+    size?: number; // mặc định 180 hoặc 200
+  }
   ```
+- Vẽ bằng `react-native-svg` (`Svg`, `Circle` / `Path`):
+  - **Chỉ 1 danh mục (AC7, 100%):** vẽ vòng tròn khép kín một màu (`<Circle>`) bằng `categoryColors[rows[0].categoryId]` để tránh lỗi cung 360 độ có điểm đầu trùng điểm cuối của SVG `Path`.
+  - **Nhiều danh mục:** mỗi danh mục là một cung màu `categoryColors[row.categoryId]` theo tỷ lệ `row.amount / total` (dùng tỷ lệ thật `amount / total` thay vì `percent` đã làm tròn để vòng tròn luôn khép đủ 100%!). Có thể thêm khoảng hở nhỏ tinh tế giữa các cung (hoặc `strokeDasharray` gọn đẹp theo theme, 0 màu hex cứng).
+  - **Tâm biểu đồ:** hiển thị `"Tổng chi"` (`typography.caption`, `colors.textSecondary`) và `formatMoney(total)` (`typography.sectionTitle`, `colors.textPrimary`).
+  - Hỗ trợ `accessibilityRole="image"` & `accessibilityLabel={`Tổng chi ${formatMoney(total)}`}`.
 
-#### B. `src/screens/EditTransactionSheet.tsx` (mới)
-Dùng lại bố cục và component của `AddExpenseScreen` (`TopBar`, `AmountInput`, `QuickCategoryChip`, `NoteInput`, `Button`, `NumericKeypad`, `ConfirmDialog`, `Snackbar`, `EmptyState`), với các quy tắc sau:
-1. **Tải giao dịch theo `id` (`useLocalSearchParams<{ id?: string }>()`)**:
-   - Gọi `getTransaction(id)`.
-   - Nếu `!id` hoặc `!tx` hoặc `tx.deletedAt !== null` (Review Focus #3 — bấm nhanh hai lần vào khoản đã xoá): đóng màn ngay (`router.back()`), không ném lỗi, không hiện trạng thái lỗi.
-   - Nếu đọc SQLite lỗi: hiện `EmptyState` (`"Không tải được giao dịch."`, nút `"Thử lại"` gọi tải lại) + `TopBar` có nút đóng `X`.
-2. **Tiêu đề & Dòng thông tin chỉ đọc (`AC1`, `AC3`, `AC11`):**
-   - Tiêu đề `TopBar`: `"Sửa khoản chi"` nếu `tx.type === 'EXPENSE'`, `"Sửa khoản thu"` nếu `tx.type === 'INCOME'`; nút `X` đóng bên phải.
-   - Ngay dưới `TopBar`: dòng văn bản chỉ đọc `formatRecordedAt(tx.createdAt, tx.date)` (kiểu `typography.caption`, màu `colors.textSecondary`, ví dụ `"Ghi lúc 12:05, Thứ Sáu 20/11"`).
-   - **KHÔNG** render `SegmentedControl` (`Chi | Thu`), **KHÔNG** render chọn ngày (`AC3`).
-   - Lưới `QuickCategoryChip` **CHỈ** render khi `tx.type === 'EXPENSE'`; ẩn hoàn toàn với khoản thu (`AC11`).
-3. **Kiểm tra hợp lệ & Trạng thái nút (`AC1`, `AC2`, `AC4`, Review Focus #5):**
-   - Điền sẵn `amount = tx.amount`, `categoryId = tx.categoryId ?? DEFAULT_EXPENSE_CATEGORY`, `note = tx.note ?? ''`.
-   - `dirty = isEdited(original, { amount, categoryId: isExpense ? categoryId : null, note })`.
-   - Quy tắc nhập số tiền & ghi chú giống hệt `AddExpenseScreen` (`AC4`): vượt `99.999.999` hiện lỗi 3 giây (`AMOUNT_ERROR_TEXT`), ghi chú tối đa 100 ký tự, `amount === 0` vô hiệu nút lưu.
-   - Nút chính `"Lưu thay đổi"`: `disabled={!dirty || !canSaveAmount(amount) || busy}`.
-4. **Nút `"Xoá khoản này"` (`AC6`, `EditTransactionSheet.md` mục 1):**
-   - Đặt ngay dưới nút chính, cách nút chính `marginTop >= spacing.xl` (24px) để khó bấm nhầm.
-   - Dạng nút chữ (`Pressable`, `minHeight: spacing.touch` = 48px), chữ màu `colors.dangerText`, không viền/nền nặng, `accessibilityRole="button"`, `disabled={busy}`.
-   - **KHÔNG** mở hộp xác nhận khi bấm (`AC6`, Q15).
-5. **Xử lý Lưu thay đổi (`AC2`):**
-   - Khoá đồng bộ bằng `busyRef` chống bấm đúp.
-   - Gọi `await updateTransaction({ ...tx, amount, categoryId: isExpense ? categoryId : null, note })`.
-   - Nếu lỗi: mở khoá `busyRef`, giữ nguyên dữ liệu đang sửa, hiện `Snackbar` `"Chưa lưu được. Thử lại."`.
-   - Thành công: tắt `usePreventRemove` (`disablePrevention()`), điều hướng `router.dismissTo({ pathname: '/', params: { edited: '1' } })`.
-6. **Xử lý Xoá khoản (`AC6`, Review Focus #4):**
-   - Khoá đồng bộ bằng `busyRef` chống bấm đúp.
-   - Gọi `await deleteTransaction(tx.id)`.
-   - Nếu lỗi: mở khoá `busyRef`, giữ nguyên màn hình, hiện `Snackbar` `"Chưa xoá được. Thử lại."`.
-   - Thành công:
-     - Gọi `syncReminders()` best-effort (`try { await syncReminders(); } catch {}`) để hẹn lại nhắc tối 21:00 nếu vừa xoá khoản duy nhất hôm nay (Review Focus #4).
-     - Tắt `usePreventRemove` (`disablePrevention()`), điều hướng `router.dismissTo({ pathname: '/', params: { deletedId: tx.id, deletedAmount: String(tx.amount) } })`.
-7. **Xác nhận bỏ thay đổi khi đóng (`AC10`):**
-   - Dùng `usePreventRemove(!leaving && (dirty || busy), ...)` + `useSwipeDownToClose` giống `AddExpenseScreen`:
-     - Khi `!dirty`: bấm `X`, Back, hoặc vuốt xuống đóng ngay không hỏi.
-     - Khi `dirty`: mở `ConfirmDialog` với `title="Bỏ thay đổi?"`, `confirmLabel="Bỏ"`, `cancelLabel="Tiếp tục sửa"`, `confirmVariant="dangerText"`.
+#### C. `src/screens/ReportScreen.tsx` (mới)
+Theo `docs/design/screens/ReportScreen.md` mục 1–4 (0 màu hex cứng, 0 emoji, vùng bấm ≥ 48dp):
+1. **Tiêu đề:** `TopBar` variant `"title"`, `title="Báo cáo"`.
+2. **Bộ lọc & Khoảng ngày:**
+   - `SegmentedControl` 2 lựa chọn: `"Tuần này"` (`'week'`) và `"Tháng này"` (`'month'`), **mặc định `'month'` (`"Tháng này"`)**.
+   - Dòng phụ ngay dưới bộ lọc: `formatDateRange(range)` (kiểu `typography.caption`, `colors.textSecondary`, ví dụ `"01/11 – 30/11"` hoặc `"16/11 – 22/11"`).
+3. **Nạp dữ liệu & Chống race condition (Review Focus #4):**
+   - Dùng `useToday()` cho `today`, tính `range = period === 'week' ? weekRange(today) : monthRange(today)`.
+   - Gọi `listTransactions(range.from, range.to)` khi `period` / `today` đổi và khi màn hình focus (`useFocusEffect`, để sau khi thêm/sửa/xoá giao dịch quay lại tab Báo cáo luôn thấy số mới).
+   - Dùng `requestIdRef` tăng dần cho mỗi lần tải: nếu response về nhưng `reqId !== requestIdRef.current` thì **bỏ qua** (đổi bộ lọc liên tục không bao giờ hiện số của bộ lọc cũ — Review Focus #4).
+   - Khi đọc SQLite lỗi: hiện `EmptyState` (`message="Không tải được báo cáo."`, `actionLabel="Thử lại"`, `onAction` gọi tải lại).
+4. **Trạng thái trống (`report.total === 0`, AC6):**
+   - `EmptyState`:
+     - `period === 'week'`: `message="Chưa có khoản chi nào trong tuần này"`
+     - `period === 'month'`: `message="Chưa có khoản chi nào trong tháng này"`
+     - `actionLabel="+ Ghi khoản chi"` → `router.push('/add')`.
+5. **Trạng thái có dữ liệu (`report.total > 0`, AC1, AC2, AC7, Review Focus #5):**
+   - Card chứa `<DonutChart rows={report.rows} total={report.total} />`.
+   - Danh sách từng danh mục trong `report.rows` (KHÔNG bấm được, không drill-down):
+     - Bố cục 2 dòng an toàn cho màn 360px (Review Focus #5):
+       - Dòng trên: chấm màu tròn (`categoryColors[row.categoryId]`) + tên danh mục (`flex: 1, minWidth: 0, flexShrink: 1`, `numberOfLines={1}`) bên trái; `${row.percent}%` + `formatMoney(row.amount)` (`flexShrink: 0`) bên phải.
+       - Dòng dưới: `<ProgressBar percent={row.percent} color={categoryColors[row.categoryId]} />`.
+     - Đảm bảo 6 danh mục kể cả `"Mua sắm & Sinh hoạt"` và `"Nhà trọ & Điện nước"` không vỡ hàng hay cuộn ngang trên màn rộng 360px.
 
-#### C. `src/screens/HomeScreen.tsx` & `src/components/TransactionItem.tsx`
-1. Trong `HomeScreen.tsx`:
-   - Truyền `onPress={() => router.push({ pathname: '/edit/[id]', params: { id: item.id } })}` vào `<TransactionItem transaction={item} onPress={...} />`.
-   - Quản lý thống nhất trạng thái `Snackbar` (1 thanh duy nhất tại một thời điểm) cho 4 nguồn param từ route:
-     - `inviteReminder === '1'` (US05 — giữ nguyên hành vi cũ)
-     - `saved === '1'` (US01/US07 — giữ nguyên hành vi cũ)
-     - `budgetSaved === '1'` (US02 — giữ nguyên hành vi cũ)
-     - `edited === '1'` (US06 AC2): hiện `Snackbar` `"Đã lưu thay đổi"`, xoá param `edited: undefined`.
-     - `deletedId` & `deletedAmount` (US06 AC6–AC8):
-       - Xoá ngay params `deletedId: undefined, deletedAmount: undefined`.
-       - Hiện `Snackbar` trong 8 giây (`SNACKBAR_DURATION_MS = 8000`) với:
-         - `message={`Đã xoá khoản ${formatMoney(Number(deletedAmount))}`}` (ví dụ `"Đã xoá khoản 30.000đ"`)
-         - `actionLabel="Hoàn tác"`
-         - `onAction`: khoá ref chống bấm đúp → `await restoreTransaction(id)` → best-effort `try { await syncReminders(); } catch {}` (Review Focus #4) → `data.reload()`. Nếu `restoreTransaction` lỗi → hiện `Snackbar` `"Không hoàn tác được. Thử lại."`.
-       - Sau 8 giây `Snackbar` tự ẩn (`onDismiss`), không còn hoàn tác được (`AC8`).
-2. `TransactionItem.tsx`: đã hỗ trợ `onPress?: () => void`, `minHeight: 64`, `accessibilityRole={onPress ? 'button' : undefined}`. Có thể giữ nguyên hoặc thêm hiệu ứng `opacity` nhẹ khi `pressed` (không dùng màu hex cứng).
+#### D. `src/app/(tabs)/report.tsx` & `src/app/(tabs)/_layout.tsx` (AC8)
+- Tạo `src/app/(tabs)/report.tsx` export default `ReportScreen`.
+- Trong `src/app/(tabs)/_layout.tsx`: bỏ `href: null` ở `<Tabs.Screen name="report" ... />` và đổi thành `<Tabs.Screen name="report" options={{ title: 'Báo cáo' }} />`.
 
 ---
 
 ## 4. Review Focus (Bắt buộc kiểm chứng bởi BE, FE và QA)
 
-1. **Review Focus #1 (Vị trí hoàn tác):** Sau khi xoá khoản A, ghi thêm khoản B, rồi bấm "Hoàn tác" khoản A → khoản A quay lại đúng vị trí theo `createdAt` (nằm dưới khoản B), không nhảy lên đầu danh sách.
-2. **Review Focus #2 (Sửa rồi xoá):** Sửa khoản 30.000 → 35.000 và lưu, sau đó mở lại và xoá chính khoản đó → bản ghi xoá mềm lưu `amount = 35000` và `Snackbar` hiện `"Đã xoá khoản 35.000đ"`.
-3. **Review Focus #3 (Mở khoản đã xoá):** Mở `/edit/<id>` của `id` không tồn tại hoặc đã có `deletedAt !== null` → đóng màn ngay, không lỗi.
-4. **Review Focus #4 (Đồng bộ lịch nhắc US05):** Xoá khoản duy nhất hôm nay → gọi `syncReminders()` (hẹn lại nhắc hôm nay 21:00); bấm "Hoàn tác" → gọi `syncReminders()` (bỏ nhắc hôm nay). Cả hai đều best-effort, không làm hỏng luồng xoá/hoàn tác nếu scheduler lỗi.
-5. **Review Focus #5 (Hoàn nguyên bản nháp):** Sửa số tiền 30.000 → 35.000 (`Lưu thay đổi` bật) → sửa lại thành 30.000 → `Lưu thay đổi` vô hiệu trở lại và bấm `X` đóng ngay không hỏi "Bỏ thay đổi?".
+1. **Review Focus #1 (Chủ Nhật):** `weekRange('2026-11-22')` → `{ from: '2026-11-16', to: '2026-11-22' }` (`"16/11 – 22/11"`).
+2. **Review Focus #2 (Bằng tiền nhau):** Hai danh mục cùng số tiền → thứ tự ổn định theo `CATEGORIES`.
+3. **Review Focus #3 (Khoản rất nhỏ):** `1.000đ` trong `1.577.000đ` → hiện `0%` nhưng vẫn xuất hiện trong danh sách.
+4. **Review Focus #4 (Đổi bộ lọc nhanh):** Đổi `"Tháng này"` → `"Tuần này"` → `"Tháng này"` khi query đầu chậm hơn query sau → không bao giờ ghi đè bằng số của bộ lọc cũ.
+5. **Review Focus #5 (Màn 360px):** 6 danh mục đầy đủ gồm `"Mua sắm & Sinh hoạt"` và `"Nhà trọ & Điện nước"` không vỡ hàng, mỗi màu luôn đi kèm tên và số liệu.
 
 ---
 
-## 5. Ma trận Tiêu chí Chấp nhận (AC1–AC11)
+## 5. Ma trận Tiêu chí Chấp nhận (AC1–AC8)
 
 | AC | Mô tả ngắn | Lớp kiểm chứng |
 | :--- | :--- | :--- |
-| AC1 | Mở khoản chi 30.000đ lúc 12:05 Thứ Sáu 20/11 → "Sửa khoản chi", "Ghi lúc 12:05, Thứ Sáu 20/11", điền sẵn, "Lưu thay đổi" vô hiệu | BE (`date-test`, `editForm-test`) + QA (`us06-screen-qa-test`) |
-| AC2 | Đổi 30.000 → 35.000, lưu → Snackbar "Đã lưu thay đổi", danh sách −35.000đ, hạn mức giảm 5.000đ, `updatedAt` mới | BE (`storage-editDelete`) + QA (`us06-screen-qa-test`) |
-| AC3 | Không có công tắc `Chi | Thu`, không có chọn ngày; `updateTransaction` giữ nguyên `type`, `date` | BE (`storage-editDelete`) + QA (`us06-screen-qa-test`) |
-| AC4 | Validate số tiền = 0 / > 99.999.999 (lỗi 3 giây) / ghi chú > 100 ký tự | QA (`us06-screen-qa-test`) |
-| AC5 | TC16: ngày 16/11 (TC3), xoá khoản chi hôm qua 50.000đ → hạn mức hôm nay = 83.000đ | BE (`tc16-test`) |
-| AC6 | Bấm "Xoá khoản này": không hộp xác nhận, đóng sheet, khoản biến mất, Snackbar "Đã xoá khoản 30.000đ" + "Hoàn tác" 8 giây, bản ghi có `deletedAt` | BE (`storage-editDelete`) + QA (`us06-screen-qa-test`) |
-| AC7 | Bấm "Hoàn tác" trong 8 giây → khoản hiện lại đúng vị trí cũ, con số tính lại, `deletedAt` rỗng | BE (`storage-editDelete`) + QA (`us06-screen-qa-test`) |
-| AC8 | Chờ quá 8 giây (9 giây) → Snackbar tự ẩn, không còn nút "Hoàn tác" | QA (`us06-screen-qa-test`) |
-| AC9 | Sửa khoản chi tháng 10 → chỉ số liệu tháng 10 đổi, hạn mức hôm nay tháng 11 không đổi | BE (`storage-editDelete`) |
-| AC10 | Đã sửa chưa lưu, bấm `X` → `ConfirmDialog` "Bỏ thay đổi?" với "Bỏ" / "Tiếp tục sửa" | QA (`us06-screen-qa-test`) |
-| AC11 | Bấm khoản thu +1.200.000đ → "Sửa khoản thu", không hiện lưới danh mục | QA (`us06-screen-qa-test`) |
+| AC1 | Dữ liệu TC18 (tháng 11/2026), mặc định "Tháng này": `"01/11 – 30/11"`, tâm `"Tổng chi"` `1.577.000đ`, 5 danh mục `48% / 32% / 9% / 6% / 5%` | BE (`reportByCategory-test`) + QA (`us04-screen-qa-test`) |
+| AC2 | Dữ liệu TC19 (Thứ Năm 19/11/2026), chọn "Tuần này": `"16/11 – 22/11"`, tổng `50.000đ`, Ăn uống `60%`, Di chuyển `40%`; bỏ 15/11, thu, đã xoá | BE (`reportByCategory-test`, `date-test`) + QA (`us04-screen-qa-test`) |
+| AC3 | Tháng có khoản thu `1.200.000đ` → không vào tổng, không vào danh sách | BE + QA |
+| AC4 | Danh mục "Khác" bằng 0đ → không hiện hàng "Khác" | BE + QA |
+| AC5 | Phần trăm lẻ (`78.000 / 1.577.000 = 4,95%`) làm tròn `5%`; tổng `%` lệch `100 ± 1` chấp nhận | BE + QA |
+| AC6 | Tuần này chỉ có khoản thu → `EmptyState` `"Chưa có khoản chi nào trong tuần này"` + nút `"+ Ghi khoản chi"` (tháng trống: `"Chưa có khoản chi nào trong tháng này"`) | BE (`TC20`) + QA (`us04-screen-qa-test`) |
+| AC7 | Mọi khoản chi đều là Ăn uống → vòng tròn 1 màu khép kín, danh sách 1 hàng `100%` | BE + QA (`us04-screen-qa-test`) |
+| AC8 | Tab `"Báo cáo"` hiển thị trên thanh điều hướng dưới cùng (`(tabs)/_layout.tsx`) | QA (`us04-screen-qa-test`) |
 
 ---
 

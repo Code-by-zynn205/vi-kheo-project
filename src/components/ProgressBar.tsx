@@ -7,7 +7,10 @@ export type ProgressTone = 'safe' | 'warning' | 'danger';
 interface ProgressBarProps {
   /** Phần trăm đã dùng; trên 100 thì thanh đầy và luôn màu `danger`. */
   percent: number;
-  tone: ProgressTone;
+  /** Màu theo mức dùng ngân sách; mặc định `safe`. Bị `color` ghi đè (trừ khi vượt 100%). */
+  tone?: ProgressTone;
+  /** Màu tuỳ chọn cho phần đã đầy (vd. màu danh mục ở ReportScreen). */
+  color?: string;
 }
 
 const TONE_COLORS: Record<ProgressTone, string> = {
@@ -18,10 +21,10 @@ const TONE_COLORS: Record<ProgressTone, string> = {
 
 const BAR_HEIGHT = 8;
 
-export function ProgressBar({ percent, tone }: ProgressBarProps) {
+export function ProgressBar({ percent, tone = 'safe', color }: ProgressBarProps) {
   const safePercent = Number.isFinite(percent) ? percent : 0;
   const fill = Math.min(100, Math.max(0, safePercent));
-  const fillColor = safePercent > 100 ? colors.danger : TONE_COLORS[tone];
+  const fillColor = color ?? (safePercent > 100 ? colors.danger : TONE_COLORS[tone]);
 
   return (
     <View

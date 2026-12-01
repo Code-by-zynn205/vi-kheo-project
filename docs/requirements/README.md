@@ -16,8 +16,8 @@ Mỗi User Story trước khi code phải có PRD (`AGENTS.md` quy tắc 1). B�
 | 4 | US19 – Thông tin dùng thử | [US19-trial-info.md](US19-trial-info.md) | 2 | Done (PR #8) | [Xong](../plans/2026-11-26-US19-trial-info.md) |
 | 5 | US07 – Ghi khoản thu (+ EAS APK) | [US07-add-income.md](US07-add-income.md) | 2 | Done (PR #11) | [Xong](../plans/2026-11-26-US07-add-income.md) |
 | 6 | US05 – Nhắc ghi chép mỗi tối | [US05-evening-reminder.md](US05-evening-reminder.md) | 3 | Done (PR #14) | [Xong](../plans/2026-11-26-US05-evening-reminder.md) |
-| 7 | US06 – Sửa / xoá giao dịch | [US06-edit-delete-transaction.md](US06-edit-delete-transaction.md) | 3 | Chờ review (Q7, Q15; chủ dự án duyệt Sprint 3 01/12) | [Chờ review](../plans/2026-11-26-US06-edit-delete-transaction.md) |
-| 8 | US04 – Báo cáo theo danh mục | [US04-category-report.md](US04-category-report.md) | 3 | Chờ duyệt | [Nháp](../plans/2026-11-26-US04-category-report.md) |
+| 7 | US06 – Sửa / xoá giao dịch | [US06-edit-delete-transaction.md](US06-edit-delete-transaction.md) | 3 | Done (PR #15) | [Xong](../plans/2026-11-26-US06-edit-delete-transaction.md) |
+| 8 | US04 – Báo cáo theo danh mục | [US04-category-report.md](US04-category-report.md) | 3 | Chờ review (chủ dự án duyệt Sprint 3 01/12) | [Chờ review](../plans/2026-11-26-US04-category-report.md) |
 
 ## 2. Sprint 4 – 5 (Hoàn tất R1 & Mở rộng R2.1 – đã có PRD & Plan)
 
