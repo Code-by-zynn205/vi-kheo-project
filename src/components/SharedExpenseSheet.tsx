@@ -121,7 +121,8 @@ export function SharedExpenseSheet({ visible, groupId, members, date, onSaved, o
     const entries = members.map((m) => ({ memberId: m.id, percent: toPercent(percentText[m.id] ?? '') }));
     const result = computePercentShares(amount, entries, payerId);
     if (!result.ok) return { status: 'error', message: result.message };
-    return { status: 'ok', shares: result.shares.filter((s) => s.percent > 0) };
+    // Giữ mọi phần có tiền (kể cả phần dư 1đ của người trả dù họ nhập 0%) để tổng luôn khớp `amount`.
+    return { status: 'ok', shares: result.shares.filter((s) => s.shareAmount > 0 || (s.percent ?? 0) > 0) };
   }, [amount, method, members, participants, exactText, percentText, payerId]);
 
   const shareOf = (memberId: string): number | undefined =>
