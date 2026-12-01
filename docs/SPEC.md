@@ -16,7 +16,7 @@
 Cho phép người dùng chạm vào một giao dịch trong danh sách trên `HomeScreen` để mở `EditTransactionSheet` (`/edit/[id]`, `presentation: 'modal'`):
 - **Sửa** số tiền, danh mục (chỉ với khoản chi) và ghi chú; **không cho đổi ngày, không cho đổi Chi <-> Thu** (BR-11, Q7).
 - **Xoá mềm** (`deleted_at` trong SQLite, BR-90, Q6) **không cần hộp xác nhận** (Q15), đóng sheet ngay và hiện `Snackbar` `"Đã xoá khoản <số tiền>"` kèm nút `"Hoàn tác"` trong **8 giây** ở `HomeScreen`.
-- Mọi con số ngân sách / hạn mức hôm nay (`TC16`) và lịch nhắc buổi tối (`syncReminders()`, US05) đều tự đồng bộ lại sau khi sửa, xoá hoặc hoàn tác.
+- Mọi con số ngân sách / hạn mức hôm nay (`TC16`) đều tính lại ngay sau khi sửa, xoá hoặc hoàn tác; lịch nhắc buổi tối (`syncReminders()`, US05) tự đồng bộ lại sau khi xoá hoặc hoàn tác (sửa không đổi ngày hay trạng thái xoá mềm theo BR-11).
 
 ### Ngoài phạm vi (CẤM thêm)
 - Không có công tắc `Chi | Thu`, không có bộ chọn ngày.
