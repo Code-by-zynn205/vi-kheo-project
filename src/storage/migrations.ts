@@ -230,7 +230,40 @@ const migrateV7ToV8 = `
   PRAGMA user_version = 8;
 `;
 
-export const CURRENT_SCHEMA_VERSION = 8;
+// US12 (E14, E15): vay mượn bạn bè. Chỉ thêm bảng/chỉ mục, giữ nguyên dữ liệu v1–v8.
+const migrateV8ToV9 = `
+  CREATE TABLE IF NOT EXISTS debts (
+    id TEXT PRIMARY KEY,
+    direction TEXT NOT NULL CHECK (direction IN ('I_OWE', 'OWED_TO_ME')),
+    counterparty_name TEXT NOT NULL CHECK (length(counterparty_name) BETWEEN 1 AND 40),
+    principal INTEGER NOT NULL CHECK (principal BETWEEN 1 AND 99999999),
+    start_date TEXT NOT NULL,
+    due_date TEXT,
+    note TEXT CHECK (note IS NULL OR length(note) <= 100),
+    affects_wallet INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'PARTIALLY_PAID', 'SETTLED', 'FORGIVEN')),
+    forgive_transaction_id TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS debt_payments (
+    id TEXT PRIMARY KEY,
+    debt_id TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999),
+    date TEXT NOT NULL,
+    note TEXT CHECK (note IS NULL OR length(note) <= 100),
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_debts_direction_status ON debts(direction, status);
+  CREATE INDEX IF NOT EXISTS idx_debt_payments_debt ON debt_payments(debt_id, date);
+  PRAGMA user_version = 9;
+`;
+
+export const CURRENT_SCHEMA_VERSION = 9;
 
 const pendingMigrations = new WeakMap<SqlDb, Promise<void>>();
 
@@ -270,7 +303,11 @@ export function migrate(db: SqlDb): Promise<void> {
       await db.execAsync(migrateV6ToV7);
       current = 7;
     }
-    if (current === 7) await db.execAsync(migrateV7ToV8);
+    if (current === 7) {
+      await db.execAsync(migrateV7ToV8);
+      current = 8;
+    }
+    if (current === 8) await db.execAsync(migrateV8ToV9);
   }).finally(() => pendingMigrations.delete(db));
 
   pendingMigrations.set(db, migration);

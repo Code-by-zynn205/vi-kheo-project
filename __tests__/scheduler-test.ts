@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import {
+  DEBT_REMINDER_CHANNEL_ID,
   RECURRING_REMINDER_CHANNEL_ID,
   REMINDER_BODY,
   REMINDER_CHANNEL_ID,
@@ -10,6 +11,7 @@ import {
   syncReminders,
 } from '@/reminder/scheduler';
 import { initStorage } from '@/storage/db';
+import { addDebtPayment, createDebt, deleteDebt, deleteDebtPayment, forgiveDebt } from '@/storage/debts';
 import { getSettings, updateSettings } from '@/storage/settings';
 import { createRecurringRule, setRecurringRuleStatus, type RecurringRuleInput } from '@/storage/recurring';
 import { countAllTransactions, saveTransaction } from '@/storage/transactions';
@@ -272,7 +274,7 @@ describe('ensureReminderPermission / getReminderPermissionStatus', () => {
   test('tạo kênh Android TRƯỚC khi xin quyền (ADR-04 §6.1)', async () => {
     expect(await ensureReminderPermission()).toBe('granted');
 
-    expect(mockCalls).toEqual(['channel', 'channel', 'request']);
+    expect(mockCalls).toEqual(['channel', 'channel', 'channel', 'request']);
     expect(notifications.setNotificationChannelAsync).toHaveBeenCalledWith('daily-reminder', {
       name: 'Nhắc ghi chép',
       importance: 3,
@@ -532,5 +534,183 @@ describe('syncReminders — nhắc khoản định kỳ 20:00 (US09a AC9, BR-122
     await syncReminders(local(11, 26, 20));
 
     expect(mockScheduled).toHaveLength(7);
+  });
+});
+
+describe('syncReminders — nhắc vay mượn 09:00 (US12 AC5, BR-123, BR-127)', () => {
+  let seq = 0;
+  const lend = (patch: Partial<Parameters<typeof createDebt>[0]> = {}) => {
+    seq += 1;
+    return createDebt(
+      { direction: 'I_OWE', counterpartyName: 'Nam', principal: 500_000, startDate: '2026-11-01', dueDate: '2026-11-18', ...patch },
+      at(1),
+    );
+  };
+  const at = (day: number) => ({ now: new Date(2026, 10, day), newId: () => `debt-${++seq}` });
+  const debtsOnly = () => mockScheduled.filter((item) => item.trigger.channelId === DEBT_REMINDER_CHANNEL_ID);
+
+  beforeEach(() => {
+    seq = 0;
+  });
+
+  test('hằng số kênh và tạo kênh "Nhắc vay mượn" trước khi xin quyền', async () => {
+    await ensureReminderPermission();
+
+    expect(DEBT_REMINDER_CHANNEL_ID).toBe('debt-reminders');
+    expect(notifications.setNotificationChannelAsync).toHaveBeenCalledWith('debt-reminders', {
+      name: 'Nhắc vay mượn',
+      importance: 3,
+    });
+    expect(mockCalls.indexOf('request')).toBeGreaterThan(mockCalls.lastIndexOf('channel'));
+  });
+
+  test('trước hạn 1 ngày: hẹn 17/11 09:00 trên kênh debt-reminders, mở /debts (kể cả khi nhắc ghi chép tắt)', async () => {
+    await lend();
+
+    await syncReminders(local(11, 16, 8));
+
+    const first = debtsOnly()[0];
+    expect(first).toEqual({
+      content: {
+        title: 'Khoản vay sắp đến hạn',
+        body: 'Mình nợ Nam 500.000đ, hạn trả ngày 18/11.',
+        data: { target: '/debts' },
+      },
+      trigger: { type: 'date', date: local(11, 17, 9, 0), channelId: 'debt-reminders' },
+    });
+    expect(notifications.getPermissionsAsync).toHaveBeenCalledTimes(1);
+  });
+
+  test('AC5: quá hạn → nhắc ở ngày quá hạn +1, +4 (tối đa 1 lần / 3 ngày)', async () => {
+    await lend({ dueDate: '2026-11-15' });
+
+    await syncReminders(local(11, 16, 8));
+
+    expect(debtsOnly().map((item) => item.trigger.date)).toEqual([
+      local(11, 16, 9, 0), local(11, 19, 9, 0), local(11, 22, 9, 0),
+    ]);
+    expect(debtsOnly()[0].content).toMatchObject({ title: 'Khoản vay đã quá hạn' });
+  });
+
+  test('đã qua 09:00 thì bỏ nhắc hôm nay', async () => {
+    await lend({ dueDate: '2026-11-17' });
+
+    await syncReminders(local(11, 16, 9, 30));
+
+    expect(debtsOnly().map((item) => item.trigger.date)).toEqual([local(11, 18, 9, 0), local(11, 21, 9, 0)]);
+  });
+
+  test('khoản đã trả hết / FORGIVEN / đã xoá / không hạn → không hẹn và không hỏi quyền', async () => {
+    const settled = await lend();
+    await addDebtPayment({ debtId: settled.id, amount: 500_000, date: '2026-11-10' }, at(10));
+    const forgiven = await lend({ direction: 'OWED_TO_ME' });
+    await forgiveDebt(forgiven.id, { date: '2026-11-10' }, at(10));
+    const deleted = await lend();
+    await deleteDebt(deleted.id, at(10));
+    await lend({ dueDate: null });
+
+    await syncReminders(local(11, 16, 8));
+
+    expect(mockScheduled).toHaveLength(0);
+    expect(notifications.getPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  test('trả hết rồi xoá lần trả → khoản mở lại và được nhắc; trả hết thì hết nhắc', async () => {
+    const debt = await lend();
+    const paid = await addDebtPayment({ debtId: debt.id, amount: 500_000, date: '2026-11-10' }, at(10));
+
+    await syncReminders(local(11, 16, 8));
+    expect(debtsOnly()).toHaveLength(0);
+
+    await deleteDebtPayment(paid.payment.id, at(11));
+    await syncReminders(local(11, 16, 8));
+    expect(debtsOnly()).toHaveLength(3); // 17/11 (trước hạn), 19/11 và 22/11 (quá hạn +1, +4)
+  });
+
+  test('chưa được cấp quyền → không hẹn nhắc vay mượn', async () => {
+    await lend();
+    notifications.getPermissionsAsync.mockResolvedValue({ status: 'denied' } as Notifications.NotificationPermissionsStatus);
+
+    await syncReminders(local(11, 16, 8));
+
+    expect(mockScheduled).toHaveLength(0);
+  });
+
+  test('bật nhắc ghi chép 21:00: vẫn 7 thông báo US05 + 1 thông báo vay mượn lúc 09:00', async () => {
+    await updateSettings({ reminderEnabled: true });
+    await lend();
+
+    await syncReminders(local(11, 16, 8));
+
+    expect(mockScheduled.filter((item) => item.trigger.channelId === REMINDER_CHANNEL_ID)).toHaveLength(7);
+    expect(debtsOnly().map((item) => item.trigger.date)).toEqual([
+      local(11, 17, 9, 0), local(11, 19, 9, 0), local(11, 22, 9, 0),
+    ]);
+  });
+
+  test('BR-127: ngày đã có US05 + định kỳ + vay mượn → đúng 3 thông báo, không hơn', async () => {
+    await updateSettings({ reminderEnabled: true });
+    // Nhắc định kỳ 17/11 20:00: hạn 19/11, nhắc trước 2 ngày.
+    await createRecurringRule(
+      {
+        type: 'EXPENSE', amount: 1_200_000, categoryId: 'nha_tro', note: 'Tiền trọ', frequency: 'MONTHLY',
+        startDate: '2026-11-19', dayOfMonth: 19, remindDaysBefore: 2, isFixedCost: true,
+      },
+      new Date(2026, 10, 1),
+      () => 'rule-1',
+    );
+    await lend();
+
+    await syncReminders(local(11, 16, 8));
+
+    const on17 = mockScheduled.filter((item) => item.trigger.date.getDate() === 17 && item.trigger.date.getMonth() === 10);
+    expect(on17.map((item) => item.trigger.channelId).sort()).toEqual([
+      'daily-reminder', 'debt-reminders', 'recurring-reminders',
+    ]);
+    const perDay = new Map<string, number>();
+    for (const item of mockScheduled) {
+      const key = item.trigger.date.toDateString();
+      perDay.set(key, (perDay.get(key) ?? 0) + 1);
+    }
+    expect(Math.max(...perDay.values())).toBeLessThanOrEqual(3);
+  });
+
+  test('BR-127: nhiều khoản cùng ngày gộp thành 1 thông báo vay mượn', async () => {
+    await lend();
+    await lend({ counterpartyName: 'Bình', direction: 'OWED_TO_ME' });
+
+    await syncReminders(local(11, 16, 8));
+
+    const on17 = debtsOnly().filter((item) => item.trigger.date.getDate() === 17);
+    expect(on17).toHaveLength(1);
+    expect(on17[0].content).toMatchObject({ title: 'Nhắc khoản vay mượn', body: 'Bạn có 2 khoản vay mượn cần chú ý.' });
+  });
+
+  test('gọi liên tiếp không nhân đôi thông báo vay mượn', async () => {
+    await lend();
+
+    await syncReminders(local(11, 16, 8));
+    const once = debtsOnly().length;
+    await syncReminders(local(11, 16, 8, 1));
+
+    expect(debtsOnly()).toHaveLength(once);
+  });
+
+  test('đọc khoản vay lỗi → nhắc ghi chép US05 vẫn chạy', async () => {
+    await updateSettings({ reminderEnabled: true });
+    await db.execAsync('DROP TABLE debts');
+
+    await syncReminders(local(11, 26, 20));
+
+    expect(mockScheduled).toHaveLength(7);
+  });
+
+  test('không có khoản vay: hành vi US05 giữ nguyên 100%', async () => {
+    await updateSettings({ reminderEnabled: true });
+
+    await syncReminders(local(11, 26, 20));
+
+    expect(mockScheduled).toHaveLength(7);
+    expect(debtsOnly()).toHaveLength(0);
   });
 });

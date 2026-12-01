@@ -1,6 +1,8 @@
 import * as Notifications from 'expo-notifications';
+import { buildDebtReminderSlots, computeDebtSummary } from '@/logic/debt';
 import { buildRecurringReminderSlots } from '@/logic/recurring';
 import { computeReminderSlots } from '@/logic/reminderSchedule';
+import { listDebtPayments, listDebts } from '@/storage/debts';
 import { listRecurringRules } from '@/storage/recurring';
 import { getSettings } from '@/storage/settings';
 import { listEntryDates } from '@/storage/transactions';
@@ -13,6 +15,8 @@ export const REMINDER_TITLE = 'Ví Khéo';
 export const REMINDER_BODY = 'Hôm nay bạn có khoản chi nào chưa ghi không?';
 /** US09a (BR-122): kênh riêng cho nhắc khoản định kỳ 20:00, tách khỏi nhắc ghi chép 21:00 của US05. */
 export const RECURRING_REMINDER_CHANNEL_ID = 'recurring-reminders';
+/** US12 (BR-123): kênh riêng cho nhắc khoản vay mượn 09:00. */
+export const DEBT_REMINDER_CHANNEL_ID = 'debt-reminders';
 
 /** Android 13+ chỉ hiện hộp xin quyền khi đã có ít nhất một kênh, nên tạo kênh trước (ADR-04 §6.1). */
 export async function ensureReminderPermission(): Promise<'granted' | 'denied'> {
@@ -22,6 +26,10 @@ export async function ensureReminderPermission(): Promise<'granted' | 'denied'> 
   });
   await Notifications.setNotificationChannelAsync(RECURRING_REMINDER_CHANNEL_ID, {
     name: 'Nhắc khoản định kỳ',
+    importance: Notifications.AndroidImportance.DEFAULT,
+  });
+  await Notifications.setNotificationChannelAsync(DEBT_REMINDER_CHANNEL_ID, {
+    name: 'Nhắc vay mượn',
     importance: Notifications.AndroidImportance.DEFAULT,
   });
   const result = await Notifications.requestPermissionsAsync();
@@ -60,12 +68,29 @@ async function runSyncReminders(now: Date): Promise<void> {
   } catch {
     recurringRules = [];
   }
-  if (!settings.reminderEnabled && recurringRules.length === 0) return;
+
+  // US12 (BR-123): khoản vay mượn còn nợ có hạn trả bật nhắc; lỗi đọc thì bỏ qua để US05/US09a vẫn chạy.
+  let debts: Awaited<ReturnType<typeof listDebts>> = [];
+  let debtPayments: Awaited<ReturnType<typeof listDebtPayments>> = [];
+  const today = toLocalDate(now);
+  try {
+    const allDebts = await listDebts();
+    const allPayments = await listDebtPayments();
+    debts = allDebts.filter((debt) => {
+      if (debt.dueDate === null) return false;
+      const { storedStatus } = computeDebtSummary(debt, allPayments, today);
+      return storedStatus === 'OPEN' || storedStatus === 'PARTIALLY_PAID';
+    });
+    debtPayments = allPayments;
+  } catch {
+    debts = [];
+    debtPayments = [];
+  }
+  if (!settings.reminderEnabled && recurringRules.length === 0 && debts.length === 0) return;
 
   const permission = await Notifications.getPermissionsAsync();
   if (permission.status !== 'granted') return;
 
-  const today = toLocalDate(now);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const reservedSlotsPerDate: Record<string, number> = {};
 
@@ -102,6 +127,27 @@ async function runSyncReminders(now: Date): Promise<void> {
         type: Notifications.SchedulableTriggerInputTypes.DATE,
         date: slotToDate(slot.slot),
         channelId: RECURRING_REMINDER_CHANNEL_ID,
+      },
+    });
+    const date = slot.slot.slice(0, 10);
+    reservedSlotsPerDate[date] = (reservedSlotsPerDate[date] ?? 0) + 1;
+  }
+
+  // BR-123, BR-127: nhắc vay mượn 09:00 (trước hạn 1 ngày, quá hạn tối đa 1 lần / 3 ngày), tổng không quá 3/ngày.
+  const debtSlots = buildDebtReminderSlots({
+    debts,
+    payments: debtPayments,
+    today,
+    nowMinutes,
+    reservedSlotsPerDate,
+  });
+  for (const slot of debtSlots) {
+    await Notifications.scheduleNotificationAsync({
+      content: { title: slot.title, body: slot.body, data: { target: '/debts' } },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: slotToDate(slot.slot),
+        channelId: DEBT_REMINDER_CHANNEL_ID,
       },
     });
   }

@@ -1,5 +1,7 @@
 import { MAX_TAG_LENGTH, isTagColorKey } from '@/logic/tagSearch';
 import type {
+  Debt,
+  DebtPayment,
   GoalContribution,
   MonthlyBudget,
   RecurringOccurrence,
@@ -46,6 +48,9 @@ export interface BackupData {
   splitExpenses?: SplitExpense[];
   splitShares?: SplitShare[];
   settlements?: Settlement[];
+  /** US12: tuỳ chọn, chỉ xuất khi có dữ liệu để file/checksum `schemaVersion <= 8` không đổi. */
+  debts?: Debt[];
+  debtPayments?: DebtPayment[];
 }
 
 export interface BackupPayload {
@@ -64,7 +69,9 @@ const MAX_AMOUNT = 99_999_999;
 const MAX_NOTE_LENGTH = 100;
 const TRANSACTION_TYPES: readonly string[] = ['EXPENSE', 'INCOME'];
 const BUDGET_SOURCES: readonly string[] = ['MANUAL', 'COPIED_FROM_PREVIOUS'];
-const TRANSACTION_SOURCES: readonly string[] = ['MANUAL', 'RECURRING', 'SPLIT'];
+const TRANSACTION_SOURCES: readonly string[] = ['MANUAL', 'RECURRING', 'SPLIT', 'DEBT'];
+const DEBT_DIRECTIONS: readonly string[] = ['I_OWE', 'OWED_TO_ME'];
+const DEBT_STATUSES: readonly string[] = ['OPEN', 'PARTIALLY_PAID', 'SETTLED', 'FORGIVEN'];
 const SPLIT_GROUP_STATUSES: readonly string[] = ['ACTIVE', 'ARCHIVED'];
 const SPLIT_METHODS: readonly string[] = ['EXACT', 'EQUAL', 'PERCENT'];
 const FREQUENCIES: readonly string[] = ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'YEARLY'];
@@ -94,7 +101,7 @@ function pickTransaction(t: Transaction) {
     updatedAt: t.updatedAt,
     deletedAt: t.deletedAt ?? null,
     // US09a: chỉ ghi khi khác mặc định để checksum của dữ liệu cũ không đổi.
-    ...(t.source === 'RECURRING' || t.source === 'SPLIT' ? { source: t.source } : {}),
+    ...(t.source === 'RECURRING' || t.source === 'SPLIT' || t.source === 'DEBT' ? { source: t.source } : {}),
     ...(t.recurringOccurrenceId ? { recurringOccurrenceId: t.recurringOccurrenceId } : {}),
     // US22: chỉ ghi khi khác mặc định để checksum của file <= v5 không đổi.
     ...(t.excludeFromReport === true ? { excludeFromReport: true } : {}),
@@ -246,6 +253,36 @@ function pickSettlement(s: Settlement) {
   };
 }
 
+function pickDebt(d: Debt) {
+  return {
+    id: d.id,
+    direction: d.direction,
+    counterpartyName: d.counterpartyName,
+    principal: d.principal,
+    startDate: d.startDate,
+    dueDate: d.dueDate ?? null,
+    note: d.note ?? null,
+    affectsWallet: d.affectsWallet,
+    status: d.status,
+    forgiveTransactionId: d.forgiveTransactionId ?? null,
+    createdAt: d.createdAt,
+    updatedAt: d.updatedAt,
+    deletedAt: d.deletedAt ?? null,
+  };
+}
+
+function pickDebtPayment(p: DebtPayment) {
+  return {
+    id: p.id,
+    debtId: p.debtId,
+    amount: p.amount,
+    date: p.date,
+    note: p.note ?? null,
+    createdAt: p.createdAt,
+    deletedAt: p.deletedAt ?? null,
+  };
+}
+
 function pickSettings(s: Settings) {
   return {
     reminderEnabled: s.reminderEnabled,
@@ -294,6 +331,11 @@ export function serializeBackupData(data: BackupData): string {
       : {}),
     ...(data.splitShares && data.splitShares.length > 0 ? { splitShares: data.splitShares.map(pickSplitShare) } : {}),
     ...(data.settlements && data.settlements.length > 0 ? { settlements: data.settlements.map(pickSettlement) } : {}),
+    // US12: chỉ có mặt khi có khoản vay mượn, nên file/checksum `<= v8` không đổi.
+    ...(data.debts && data.debts.length > 0 ? { debts: data.debts.map(pickDebt) } : {}),
+    ...(data.debtPayments && data.debtPayments.length > 0
+      ? { debtPayments: data.debtPayments.map(pickDebtPayment) }
+      : {}),
   });
 }
 
@@ -517,6 +559,36 @@ function isValidSettlement(v: unknown): boolean {
   );
 }
 
+function isValidDebt(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isNonEmptyStr(v.id) &&
+    isStr(v.direction) && DEBT_DIRECTIONS.includes(v.direction) &&
+    isStr(v.counterpartyName) && v.counterpartyName.length >= 1 && v.counterpartyName.length <= 40 &&
+    isAmount(v.principal) &&
+    isStr(v.startDate) &&
+    (v.dueDate === undefined || isNullableStr(v.dueDate)) &&
+    isOptionalNote(v.note) &&
+    typeof v.affectsWallet === 'boolean' &&
+    isStr(v.status) && DEBT_STATUSES.includes(v.status) &&
+    (v.forgiveTransactionId === undefined || isNullableStr(v.forgiveTransactionId)) &&
+    isStr(v.createdAt) && isStr(v.updatedAt) &&
+    (v.deletedAt === undefined || isNullableStr(v.deletedAt))
+  );
+}
+
+function isValidDebtPayment(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isNonEmptyStr(v.id) && isNonEmptyStr(v.debtId) &&
+    isAmount(v.amount) &&
+    isStr(v.date) &&
+    isOptionalNote(v.note) &&
+    isStr(v.createdAt) &&
+    (v.deletedAt === undefined || isNullableStr(v.deletedAt))
+  );
+}
+
 const isOptionalList = (v: unknown, valid: (item: unknown) => boolean): boolean =>
   v === undefined || (Array.isArray(v) && v.every(valid));
 function isValidSettings(v: unknown): boolean {
@@ -566,7 +638,9 @@ function isValidData(v: unknown): v is BackupData {
     isOptionalList(v.splitMembers, isValidSplitMember) &&
     isOptionalList(v.splitExpenses, isValidSplitExpense) &&
     isOptionalList(v.splitShares, isValidSplitShare) &&
-    isOptionalList(v.settlements, isValidSettlement)
+    isOptionalList(v.settlements, isValidSettlement) &&
+    isOptionalList(v.debts, isValidDebt) &&
+    isOptionalList(v.debtPayments, isValidDebtPayment)
   );
 }
 
