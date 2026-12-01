@@ -20,8 +20,7 @@ const DENIED_HINT = 'Bạn có thể bật lại trong cài đặt điện tho�
 const SAVE_ERROR_TEXT = 'Chưa lưu được. Thử lại.';
 
 /**
- * SettingsScreen: mục "Nhắc nhở" (US05), "Về dữ liệu", "Khác" (đúng 1 dòng) và dòng phiên bản (US19).
- * 3 dòng còn lại của "Khác" (US20) chưa dựng.
+ * SettingsScreen: mục "Nhắc nhở" (US05), "Về dữ liệu", "Khác" (4 dòng, US19 + US20) và dòng phiên bản.
  */
 export function SettingsScreen() {
   const router = useRouter();
@@ -199,6 +198,12 @@ export function SettingsScreen() {
         </Text>
         <View style={styles.card}>
           <ListRow label="Thông tin dùng thử" onPress={() => router.push('/trial-info')} />
+          <View style={styles.divider} />
+          <ListRow label="Quyền riêng tư" onPress={() => router.push('/privacy')} />
+          <View style={styles.divider} />
+          <ListRow label="Giới thiệu" onPress={() => router.push('/about')} />
+          <View style={styles.divider} />
+          <ListRow label="Xoá toàn bộ dữ liệu" tone="danger" onPress={() => router.push('/delete-all-data')} />
         </View>
 
         <Text style={[styles.caption, styles.version]}>Phiên bản {version}</Text>
@@ -234,6 +239,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.card,
     ...shadow,
   },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   reminderCard: { marginTop: spacing.sm },
   warning: {
     marginTop: spacing.sm,

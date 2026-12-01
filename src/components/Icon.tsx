@@ -18,7 +18,8 @@ export type IconName =
   | 'chevronRight'
   | 'bolt'
   | 'target'
-  | 'lock';
+  | 'lock'
+  | 'warning';
 
 // Icon nét 2px trên lưới 24 x 24, dựng bằng View (không thêm thư viện SVG, không emoji).
 type Shape =
@@ -89,6 +90,8 @@ const SHAPES: Record<IconName, readonly Shape[]> = {
     line(16, 7, 16, 11),
     dot(12, 16, 1.5),
   ],
+  // Tam giác cảnh báo có dấu chấm than (US20).
+  warning: [line(12, 3, 22, 20), line(22, 20, 2, 20), line(2, 20, 12, 3), line(12, 9, 12, 14), dot(12, 17, 1.2)],
 };
 
 interface IconProps {

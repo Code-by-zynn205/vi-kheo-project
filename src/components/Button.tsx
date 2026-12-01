@@ -3,7 +3,7 @@ import { colors } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'text' | 'dangerText';
+export type ButtonVariant = 'primary' | 'secondary' | 'text' | 'dangerText' | 'danger';
 
 interface ButtonProps {
   label: string;
@@ -28,6 +28,8 @@ export function Button({ label, onPress, variant = 'primary', disabled = false, 
         variant === 'secondary' && styles.secondary,
         variant === 'primary' && disabled && styles.primaryDisabled,
         variant === 'secondary' && disabled && styles.secondaryDisabled,
+        variant === 'danger' && styles.danger,
+        variant === 'danger' && disabled && styles.dangerDisabled,
         pressed && !disabled && styles.pressed,
         style,
       ]}
@@ -39,6 +41,7 @@ export function Button({ label, onPress, variant = 'primary', disabled = false, 
           variant === 'secondary' && styles.labelPrimary,
           variant === 'text' && styles.labelPrimary,
           variant === 'dangerText' && styles.labelDanger,
+          variant === 'danger' && styles.labelOnPrimary,
           disabled && styles.labelDisabled,
         ]}
       >
@@ -62,6 +65,8 @@ const styles = StyleSheet.create({
   primaryDisabled: { backgroundColor: colors.border },
   secondary: { backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.primary },
   secondaryDisabled: { borderColor: colors.border },
+  danger: { backgroundColor: colors.danger },
+  dangerDisabled: { backgroundColor: colors.border },
   pressed: { opacity: 0.85 },
   label: { ...typography.sectionTitle, textAlign: 'center' },
   labelOnPrimary: { color: colors.onPrimary },

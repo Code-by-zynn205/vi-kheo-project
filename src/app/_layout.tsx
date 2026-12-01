@@ -13,6 +13,8 @@ export default function RootLayout() {
   const redirectedRef = useRef(false);
 
   useEffect(() => {
+    // Khởi tạo lại (vd. sau "Xoá toàn bộ dữ liệu", US20): cho phép chuyển sang onboarding thêm một lần nữa.
+    if (bootstrap.status === 'loading') redirectedRef.current = false;
     if (bootstrap.status === 'ready' && bootstrap.initialRoute === '/onboarding' && !redirectedRef.current) {
       redirectedRef.current = true;
       router.replace('/onboarding');
@@ -45,6 +47,9 @@ export default function RootLayout() {
         <Stack.Screen name="onboarding-budget" options={{ headerShown: false }} />
         <Stack.Screen name="settings" />
         <Stack.Screen name="trial-info" />
+        <Stack.Screen name="privacy" />
+        <Stack.Screen name="about" />
+        <Stack.Screen name="delete-all-data" />
       </Stack>
     </BootstrapContext.Provider>
   );
