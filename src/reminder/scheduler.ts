@@ -43,6 +43,15 @@ export async function getReminderPermissionStatus(): Promise<'granted' | 'denied
   return 'undetermined';
 }
 
+/** Tạo lại kênh (idempotent) trước khi hẹn; lỗi tạo kênh không chặn việc hẹn thông báo. */
+async function ensureChannel(id: string, name: string): Promise<void> {
+  try {
+    await Notifications.setNotificationChannelAsync(id, { name, importance: Notifications.AndroidImportance.DEFAULT });
+  } catch {
+    // bỏ qua: Android dùng kênh mặc định nếu kênh chưa tồn tại
+  }
+}
+
 /** `YYYY-MM-DDT21:00` → Date theo giờ địa phương (không qua UTC). */
 function slotToDate(slot: string): Date {
   const [datePart, timePart] = slot.split('T');
@@ -120,6 +129,10 @@ async function runSyncReminders(now: Date): Promise<void> {
     nowMinutes,
     reservedSlotsPerDate,
   });
+  if (recurringSlots.length > 0) {
+    // Máy nâng cấp có thể chưa từng tạo kênh (ensureReminderPermission chỉ chạy khi xin quyền).
+    await ensureChannel(RECURRING_REMINDER_CHANNEL_ID, 'Nhắc khoản định kỳ');
+  }
   for (const slot of recurringSlots) {
     await Notifications.scheduleNotificationAsync({
       content: { title: slot.title, body: slot.body, data: { target: '/recurring' } },
@@ -141,6 +154,9 @@ async function runSyncReminders(now: Date): Promise<void> {
     nowMinutes,
     reservedSlotsPerDate,
   });
+  if (debtSlots.length > 0) {
+    await ensureChannel(DEBT_REMINDER_CHANNEL_ID, 'Nhắc vay mượn');
+  }
   for (const slot of debtSlots) {
     await Notifications.scheduleNotificationAsync({
       content: { title: slot.title, body: slot.body, data: { target: '/debts' } },
@@ -169,10 +185,11 @@ export function syncReminders(now?: Date): Promise<void> {
 
 /**
  * Bấm thông báo khi app đã tắt (cold start) hoặc đang chạy / nền (warm) đều gọi `onTap`.
+ * `onTap` nhận `data.target` của thông báo (vd. `/debts`); callback cũ không nhận tham số vẫn chạy bình thường.
  * Khử trùng theo `request.identifier` để cùng một thông báo không mở màn nhập hai lần.
  * Trả về hàm gỡ listener.
  */
-export function subscribeReminderTap(onTap: () => void): () => void {
+export function subscribeReminderTap(onTap: (target?: string) => void): () => void {
   const handled = new Set<string>();
   let active = true;
 
@@ -181,7 +198,8 @@ export function subscribeReminderTap(onTap: () => void): () => void {
     const id = response.notification.request.identifier;
     if (handled.has(id)) return;
     handled.add(id);
-    onTap();
+    const rawTarget = response.notification.request.content?.data?.target;
+    onTap(typeof rawTarget === 'string' ? rawTarget : undefined);
   };
 
   const subscription = Notifications.addNotificationResponseReceivedListener(handle);
