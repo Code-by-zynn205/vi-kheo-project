@@ -10,11 +10,11 @@ beforeEach(async () => {
 
 afterEach(() => db.close());
 
-test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 1', async () => {
+test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 2', async () => {
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 0 });
   await initStorage(db);
   expect(getDb()).toBe(db);
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 1 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 2 });
   expect(await db.getAllAsync(
     "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
   )).toEqual([
@@ -35,6 +35,75 @@ test('migration chạy lại và gọi đồng thời giữ nguyên dữ liệu 
   expect(await db.getFirstAsync('SELECT * FROM app_meta')).toEqual({
     id: 1, install_id: 'install-1', first_open_date: '2026-11-26',
   });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 2 });
+});
+
+test('migration v2: DB v1 có dữ liệu được nâng lên v2, giữ nguyên 100% dữ liệu và thêm cột mời nhắc', async () => {
+  // Dựng DB đúng schema v1 (chưa có reminder_invite_shown_at) kèm dữ liệu thật.
+  await db.execAsync(`
+    CREATE TABLE transactions (
+      id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK (type IN ('EXPENSE', 'INCOME')),
+      amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999), category_id TEXT,
+      note TEXT CHECK (note IS NULL OR length(note) <= 100), date TEXT NOT NULL,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+    );
+    CREATE TABLE monthly_budgets (
+      month TEXT PRIMARY KEY, amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999),
+      source TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1), reminder_enabled INTEGER NOT NULL DEFAULT 0,
+      reminder_time TEXT NOT NULL DEFAULT '21:00', week_starts_on TEXT NOT NULL DEFAULT 'MONDAY',
+      onboarding_done_at TEXT
+    );
+    CREATE TABLE app_meta (
+      id INTEGER PRIMARY KEY CHECK (id = 1), install_id TEXT NOT NULL, first_open_date TEXT NOT NULL
+    );
+    CREATE INDEX idx_transactions_date ON transactions(date);
+    PRAGMA user_version = 1;
+  `);
+  await db.runAsync('INSERT INTO transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)',
+    ['t1', 'EXPENSE', 35000, 'an_uong', 'phở', '2026-11-26', 'c1', 'u1']);
+  await db.runAsync('INSERT INTO transactions VALUES (?, ?, ?, NULL, NULL, ?, ?, ?, ?)',
+    ['t2', 'INCOME', 500000, '2026-11-25', 'c2', 'u2', 'd2']);
+  await db.runAsync('INSERT INTO monthly_budgets VALUES (?, ?, ?, ?, ?)',
+    ['2026-11', 3000000, 'MANUAL', 'c3', 'u3']);
+  await db.runAsync(
+    'INSERT INTO settings (id, reminder_enabled, reminder_time, onboarding_done_at) VALUES (1, 1, ?, ?)',
+    ['20:30', '2026-11-20T01:00:00.000Z']);
+  await db.runAsync('INSERT INTO app_meta VALUES (1, ?, ?)', ['install-1', '2026-11-20']);
+  const snapshot = async () => ({
+    transactions: await db.getAllAsync('SELECT * FROM transactions ORDER BY id'),
+    budgets: await db.getAllAsync('SELECT * FROM monthly_budgets'),
+    appMeta: await db.getAllAsync('SELECT * FROM app_meta'),
+  });
+  const before = await snapshot();
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 1 });
+
+  await migrate(db);
+
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 2 });
+  expect(await snapshot()).toEqual(before);
+  expect(await db.getFirstAsync('SELECT * FROM settings')).toEqual({
+    id: 1, reminder_enabled: 1, reminder_time: '20:30', week_starts_on: 'MONDAY',
+    onboarding_done_at: '2026-11-20T01:00:00.000Z', reminder_invite_shown_at: null,
+  });
+  expect(await db.getAllAsync('PRAGMA index_info(idx_transactions_date)')).toEqual([
+    expect.objectContaining({ name: 'date' }),
+  ]);
+
+  // Chạy lại trên DB đã v2 không lỗi (ALTER không chạy lần hai) và không đổi dữ liệu.
+  await migrate(db);
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 2 });
+  expect(await snapshot()).toEqual(before);
+});
+
+test('migration v1 → v2 thất bại hoàn tác và giữ user_version = 1', async () => {
+  await db.execAsync(`
+    CREATE TABLE settings (id INTEGER PRIMARY KEY, reminder_invite_shown_at TEXT);
+    PRAGMA user_version = 1;
+  `);
+  await expect(migrate(db)).rejects.toThrow('duplicate column name');
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 1 });
 });
 

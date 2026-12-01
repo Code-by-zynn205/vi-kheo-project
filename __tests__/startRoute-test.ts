@@ -16,6 +16,7 @@ describe('startRoute (BR-120)', () => {
       reminderTime: '21:00',
       weekStartsOn: 'MONDAY',
       onboardingDoneAt: null,
+      reminderInviteShownAt: null,
     };
     expect(startRoute(settings)).toBe('/onboarding');
   });

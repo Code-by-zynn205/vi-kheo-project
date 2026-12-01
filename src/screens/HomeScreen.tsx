@@ -19,6 +19,7 @@ import { formatDayHeader } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
 
 const FAB_HEIGHT = 56;
+const INVITE_MESSAGE = 'Muốn được nhắc ghi chép mỗi tối?';
 // Chừa chỗ dưới danh sách để nút nổi không che khoản chi cuối.
 const LIST_BOTTOM_PADDING = FAB_HEIGHT + spacing.lg * 2;
 
@@ -29,19 +30,32 @@ const LIST_BOTTOM_PADDING = FAB_HEIGHT + spacing.lg * 2;
  */
 export function HomeScreen() {
   const router = useRouter();
-  const { saved, budgetSaved } = useLocalSearchParams<{ saved?: string; budgetSaved?: string }>();
+  const { saved, budgetSaved, inviteReminder } = useLocalSearchParams<{
+    saved?: string;
+    budgetSaved?: string;
+    inviteReminder?: string;
+  }>();
   const bootstrap = useBootstrap();
   const today = useToday();
   const data = useTodayTransactions(today);
   const [snackbar, setSnackbar] = useState<string | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
+
+  // Quay về từ /add với inviteReminder=1 (sau khoản thứ 3, US05): lời mời bật nhắc thay cho "Đã lưu"; xoá cả hai tham số.
+  useEffect(() => {
+    if (inviteReminder === '1') {
+      setInviteOpen(true);
+      router.setParams({ saved: undefined, inviteReminder: undefined });
+    }
+  }, [inviteReminder, router]);
 
   // Quay về từ /add với saved=1: hiện "Đã lưu" một lần rồi xoá tham số.
   useEffect(() => {
-    if (saved === '1') {
+    if (saved === '1' && inviteReminder !== '1') {
       setSnackbar('Đã lưu');
       router.setParams({ saved: undefined });
     }
-  }, [saved, router]);
+  }, [saved, inviteReminder, router]);
 
   // Quay về từ /budget (mở từ nút "Đặt ngân sách tháng") với budgetSaved=1: cùng cơ chế với saved=1.
   useEffect(() => {
@@ -114,9 +128,14 @@ export function HomeScreen() {
       ) : null}
 
       <Snackbar
-        message={snackbar ?? ''}
-        visible={snackbar !== null}
-        onDismiss={() => setSnackbar(null)}
+        message={inviteOpen ? INVITE_MESSAGE : (snackbar ?? '')}
+        visible={inviteOpen || snackbar !== null}
+        actionLabel={inviteOpen ? 'Bật' : undefined}
+        onAction={inviteOpen ? () => router.push({ pathname: '/settings', params: { askReminder: '1' } }) : undefined}
+        onDismiss={() => {
+          setInviteOpen(false);
+          setSnackbar(null);
+        }}
         offset={FAB_HEIGHT + spacing.lg * 2}
       />
     </SafeAreaView>

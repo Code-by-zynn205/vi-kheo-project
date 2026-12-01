@@ -34,6 +34,12 @@ export async function listEntryDates(fromDate: string, toDate: string): Promise<
   return rows.map((row) => row.date);
 }
 
+/** US05 (AC6): đếm mọi khoản đã tạo, kể cả đã xoá mềm, để lời mời bật nhắc không lặp lại sau khi xoá. */
+export async function countAllTransactions(): Promise<number> {
+  const row = await getDb().getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM transactions');
+  return row?.count ?? 0;
+}
+
 export async function listTransactions(fromDate: string, toDate: string): Promise<Transaction[]> {
   const rows = await getDb().getAllAsync<TransactionRow>(
     `SELECT id, type, amount, category_id, note, date, created_at, updated_at, deleted_at

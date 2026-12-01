@@ -2,6 +2,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { BootstrapContext } from '@/hooks/BootstrapContext';
 import { useAppBootstrap } from '@/hooks/useAppBootstrap';
+import { subscribeReminderTap, syncReminders } from '@/reminder/scheduler';
 import { SplashScreen } from '@/screens/SplashScreen';
 import { colors } from '@/theme/colors';
 
@@ -17,6 +18,19 @@ export default function RootLayout() {
       router.replace('/onboarding');
     }
   }, [bootstrap.status, bootstrap.initialRoute, router]);
+
+  // Giữ router trong ref để effect bên dưới chỉ chạy lại khi bootstrap đổi trạng thái (không đăng ký lại listener).
+  const routerRef = useRef(router);
+  routerRef.current = router;
+
+  // Mở app xong: làm mới lịch nhắc cuộn 7 ngày (AC10, ADR-04) và mở màn ghi khoản khi chạm thông báo (AC8).
+  useEffect(() => {
+    if (bootstrap.status !== 'ready') return;
+    void syncReminders().catch(() => {});
+    return subscribeReminderTap(() => {
+      routerRef.current.push('/add');
+    });
+  }, [bootstrap.status]);
 
   // Splash chỉ hiện trong lúc đang khởi tạo. Lỗi (AC17) thì vào thẳng Home với trạng thái lỗi + "Thử lại".
   if (bootstrap.status === 'loading') return <SplashScreen />;

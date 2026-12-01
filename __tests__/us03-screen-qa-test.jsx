@@ -61,6 +61,10 @@ jest.mock('react-native', () => {
 });
 
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: ({ children }) => <div>{children}</div> }));
+jest.mock('@/reminder/scheduler', () => ({
+  syncReminders: jest.fn().mockResolvedValue(undefined),
+  subscribeReminderTap: jest.fn(() => () => {}),
+}));
 
 jest.mock('expo-router', () => {
   const { createContext, useContext, useEffect, useRef, useState } = jest.requireActual('react');

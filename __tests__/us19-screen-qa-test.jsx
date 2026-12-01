@@ -24,6 +24,8 @@ jest.mock('react-native', () => {
 
   return {
     AppState: { addEventListener: jest.fn(() => ({ remove: jest.fn() })) },
+    Linking: { openSettings: jest.fn().mockResolvedValue(undefined) },
+    Modal: ({ visible, children }) => visible ? <div role="dialog">{children}</div> : null,
     StyleSheet: { create: (styles) => styles, hairlineWidth: 1 },
     View: ({ accessibilityLabel, children, style }) => (
       <div aria-label={accessibilityLabel} style={hostStyle(style)}>{children}</div>
@@ -32,9 +34,10 @@ jest.mock('react-native', () => {
     Text: ({ accessibilityRole, children, style }) => (
       <span role={accessibilityRole === 'header' ? 'heading' : undefined} style={hostStyle(style)}>{children}</span>
     ),
-    Pressable: ({ accessibilityLabel, children, disabled, onPress, style }) => (
+    Pressable: ({ accessibilityLabel, accessibilityRole, children, disabled, onPress, style }) => (
       <button
         aria-label={accessibilityLabel}
+        role={accessibilityRole}
         disabled={disabled}
         onClick={onPress}
         style={hostStyle(typeof style === 'function' ? style({ pressed: false }) : style)}
@@ -53,6 +56,11 @@ jest.mock('react-native', () => {
 
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: ({ children }) => <div>{children}</div> }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { version: '2.3.4' } } }));
+jest.mock('@/reminder/scheduler', () => ({
+  getReminderPermissionStatus: jest.fn().mockResolvedValue('undetermined'),
+  syncReminders: jest.fn().mockResolvedValue(undefined),
+  subscribeReminderTap: jest.fn(() => () => {}),
+}));
 jest.mock('expo-router', () => {
   const { createContext, useContext, useEffect, useMemo, useState } = jest.requireActual('react');
   const RouterContext = createContext(null);
@@ -183,16 +191,19 @@ test('AC1 / AC8: Home → Cài đặt → Thông tin dùng thử → Cài đặt
 
   expect(textSpans()).toEqual([
     'Cài đặt',
+    'Nhắc nhở',
+    'Nhắc ghi chép mỗi tối',
+    'Khoảng 21:00, chỉ nhắc khi hôm nay bạn chưa ghi khoản nào',
     'Về dữ liệu',
     'Dữ liệu chỉ lưu trên điện thoại này. Gỡ app sẽ mất toàn bộ dữ liệu.',
     'Khác',
     trialTitle,
     'Phiên bản 2.3.4',
   ]);
-  for (const label of ['Nhắc nhở', 'Nhắc ghi chép mỗi tối', 'Quyền riêng tư', 'Giới thiệu', 'Xoá toàn bộ dữ liệu']) {
+  for (const label of ['Quyền riêng tư', 'Giới thiệu', 'Xoá toàn bộ dữ liệu']) {
     expect(container.textContent).not.toContain(label);
   }
-  expect([...container.querySelectorAll('button')].map((element) => element.getAttribute('aria-label')))
+  expect([...container.querySelectorAll('button:not([role="switch"])')].map((element) => element.getAttribute('aria-label')))
     .toEqual(['Quay lại', trialTitle]);
   expect(button(trialTitle).style.minHeight).toBe('48px');
   expect(button('Quay lại').style.width).toBe('48px');

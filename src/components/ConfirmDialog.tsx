@@ -7,14 +7,27 @@ import { Button } from './Button';
 interface ConfirmDialogProps {
   visible: boolean;
   title: string;
+  /** Đoạn mô tả dưới tiêu đề (tuỳ chọn). */
+  message?: string;
   confirmLabel: string;
   cancelLabel: string;
+  /** `dangerText` (mặc định, thao tác bỏ/xoá) hoặc `primary` (thao tác tích cực như bật nhắc). */
+  confirmVariant?: 'dangerText' | 'primary';
   onConfirm: () => void;
   onCancel: () => void;
 }
 
 /** Hộp xác nhận cho thao tác không hoàn tác; nút ghi đúng hành động, không chọn sẵn nút huỷ bỏ. */
-export function ConfirmDialog({ visible, title, confirmLabel, cancelLabel, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({
+  visible,
+  title,
+  message,
+  confirmLabel,
+  cancelLabel,
+  confirmVariant = 'dangerText',
+  onConfirm,
+  onCancel,
+}: ConfirmDialogProps) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
       <View style={styles.scrim}>
@@ -22,8 +35,9 @@ export function ConfirmDialog({ visible, title, confirmLabel, cancelLabel, onCon
           <Text style={styles.title} accessibilityRole="header">
             {title}
           </Text>
+          {message ? <Text style={styles.message}>{message}</Text> : null}
           <View style={styles.actions}>
-            <Button label={confirmLabel} variant="dangerText" onPress={onConfirm} />
+            <Button label={confirmLabel} variant={confirmVariant} onPress={onConfirm} />
             <Button label={cancelLabel} variant="text" onPress={onCancel} />
           </View>
         </View>
@@ -51,5 +65,6 @@ const styles = StyleSheet.create({
     elevation: 12,
   },
   title: { ...typography.sectionTitle, color: colors.textPrimary },
+  message: { ...typography.body, color: colors.textSecondary },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.sm },
 });
