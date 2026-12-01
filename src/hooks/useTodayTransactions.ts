@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import {
   computeDailyAllowance,
   computeMonthUsage,
+  sumIncomeForMonth,
   type DailyAllowance,
   type MonthUsage,
 } from '@/logic/dailyAllowance';
@@ -11,7 +12,7 @@ import { sumByType } from '@/logic/sums';
 import { computeLoggingStreak, type LoggingStreak } from '@/logic/streak';
 import { getBudget, getPreviousBudget } from '@/storage/budgets';
 import { listOccurrencesInMonth, listPendingOccurrences, listRecurringRules } from '@/storage/recurring';
-import { listEntryDates, listTransactions } from '@/storage/transactions';
+import { listEntryDates, listTransactions, listTransactionsForBudgetMonth } from '@/storage/transactions';
 import type { PendingOccurrence } from '@/components/ConfirmRecurringSheet';
 import type { MonthlyBudget, RecurringOccurrence, RecurringRule, Transaction } from '@/types';
 import { daysInMonth, monthOf } from '@/utils/date';
@@ -82,13 +83,25 @@ async function readReservation(month: string): Promise<{ rules: RecurringRule[];
   return { rules, occurrences };
 }
 
+// US22a (AC4): giao dịch của tháng kèm khoản thu ghi tháng trước cho tháng này; thiếu hàm (mock cũ) thì đọc theo ngày.
+async function readMonthTransactions(month: string, monthStart: string, monthEnd: string): Promise<Transaction[]> {
+  if (typeof listTransactionsForBudgetMonth === 'function') {
+    const result = await listTransactionsForBudgetMonth(month);
+    if (Array.isArray(result)) return result;
+  }
+  return listTransactions(monthStart, monthEnd);
+}
+
 // Đọc cả tháng của `today` và ngân sách tháng cùng lượt; lỗi ở một trong hai là lỗi đọc dữ liệu.
 async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }> {
   const month = monthOf(today);
   const monthStart = `${month}-01`;
   const monthEnd = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
   try {
-    const [monthTransactions, budget] = await Promise.all([listTransactions(monthStart, monthEnd), getBudget(month)]);
+    const [monthTransactions, budget] = await Promise.all([
+      readMonthTransactions(month, monthStart, monthEnd),
+      getBudget(month),
+    ]);
     // Gợi ý "Tháng trước bạn đặt…" và chuỗi ghi chép là phần phụ: lỗi đọc chúng không làm hỏng màn Home.
     const previousBudgetAmount =
       budget === null ? await readPreviousBudgetAmount(month) : null;
@@ -118,7 +131,7 @@ async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }
       monthUsage: budget
         ? computeMonthUsage({
             budget: budget.amount,
-            incomeThisMonth: sumByType(monthTransactions, 'INCOME', monthStart, monthEnd),
+            incomeThisMonth: sumIncomeForMonth(monthTransactions, month),
             spentThisMonth: sumByType(monthTransactions, 'EXPENSE', monthStart, monthEnd),
           })
         : null,

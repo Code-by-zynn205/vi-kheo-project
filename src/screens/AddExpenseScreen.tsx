@@ -1,34 +1,41 @@
 import { usePreventRemove, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, findNodeHandle, ScrollView, StyleSheet, View, type HostInstance } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, ScrollView, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AmountInput } from '@/components/AmountInput';
 import { Button } from '@/components/Button';
+import { CalendarSheet } from '@/components/CalendarSheet';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { NoteInput } from '@/components/NoteInput';
 import { NumericKeypad } from '@/components/NumericKeypad';
 import { QuickCategoryChip } from '@/components/QuickCategoryChip';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { Snackbar } from '@/components/Snackbar';
+import { OptionChip, SplitCategoriesSheet, SplitSummary, sumSplits } from '@/components/SplitCategoriesSheet';
 import { TagPickerButton, TagPickerSheet } from '@/components/TagPickerSheet';
 import { TopBar } from '@/components/TopBar';
 import { applyAmountKey, canSaveAmount, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
 import { DEFAULT_EXPENSE_CATEGORY } from '@/logic/categories';
-import { createTransaction } from '@/logic/createTransaction';
+import { createTransaction, type CreateTransactionInput } from '@/logic/createTransaction';
+import { MAX_PAST_DAYS, nextMonthOf, validateEntryDate } from '@/logic/entryOptions';
 import { shouldInviteReminder } from '@/logic/reminderSchedule';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { syncReminders } from '@/reminder/scheduler';
 import { getSettings, updateSettings } from '@/storage/settings';
+import { saveTransactionWithSplits } from '@/storage/splits';
 import { setTransactionTags } from '@/storage/tags';
 import { countAllTransactions, saveTransaction } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
-import type { CategoryId, TransactionType } from '@/types';
+import { typography } from '@/theme/typography';
+import type { CategoryId, TransactionSplitInput, TransactionType } from '@/types';
+import { addDays, formatFullDate, toLocalDate } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
 
 const AMOUNT_ERROR_MS = 3000;
 const AMOUNT_ERROR_TEXT = `Số tiền tối đa ${formatMoney(MAX_AMOUNT)}`;
 const SAVE_ERROR_TEXT = 'Chưa lưu được. Thử lại.';
+const EXCLUDE_REPORT_NOTE = 'Vẫn trừ vào hạn mức ngày, chỉ ẩn khỏi biểu đồ báo cáo';
 
 const MODE_OPTIONS = [
   { value: 'EXPENSE', label: 'Chi' },
@@ -55,6 +62,15 @@ export function AddExpenseScreen() {
   // US24: nhãn gắn cho khoản đang nhập (không bắt buộc).
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
+  // US22a: ngày ghi. `null` = hôm nay (lấy tại lúc bấm Lưu, luồng ghi nhanh không đổi).
+  const [entryDate, setEntryDate] = useState<string | null>(null);
+  const [dateError, setDateError] = useState<string | undefined>();
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [excludeFromReport, setExcludeFromReport] = useState(false);
+  const [nextMonthIncome, setNextMonthIncome] = useState(false);
+  // US22b: các phần chia danh mục; `null` = không chia (một danh mục như cũ).
+  const [splits, setSplits] = useState<TransactionSplitInput[] | null>(null);
+  const [splitOpen, setSplitOpen] = useState(false);
 
   // Khoá đồng bộ chống bấm Lưu hai lần trước khi state kịp cập nhật (EC-11).
   const savingRef = useRef(false);
@@ -107,6 +123,21 @@ export function AddExpenseScreen() {
   };
 
   const isExpense = mode === 'EXPENSE';
+  const today = toLocalDate(new Date());
+  // US22b AC4: đã chia nhưng số tiền cha đổi làm lệch tổng thì cảnh báo và khoá nút Lưu.
+  const activeSplits = isExpense ? splits : null;
+  const splitStale = activeSplits !== null && sumSplits(activeSplits) !== amount;
+
+  const onSelectDate = (date: string) => {
+    const nowDate = toLocalDate(new Date());
+    const check = validateEntryDate(date, nowDate);
+    if (!check.ok) {
+      setDateError(check.message);
+      return;
+    }
+    setDateError(undefined);
+    setEntryDate(date === nowDate ? null : date);
+  };
 
   const onClose = () => router.back();
   // Vuốt xuống đi chung đường đóng với nút X (usePreventRemove quyết định hỏi hay đóng ngay).
@@ -119,18 +150,40 @@ export function AddExpenseScreen() {
   };
 
   const onSave = async () => {
-    if (savingRef.current || !canSaveAmount(amount)) return;
+    if (savingRef.current || !canSaveAmount(amount) || splitStale) return;
+
+    // Ngày của khoản chi/thu lấy tại lúc bấm Lưu, không phải lúc mở màn (Review Focus #1).
+    const now = new Date();
+    if (entryDate !== null) {
+      const check = validateEntryDate(entryDate, toLocalDate(now));
+      if (!check.ok) {
+        setDateError(check.message);
+        return;
+      }
+    }
+
     savingRef.current = true;
     setSaving(true);
     setSaveFailed(false);
 
     try {
-      // Ngày của khoản chi/thu lấy tại lúc bấm Lưu, không phải lúc mở màn (Review Focus #1).
-      const transaction = createTransaction(
-        { type: mode, amount, categoryId: isExpense ? categoryId : null, note },
-        new Date(),
-      );
-      await saveTransaction(transaction);
+      // Chỉ gắn các trường US22 khi người dùng chạm vào tuỳ chọn tương ứng: luồng ghi nhanh giữ nguyên đầu vào cũ.
+      const input: CreateTransactionInput = {
+        type: mode,
+        amount,
+        categoryId: isExpense ? categoryId : null,
+        note,
+        ...(entryDate !== null ? { date: entryDate } : {}),
+        ...(isExpense && excludeFromReport ? { excludeFromReport: true } : {}),
+        ...(!isExpense && nextMonthIncome ? { budgetMonth: nextMonthOf(entryDate ?? toLocalDate(now)) } : {}),
+        ...(activeSplits !== null ? { hasSplits: true } : {}),
+      };
+      const transaction = createTransaction(input, now);
+      if (activeSplits !== null) {
+        await saveTransactionWithSplits(transaction, activeSplits);
+      } else {
+        await saveTransaction(transaction);
+      }
 
       // Nhãn (US24) là best-effort: khoản đã lưu thì lỗi gắn nhãn không được làm hỏng luồng lưu.
       if (selectedTagIds.length > 0) {
@@ -202,7 +255,16 @@ export function AddExpenseScreen() {
           error={amountError}
           focused={!noteFocused}
         />
-        {isExpense ? <QuickCategoryChip value={categoryId} onChange={setCategoryId} /> : null}
+        {activeSplits !== null ? (
+          <SplitSummary
+            splits={activeSplits}
+            stale={splitStale}
+            onEdit={() => setSplitOpen(true)}
+            onClear={() => setSplits(null)}
+            disabled={saving}
+          />
+        ) : null}
+        {isExpense && splits === null ? <QuickCategoryChip value={categoryId} onChange={setCategoryId} /> : null}
         <NoteInput
           placeholder={isExpense ? 'Ghi chú nhanh (không bắt buộc)…' : 'Ví dụ: lương làm thêm, nhà gửi'}
           value={note}
@@ -210,6 +272,45 @@ export function AddExpenseScreen() {
           onFocus={() => setNoteFocused(true)}
           onBlur={() => setNoteFocused(false)}
         />
+        <View style={styles.chipRow}>
+          <OptionChip
+            label={entryDate === null ? 'Hôm nay' : formatFullDate(entryDate)}
+            active={entryDate !== null}
+            onPress={() => setCalendarOpen(true)}
+            disabled={saving}
+            hint="Chọn ngày ghi khoản"
+          />
+          {isExpense && splits === null ? (
+            <OptionChip label="Chia danh mục" onPress={() => setSplitOpen(true)} disabled={saving || amount <= 0} />
+          ) : null}
+          {isExpense ? (
+            <OptionChip
+              label="Không tính vào báo cáo"
+              role="switch"
+              active={excludeFromReport}
+              onPress={() => setExcludeFromReport((v) => !v)}
+              disabled={saving}
+              hint={EXCLUDE_REPORT_NOTE}
+            />
+          ) : (
+            <OptionChip
+              label="Tính vào quỹ tháng sau"
+              role="switch"
+              active={nextMonthIncome}
+              onPress={() => setNextMonthIncome((v) => !v)}
+              disabled={saving}
+            />
+          )}
+        </View>
+        {entryDate !== null ? (
+          <Text style={styles.caption}>{`Khoản này sẽ tính vào ngày ${entryDate.slice(8, 10)}/${entryDate.slice(5, 7)}`}</Text>
+        ) : null}
+        {dateError ? (
+          <Text style={styles.errorText} accessibilityRole="alert">
+            {dateError}
+          </Text>
+        ) : null}
+        {isExpense && excludeFromReport ? <Text style={styles.caption}>{EXCLUDE_REPORT_NOTE}</Text> : null}
         <TagPickerButton count={selectedTagIds.length} onPress={() => setTagPickerOpen(true)} disabled={saving} />
       </ScrollView>
 
@@ -217,7 +318,7 @@ export function AddExpenseScreen() {
         <Button
           label={isExpense ? 'Lưu khoản chi' : 'Lưu khoản thu'}
           onPress={onSave}
-          disabled={!canSaveAmount(amount) || saving}
+          disabled={!canSaveAmount(amount) || saving || splitStale}
         />
         {/* Bàn phím hệ thống đang mở để gõ ghi chú thì ẩn bàn phím số cho đủ chỗ. */}
         {noteFocused ? null : <NumericKeypad onKey={onKey} onClear={onClearAmount} disabled={saving} />}
@@ -241,6 +342,27 @@ export function AddExpenseScreen() {
           setTagPickerOpen(false);
         }}
         onClose={() => setTagPickerOpen(false)}
+      />
+
+      <CalendarSheet
+        visible={calendarOpen}
+        selectedDate={entryDate ?? today}
+        minDate={addDays(today, -MAX_PAST_DAYS)}
+        maxDate={today}
+        onSelectDate={onSelectDate}
+        onClose={() => setCalendarOpen(false)}
+      />
+
+      <SplitCategoriesSheet
+        visible={splitOpen}
+        totalAmount={amount}
+        initialSplits={splits}
+        defaultCategoryId={categoryId}
+        onConfirm={(next) => {
+          setSplits(next);
+          setSplitOpen(false);
+        }}
+        onClose={() => setSplitOpen(false)}
       />
 
       <ConfirmDialog
@@ -267,5 +389,8 @@ const styles = StyleSheet.create({
   },
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: spacing.page, paddingBottom: spacing.lg, gap: spacing.lg },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  caption: { ...typography.caption, color: colors.textSecondary },
+  errorText: { ...typography.caption, color: colors.dangerText },
   footer: { paddingHorizontal: spacing.page, paddingBottom: spacing.sm, gap: spacing.sm },
 });

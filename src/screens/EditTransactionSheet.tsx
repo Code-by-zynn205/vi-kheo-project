@@ -19,19 +19,28 @@ import { NoteInput } from '@/components/NoteInput';
 import { NumericKeypad } from '@/components/NumericKeypad';
 import { QuickCategoryChip } from '@/components/QuickCategoryChip';
 import { Snackbar } from '@/components/Snackbar';
+import {
+  OptionChip,
+  SPLIT_STALE_WARNING,
+  SplitCategoriesSheet,
+  SplitSummary,
+  sumSplits,
+} from '@/components/SplitCategoriesSheet';
 import { TagPickerButton, TagPickerSheet } from '@/components/TagPickerSheet';
 import { TopBar } from '@/components/TopBar';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { applyAmountKey, canSaveAmount, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
 import { DEFAULT_EXPENSE_CATEGORY } from '@/logic/categories';
 import { isEdited } from '@/logic/editForm';
+import { nextMonthOf } from '@/logic/entryOptions';
 import { syncReminders } from '@/reminder/scheduler';
+import { getTransactionSplits, updateTransactionWithSplits } from '@/storage/splits';
 import { getTransactionTags, setTransactionTags } from '@/storage/tags';
 import { deleteTransaction, getTransaction, updateTransaction } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
-import type { CategoryId, Transaction } from '@/types';
+import type { CategoryId, Transaction, TransactionSplitInput } from '@/types';
 import { formatRecordedAt } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
 
@@ -39,11 +48,24 @@ const AMOUNT_ERROR_MS = 3000;
 const AMOUNT_ERROR_TEXT = `Số tiền tối đa ${formatMoney(MAX_AMOUNT)}`;
 const SAVE_ERROR_TEXT = 'Chưa lưu được. Thử lại.';
 const DELETE_ERROR_TEXT = 'Chưa xoá được. Thử lại.';
+const EXCLUDE_REPORT_NOTE = 'Vẫn trừ vào hạn mức ngày, chỉ ẩn khỏi biểu đồ báo cáo';
 
 /** So sánh hai danh sách id nhãn không phụ thuộc thứ tự. */
 function sameTagIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id) => b.includes(id));
 }
+
+/** So sánh hai bộ phần chia (cả `null`) theo danh mục, số tiền và ghi chú, đúng thứ tự. */
+function sameSplits(a: readonly TransactionSplitInput[] | null, b: readonly TransactionSplitInput[] | null): boolean {
+  if (a === null || b === null) return a === b;
+  return (
+    a.length === b.length &&
+    a.every((x, i) => x.categoryId === b[i]?.categoryId && x.amount === b[i]?.amount && (x.note ?? '') === (b[i]?.note ?? ''))
+  );
+}
+
+/** Trạng thái đọc các phần chia hiện có của khoản `hasSplits` (best-effort). */
+type SplitsStatus = 'loading' | 'ready' | 'failed';
 
 type ReturnPath = '/' | '/history' | 'back';
 
@@ -118,7 +140,8 @@ export function EditTransactionSheet() {
 function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath }) {
   const router = useRouter();
   const isExpense = tx.type === 'EXPENSE';
-  const originalCategory: CategoryId | null = isExpense ? (tx.categoryId ?? DEFAULT_EXPENSE_CATEGORY) : null;
+  const hadSplits = isExpense && tx.hasSplits === true;
+  const originalCategory: CategoryId | null = isExpense && !hadSplits ? (tx.categoryId ?? DEFAULT_EXPENSE_CATEGORY) : null;
 
   const [amount, setAmount] = useState(tx.amount);
   const [categoryId, setCategoryId] = useState<CategoryId>(tx.categoryId ?? DEFAULT_EXPENSE_CATEGORY);
@@ -133,6 +156,17 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
   const [originalTagIds, setOriginalTagIds] = useState<string[] | null>(null);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
+  // US22b: các phần chia hiện có đọc best-effort khi mở. Chưa đọc xong (hoặc lỗi) thì khoá "Chỉnh chia" / "Bỏ chia nhỏ"
+  // để không ghi đè phần chia cũ bằng dữ liệu rỗng.
+  const [splitsStatus, setSplitsStatus] = useState<SplitsStatus>(hadSplits ? 'loading' : 'ready');
+  const [originalSplits, setOriginalSplits] = useState<TransactionSplitInput[] | null>(null);
+  const [splits, setSplits] = useState<TransactionSplitInput[] | null>(null);
+  const [splitOpen, setSplitOpen] = useState(false);
+  // US22a: tuỳ chọn báo cáo / quỹ tháng sau (ngày của khoản đã ghi không đổi – BR-11).
+  const originalExclude = isExpense && tx.excludeFromReport === true;
+  const originalNextMonth = !isExpense && Boolean(tx.budgetMonth);
+  const [excludeFromReport, setExcludeFromReport] = useState(originalExclude);
+  const [nextMonthIncome, setNextMonthIncome] = useState(originalNextMonth);
 
   // Khoá đồng bộ chống bấm đúp Lưu / Xoá trước khi state kịp cập nhật.
   const busyRef = useRef(false);
@@ -162,19 +196,51 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
   }, [tx.id]);
 
   useEffect(() => {
+    if (!hadSplits) return;
+    let cancelled = false;
+    Promise.resolve().then(() => getTransactionSplits(tx.id)).then(
+        (rows) => {
+          if (cancelled) return;
+          const loaded = rows.map((row) => ({
+            categoryId: row.categoryId,
+            amount: row.amount,
+            ...(row.note ? { note: row.note } : {}),
+          }));
+          setOriginalSplits(loaded);
+          setSplits(loaded);
+          setSplitsStatus('ready');
+        },
+        () => {
+          if (!cancelled) setSplitsStatus('failed');
+        },
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [hadSplits, tx.id]);
+
+  useEffect(() => {
     if (typeof findNodeHandle !== 'function' || typeof AccessibilityInfo?.setAccessibilityFocus !== 'function') return;
     const node = amountRef.current ? findNodeHandle(amountRef.current) : null;
     if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
   }, []);
 
   // Review Focus #5: sửa rồi hoàn về giá trị gốc thì không còn là "đã sửa".
-  const draftCategory: CategoryId | null = isExpense ? categoryId : null;
+  // Còn chia nhỏ khi: khoản cũ chưa bị bỏ chia (kể cả lúc chưa đọc xong), hoặc khoản mới vừa được chia.
+  const splitActive = isExpense && (hadSplits ? splitsStatus !== 'ready' || splits !== null : splits !== null);
+  const draftCategory: CategoryId | null = isExpense && !splitActive ? categoryId : null;
   const contentEdited = isEdited(
     { amount: tx.amount, categoryId: originalCategory, note: tx.note },
     { amount, categoryId: draftCategory, note },
   );
   const tagsChanged = originalTagIds !== null && !sameTagIds(originalTagIds, selectedTagIds);
-  const dirty = contentEdited || tagsChanged;
+  const splitsChanged = isExpense && splitsStatus === 'ready' && !sameSplits(originalSplits, splits);
+  const excludeChanged = isExpense && excludeFromReport !== originalExclude;
+  const nextMonthChanged = !isExpense && nextMonthIncome !== originalNextMonth;
+  const optionsChanged = excludeChanged || nextMonthChanged;
+  // US22b AC4: đã chia mà số tiền cha lệch tổng các phần (hoặc chưa đọc được phần chia) thì khoá nút Lưu.
+  const splitStale = splitActive && (splits !== null ? sumSplits(splits) !== amount : amount !== tx.amount);
+  const dirty = contentEdited || tagsChanged || splitsChanged || optionsChanged;
 
   const showFailure = (message: string) => {
     failureCount.current += 1;
@@ -222,13 +288,31 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
   };
 
   const onSave = async () => {
-    if (busyRef.current || !dirty || !canSaveAmount(amount)) return;
+    if (busyRef.current || !dirty || !canSaveAmount(amount) || splitStale) return;
     busyRef.current = true;
     setBusy(true);
     setFailure(null);
 
     try {
-      if (contentEdited) await updateTransaction({ ...tx, amount, categoryId: draftCategory, note });
+      if (contentEdited || splitsChanged || optionsChanged) {
+        // Chỉ gắn các trường US22 khi chúng thật sự đổi: khoản không đụng tới tuỳ chọn mới giữ nguyên bản ghi cũ.
+        const next: Transaction = {
+          ...tx,
+          amount,
+          categoryId: draftCategory,
+          note,
+          ...(splitsChanged ? { hasSplits: splits !== null } : {}),
+          ...(excludeChanged ? { excludeFromReport: excludeFromReport } : {}),
+          ...(nextMonthChanged
+            ? { budgetMonth: nextMonthIncome ? (tx.budgetMonth ?? nextMonthOf(tx.date)) : null }
+            : {}),
+        };
+        if (splitsChanged) {
+          await updateTransactionWithSplits(next, splits);
+        } else {
+          await updateTransaction(next);
+        }
+      }
       if (tagsChanged) await setTransactionTags(tx.id, selectedTagIds);
     } catch {
       // Giữ nguyên bản nháp đang sửa, mở khoá để thử lại.
@@ -293,7 +377,29 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
           error={amountError}
           focused={!noteFocused}
         />
-        {isExpense ? <QuickCategoryChip value={categoryId} onChange={onCategoryChange} /> : null}
+        {isExpense && splitActive && splits !== null ? (
+          <SplitSummary
+            splits={splits}
+            stale={splitStale}
+            onEdit={() => setSplitOpen(true)}
+            onClear={() => setSplits(null)}
+            disabled={busy || splitsStatus !== 'ready'}
+          />
+        ) : null}
+        {isExpense && splitActive && splits === null ? (
+          // Đang đọc (hoặc không đọc được) các phần chia: chưa cho chỉnh để khỏi ghi đè dữ liệu cũ.
+          <View style={styles.chipRow}>
+            <Text style={styles.caption}>
+              {splitsStatus === 'failed' ? 'Không tải được các phần chia' : 'Đang tải các phần chia…'}
+            </Text>
+            {splitStale ? (
+              <Text style={styles.staleText} accessibilityRole="alert">
+                {SPLIT_STALE_WARNING}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+        {isExpense && !splitActive ? <QuickCategoryChip value={categoryId} onChange={onCategoryChange} /> : null}
         <NoteInput
           placeholder={isExpense ? 'Ghi chú nhanh (không bắt buộc)…' : 'Ví dụ: lương làm thêm, nhà gửi'}
           value={note}
@@ -303,6 +409,30 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
           onFocus={() => setNoteFocused(true)}
           onBlur={() => setNoteFocused(false)}
         />
+        <View style={styles.chipRow}>
+          {isExpense && !splitActive ? (
+            <OptionChip label="Chia danh mục" onPress={() => setSplitOpen(true)} disabled={busy || amount <= 0} />
+          ) : null}
+          {isExpense ? (
+            <OptionChip
+              label="Không tính vào báo cáo"
+              role="switch"
+              active={excludeFromReport}
+              onPress={() => setExcludeFromReport((v) => !v)}
+              disabled={busy}
+              hint={EXCLUDE_REPORT_NOTE}
+            />
+          ) : (
+            <OptionChip
+              label="Tính vào quỹ tháng sau"
+              role="switch"
+              active={nextMonthIncome}
+              onPress={() => setNextMonthIncome((v) => !v)}
+              disabled={busy}
+            />
+          )}
+        </View>
+        {isExpense && excludeFromReport ? <Text style={styles.caption}>{EXCLUDE_REPORT_NOTE}</Text> : null}
         <TagPickerButton
           count={selectedTagIds.length}
           onPress={() => setTagPickerOpen(true)}
@@ -311,7 +441,11 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
       </ScrollView>
 
       <View style={styles.footer}>
-        <Button label="Lưu thay đổi" onPress={onSave} disabled={!dirty || !canSaveAmount(amount) || busy} />
+        <Button
+          label="Lưu thay đổi"
+          onPress={onSave}
+          disabled={!dirty || !canSaveAmount(amount) || busy || splitStale}
+        />
         {/* Xoá không hỏi lại: có "Hoàn tác" 8 giây ở Home thay thế (AC6); cách nút chính ≥ 24px để khó bấm nhầm. */}
         <Pressable
           onPress={onDelete}
@@ -346,6 +480,18 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
         onClose={() => setTagPickerOpen(false)}
       />
 
+      <SplitCategoriesSheet
+        visible={splitOpen}
+        totalAmount={amount}
+        initialSplits={splits}
+        defaultCategoryId={categoryId}
+        onConfirm={(next) => {
+          setSplits(next);
+          setSplitOpen(false);
+        }}
+        onClose={() => setSplitOpen(false)}
+      />
+
       <ConfirmDialog
         visible={confirmOpen}
         title="Bỏ thay đổi?"
@@ -372,6 +518,9 @@ const styles = StyleSheet.create({
   recordedAt: { ...typography.caption, color: colors.textSecondary, paddingHorizontal: spacing.page },
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: spacing.page, paddingTop: spacing.lg, paddingBottom: spacing.lg, gap: spacing.lg },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  caption: { ...typography.caption, color: colors.textSecondary },
+  staleText: { ...typography.body, color: colors.dangerText },
   footer: { paddingHorizontal: spacing.page, paddingBottom: spacing.sm, gap: spacing.sm },
   deleteButton: {
     marginTop: spacing.xl,

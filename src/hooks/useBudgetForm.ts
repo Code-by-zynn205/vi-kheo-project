@@ -4,7 +4,7 @@ import { applyAmountKey, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput'
 import { computeReservedFixedCosts } from '@/logic/reservedFixedCosts';
 import { getBudget, getPreviousBudget } from '@/storage/budgets';
 import { listOccurrencesInMonth, listRecurringRules } from '@/storage/recurring';
-import { listTransactions } from '@/storage/transactions';
+import { listTransactions, listTransactionsForBudgetMonth } from '@/storage/transactions';
 import type { MonthlyBudget, Transaction } from '@/types';
 import { daysInMonth, monthOf } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
@@ -71,6 +71,15 @@ async function readReservedFixed(month: string): Promise<{ total: number; count:
   }
 }
 
+// US22a (AC4): giao dịch của tháng kèm khoản thu ghi tháng trước cho tháng này; thiếu hàm (mock cũ) thì đọc theo ngày.
+async function readMonthTransactions(month: string, monthStart: string, monthEnd: string): Promise<Transaction[]> {
+  if (typeof listTransactionsForBudgetMonth === 'function') {
+    const result = await listTransactionsForBudgetMonth(month);
+    if (Array.isArray(result)) return result;
+  }
+  return listTransactions(monthStart, monthEnd);
+}
+
 /**
  * Ngân sách tháng của `today`, ngân sách tháng liền trước và giao dịch tháng này.
  * Đọc lại khi màn hình lấy focus hoặc khi tháng đổi; chỉ nhận kết quả của lần đọc mới nhất
@@ -91,7 +100,7 @@ export function useBudgetData(today: string): BudgetDataState & {
     void Promise.all([
       getBudget(month),
       getPreviousBudget(month),
-      listTransactions(monthStart, monthEnd),
+      readMonthTransactions(month, monthStart, monthEnd),
       readReservedFixed(month),
     ]).then(
       ([current, previous, transactions, reservedFixed]): LoadedBudget => ({
