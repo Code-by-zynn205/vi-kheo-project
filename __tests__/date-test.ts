@@ -3,6 +3,7 @@ import {
   daysInMonth,
   formatDayHeader,
   formatFullDate,
+  formatRecordedAt,
   monthOf,
   nextMidnight,
   toLocalDate,
@@ -48,4 +49,36 @@ test('tìm nửa đêm địa phương kế tiếp mà không đổi thời đi�
 test('formatFullDate đổi YYYY-MM-DD sang dd/mm/yyyy', () => {
   expect(formatFullDate('2026-12-04')).toBe('04/12/2026');
   expect(formatFullDate('2026-11-28')).toBe('28/11/2026');
+});
+
+describe('formatRecordedAt (US06 AC1)', () => {
+  // Giờ dựng theo giờ địa phương để kết quả không phụ thuộc múi giờ máy chạy test.
+  const local = (y: number, m: number, d: number, h: number, min: number) =>
+    new Date(y, m - 1, d, h, min).toISOString();
+
+  test('Thứ Sáu 20/11 lúc 12:05', () => {
+    expect(formatRecordedAt(local(2026, 11, 20, 12, 5), '2026-11-20')).toBe('Ghi lúc 12:05, Thứ Sáu 20/11');
+  });
+
+  test('Chủ Nhật 22/11', () => {
+    expect(formatRecordedAt(local(2026, 11, 22, 18, 30), '2026-11-22')).toBe('Ghi lúc 18:30, Chủ Nhật 22/11');
+  });
+
+  test('giờ và phút một chữ số được thêm số 0', () => {
+    expect(formatRecordedAt(local(2026, 11, 23, 9, 5), '2026-11-23')).toBe('Ghi lúc 09:05, Thứ Hai 23/11');
+  });
+
+  test('thiếu date thì lấy ngày địa phương của createdAt', () => {
+    expect(formatRecordedAt(local(2026, 11, 20, 0, 0))).toBe('Ghi lúc 00:00, Thứ Sáu 20/11');
+  });
+
+  test('dùng date đã lưu cho thứ và ngày, không suy từ createdAt', () => {
+    expect(formatRecordedAt(local(2026, 11, 21, 7, 45), '2026-11-20')).toBe('Ghi lúc 07:45, Thứ Sáu 20/11');
+  });
+
+  test('chuỗi ISO có offset +07:00 hiển thị đúng giờ địa phương khi TZ = Asia/Ho_Chi_Minh', () => {
+    const offsetMinutes = new Date('2026-11-20T12:05:00+07:00').getTimezoneOffset();
+    if (offsetMinutes !== -420) return; // Chỉ kiểm khi máy chạy theo giờ Việt Nam.
+    expect(formatRecordedAt('2026-11-20T12:05:00+07:00', '2026-11-20')).toBe('Ghi lúc 12:05, Thứ Sáu 20/11');
+  });
 });

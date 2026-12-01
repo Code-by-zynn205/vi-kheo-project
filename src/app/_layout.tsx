@@ -41,6 +41,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />
         <Stack.Screen name="add" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="edit/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="onboarding-budget" options={{ headerShown: false }} />
         <Stack.Screen name="settings" />
         <Stack.Screen name="trial-info" />
