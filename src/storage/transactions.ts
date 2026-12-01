@@ -1,3 +1,4 @@
+import { clampNote } from '@/logic/amountInput';
 import type { CategoryId, Transaction, TransactionType } from '@/types';
 import { getDb } from './db';
 
@@ -49,7 +50,54 @@ export async function listTransactions(fromDate: string, toDate: string): Promis
     [fromDate, toDate],
   );
 
-  return rows.map((row) => ({
+  return rows.map(toTransaction);
+}
+
+/** US06: đọc theo id, KHÔNG lọc xoá mềm để caller phân biệt khoản đã xoá (`deletedAt !== null`). */
+export async function getTransaction(id: string): Promise<Transaction | null> {
+  const row = await getDb().getFirstAsync<TransactionRow>(
+    `SELECT id, type, amount, category_id, note, date, created_at, updated_at, deleted_at
+     FROM transactions WHERE id = ?`,
+    [id],
+  );
+  return row ? toTransaction(row) : null;
+}
+
+/** US06 (BR-11, Q7): chỉ ghi amount, category_id, note, updated_at; không bao giờ đổi type, date, created_at. */
+export async function updateTransaction(t: Transaction, now: Date = new Date()): Promise<void> {
+  if (!Number.isInteger(t.amount)) throw new RangeError('Số tiền phải là số nguyên VND.');
+
+  const note = clampNote(t.note?.trim() ?? '').trimEnd() || null;
+  await getDb().runAsync(
+    `UPDATE transactions
+     SET amount = ?,
+         category_id = CASE WHEN type = 'INCOME' THEN NULL ELSE ? END,
+         note = ?,
+         updated_at = ?
+     WHERE id = ? AND deleted_at IS NULL`,
+    [t.amount, t.categoryId, note, now.toISOString(), t.id],
+  );
+}
+
+/** US06 (BR-90, Q6): xoá mềm; gọi lại trên khoản đã xoá là no-op, giữ nguyên `deleted_at` cũ. */
+export async function deleteTransaction(id: string, now: Date = new Date()): Promise<void> {
+  const iso = now.toISOString();
+  await getDb().runAsync(
+    'UPDATE transactions SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
+    [iso, iso, id],
+  );
+}
+
+/** US06 (AC7): hoàn tác xoá mềm; giữ nguyên created_at và rowid nên khoản về đúng vị trí cũ trong danh sách. */
+export async function restoreTransaction(id: string, now: Date = new Date()): Promise<void> {
+  await getDb().runAsync(
+    'UPDATE transactions SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL',
+    [now.toISOString(), id],
+  );
+}
+
+function toTransaction(row: TransactionRow): Transaction {
+  return {
     id: row.id,
     type: row.type,
     amount: row.amount,
@@ -59,5 +107,5 @@ export async function listTransactions(fromDate: string, toDate: string): Promis
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
-  }));
+  };
 }
