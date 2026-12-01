@@ -46,7 +46,9 @@ type LoadState = { status: 'loading' } | { status: 'error' } | { status: 'ready'
  */
 export function EditTransactionSheet() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, from } = useLocalSearchParams<{ id?: string; from?: string }>();
+  // Mở từ Lịch sử (US08) thì lưu/xoá xong quay về /history; mặc định về Home (US06).
+  const returnPath = from === 'history' ? '/history' : '/';
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [reloadKey, setReloadKey] = useState(0);
   // Chỉ đóng tự động đúng một lần dù effect chạy lại (Review Focus #3).
@@ -85,7 +87,7 @@ export function EditTransactionSheet() {
     };
   }, [id, reloadKey, router]);
 
-  if (state.status === 'ready') return <EditForm key={state.tx.id} tx={state.tx} />;
+  if (state.status === 'ready') return <EditForm key={state.tx.id} tx={state.tx} returnPath={returnPath} />;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -103,7 +105,7 @@ export function EditTransactionSheet() {
   );
 }
 
-function EditForm({ tx }: { tx: Transaction }) {
+function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: '/' | '/history' }) {
   const router = useRouter();
   const isExpense = tx.type === 'EXPENSE';
   const originalCategory: CategoryId | null = isExpense ? (tx.categoryId ?? DEFAULT_EXPENSE_CATEGORY) : null;
@@ -203,7 +205,7 @@ function EditForm({ tx }: { tx: Transaction }) {
 
     setLeaving(true);
     disablePrevention();
-    router.dismissTo({ pathname: '/', params: { edited: '1' } });
+    router.dismissTo({ pathname: returnPath, params: { edited: '1' } });
   };
 
   const onDelete = async () => {
@@ -231,7 +233,7 @@ function EditForm({ tx }: { tx: Transaction }) {
     // Số tiền lấy từ bản ghi đã lưu (Review Focus #2), không phải bản nháp.
     setLeaving(true);
     disablePrevention();
-    router.dismissTo({ pathname: '/', params: { deletedId: tx.id, deletedAmount: String(tx.amount) } });
+    router.dismissTo({ pathname: returnPath, params: { deletedId: tx.id, deletedAmount: String(tx.amount) } });
   };
 
   return (

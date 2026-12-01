@@ -49,6 +49,7 @@ export default function RootLayout() {
         <Stack.Screen name="trial-info" />
         <Stack.Screen name="privacy" />
         <Stack.Screen name="about" />
+        <Stack.Screen name="history" />
         <Stack.Screen name="delete-all-data" />
       </Stack>
     </BootstrapContext.Provider>
