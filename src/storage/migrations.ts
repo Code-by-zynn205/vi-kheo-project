@@ -122,7 +122,66 @@ const migrateV4ToV5 = `
   PRAGMA user_version = 5;
 `;
 
-export const CURRENT_SCHEMA_VERSION = 5;
+// US15 (E16, E17, E18): chia tiền nhóm. Chỉ thêm bảng/chỉ mục, giữ nguyên dữ liệu v1–v5.
+const migrateV5ToV6 = `
+  CREATE TABLE IF NOT EXISTS split_groups (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'ARCHIVED')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS split_members (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL,
+    display_name TEXT NOT NULL CHECK (length(display_name) BETWEEN 1 AND 30),
+    is_me INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS split_expenses (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL,
+    payer_member_id TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999),
+    note TEXT CHECK (note IS NULL OR length(note) <= 100),
+    category_id TEXT NOT NULL DEFAULT 'khac',
+    split_method TEXT NOT NULL CHECK (split_method IN ('EQUAL', 'EXACT', 'PERCENT')),
+    date TEXT NOT NULL,
+    my_transaction_id TEXT,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS split_shares (
+    id TEXT PRIMARY KEY,
+    expense_id TEXT NOT NULL,
+    member_id TEXT NOT NULL,
+    share_amount INTEGER NOT NULL CHECK (share_amount >= 0),
+    percent REAL
+  );
+
+  CREATE TABLE IF NOT EXISTS settlements (
+    id TEXT PRIMARY KEY,
+    group_id TEXT NOT NULL,
+    from_member_id TEXT NOT NULL,
+    to_member_id TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999),
+    date TEXT NOT NULL,
+    note TEXT CHECK (note IS NULL OR length(note) <= 100),
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_split_members_group ON split_members(group_id);
+  CREATE INDEX IF NOT EXISTS idx_split_expenses_group ON split_expenses(group_id, date);
+  CREATE INDEX IF NOT EXISTS idx_split_shares_expense ON split_shares(expense_id);
+  CREATE INDEX IF NOT EXISTS idx_settlements_group ON settlements(group_id, date);
+  PRAGMA user_version = 6;
+`;
+
+export const CURRENT_SCHEMA_VERSION = 6;
 
 const pendingMigrations = new WeakMap<SqlDb, Promise<void>>();
 
@@ -150,7 +209,11 @@ export function migrate(db: SqlDb): Promise<void> {
       await db.execAsync(migrateV3ToV4);
       current = 4;
     }
-    if (current === 4) await db.execAsync(migrateV4ToV5);
+    if (current === 4) {
+      await db.execAsync(migrateV4ToV5);
+      current = 5;
+    }
+    if (current === 5) await db.execAsync(migrateV5ToV6);
   }).finally(() => pendingMigrations.delete(db));
 
   pendingMigrations.set(db, migration);

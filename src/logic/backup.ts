@@ -4,6 +4,11 @@ import type {
   RecurringOccurrence,
   RecurringRule,
   Settings,
+  Settlement,
+  SplitExpense,
+  SplitGroup,
+  SplitMember,
+  SplitShare,
   Tag,
   Transaction,
   TransactionTagLink,
@@ -27,6 +32,12 @@ export interface BackupData {
   /** US09a: tuỳ chọn để file sao lưu cũ (schemaVersion <= 3) vẫn hợp lệ. */
   recurringRules?: RecurringRule[];
   recurringOccurrences?: RecurringOccurrence[];
+  /** US15: tuỳ chọn, chỉ xuất khi có dữ liệu để file/checksum `schemaVersion <= 5` không đổi. */
+  splitGroups?: SplitGroup[];
+  splitMembers?: SplitMember[];
+  splitExpenses?: SplitExpense[];
+  splitShares?: SplitShare[];
+  settlements?: Settlement[];
 }
 
 export interface BackupPayload {
@@ -45,7 +56,9 @@ const MAX_AMOUNT = 99_999_999;
 const MAX_NOTE_LENGTH = 100;
 const TRANSACTION_TYPES: readonly string[] = ['EXPENSE', 'INCOME'];
 const BUDGET_SOURCES: readonly string[] = ['MANUAL', 'COPIED_FROM_PREVIOUS'];
-const TRANSACTION_SOURCES: readonly string[] = ['MANUAL', 'RECURRING'];
+const TRANSACTION_SOURCES: readonly string[] = ['MANUAL', 'RECURRING', 'SPLIT'];
+const SPLIT_GROUP_STATUSES: readonly string[] = ['ACTIVE', 'ARCHIVED'];
+const SPLIT_METHODS: readonly string[] = ['EXACT', 'EQUAL', 'PERCENT'];
 const FREQUENCIES: readonly string[] = ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'YEARLY'];
 const POSTING_MODES: readonly string[] = ['CONFIRM', 'AUTO'];
 const RULE_STATUSES: readonly string[] = ['ACTIVE', 'PAUSED', 'ENDED'];
@@ -68,7 +81,7 @@ function pickTransaction(t: Transaction) {
     updatedAt: t.updatedAt,
     deletedAt: t.deletedAt ?? null,
     // US09a: chỉ ghi khi khác mặc định để checksum của dữ liệu cũ không đổi.
-    ...(t.source === 'RECURRING' ? { source: t.source } : {}),
+    ...(t.source === 'RECURRING' || t.source === 'SPLIT' ? { source: t.source } : {}),
     ...(t.recurringOccurrenceId ? { recurringOccurrenceId: t.recurringOccurrenceId } : {}),
   };
 }
@@ -130,6 +143,54 @@ function pickTagLink(l: TransactionTagLink) {
   return { transactionId: l.transactionId, tagId: l.tagId };
 }
 
+function pickSplitGroup(g: SplitGroup) {
+  return { id: g.id, name: g.name, status: g.status, createdAt: g.createdAt, updatedAt: g.updatedAt };
+}
+
+function pickSplitMember(m: SplitMember) {
+  return { id: m.id, groupId: m.groupId, displayName: m.displayName, isMe: m.isMe, createdAt: m.createdAt };
+}
+
+function pickSplitExpense(e: SplitExpense) {
+  return {
+    id: e.id,
+    groupId: e.groupId,
+    payerMemberId: e.payerMemberId,
+    amount: e.amount,
+    note: e.note ?? null,
+    categoryId: e.categoryId,
+    splitMethod: e.splitMethod,
+    date: e.date,
+    myTransactionId: e.myTransactionId ?? null,
+    createdAt: e.createdAt,
+    deletedAt: e.deletedAt ?? null,
+  };
+}
+
+function pickSplitShare(s: SplitShare) {
+  return {
+    id: s.id,
+    expenseId: s.expenseId,
+    memberId: s.memberId,
+    shareAmount: s.shareAmount,
+    percent: s.percent ?? null,
+  };
+}
+
+function pickSettlement(s: Settlement) {
+  return {
+    id: s.id,
+    groupId: s.groupId,
+    fromMemberId: s.fromMemberId,
+    toMemberId: s.toMemberId,
+    amount: s.amount,
+    date: s.date,
+    note: s.note ?? null,
+    createdAt: s.createdAt,
+    deletedAt: s.deletedAt ?? null,
+  };
+}
+
 function pickSettings(s: Settings) {
   return {
     reminderEnabled: s.reminderEnabled,
@@ -157,6 +218,16 @@ export function serializeBackupData(data: BackupData): string {
     ...(data.recurringOccurrences && data.recurringOccurrences.length > 0
       ? { recurringOccurrences: data.recurringOccurrences.map(pickOccurrence) }
       : {}),
+    // US15: chỉ có mặt khi có dữ liệu chia tiền nhóm, nên file/checksum `<= v5` không đổi.
+    ...(data.splitGroups && data.splitGroups.length > 0 ? { splitGroups: data.splitGroups.map(pickSplitGroup) } : {}),
+    ...(data.splitMembers && data.splitMembers.length > 0
+      ? { splitMembers: data.splitMembers.map(pickSplitMember) }
+      : {}),
+    ...(data.splitExpenses && data.splitExpenses.length > 0
+      ? { splitExpenses: data.splitExpenses.map(pickSplitExpense) }
+      : {}),
+    ...(data.splitShares && data.splitShares.length > 0 ? { splitShares: data.splitShares.map(pickSplitShare) } : {}),
+    ...(data.settlements && data.settlements.length > 0 ? { settlements: data.settlements.map(pickSettlement) } : {}),
   });
 }
 
@@ -272,6 +343,70 @@ function isValidOccurrence(v: unknown): boolean {
   );
 }
 
+const isNonNegInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isNonEmptyStr = (v: unknown): v is string => isStr(v) && v !== '';
+const isOptionalNote = (v: unknown): boolean =>
+  v === undefined || v === null || (isStr(v) && v.length <= MAX_NOTE_LENGTH);
+
+function isValidSplitGroup(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isNonEmptyStr(v.id) &&
+    isStr(v.name) && v.name.length >= 1 && v.name.length <= 40 &&
+    isStr(v.status) && SPLIT_GROUP_STATUSES.includes(v.status) &&
+    isStr(v.createdAt) && isStr(v.updatedAt)
+  );
+}
+
+function isValidSplitMember(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isNonEmptyStr(v.id) && isNonEmptyStr(v.groupId) &&
+    isStr(v.displayName) && v.displayName.length >= 1 && v.displayName.length <= 30 &&
+    typeof v.isMe === 'boolean' &&
+    isStr(v.createdAt)
+  );
+}
+
+function isValidSplitExpense(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isNonEmptyStr(v.id) && isNonEmptyStr(v.groupId) && isNonEmptyStr(v.payerMemberId) &&
+    isAmount(v.amount) &&
+    isOptionalNote(v.note) &&
+    isStr(v.categoryId) &&
+    isStr(v.splitMethod) && SPLIT_METHODS.includes(v.splitMethod) &&
+    isStr(v.date) &&
+    (v.myTransactionId === undefined || isNullableStr(v.myTransactionId)) &&
+    isStr(v.createdAt) &&
+    (v.deletedAt === undefined || isNullableStr(v.deletedAt))
+  );
+}
+
+function isValidSplitShare(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isNonEmptyStr(v.id) && isNonEmptyStr(v.expenseId) && isNonEmptyStr(v.memberId) &&
+    isNonNegInt(v.shareAmount) &&
+    (v.percent === undefined || v.percent === null || (typeof v.percent === 'number' && Number.isFinite(v.percent)))
+  );
+}
+
+function isValidSettlement(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isNonEmptyStr(v.id) && isNonEmptyStr(v.groupId) && isNonEmptyStr(v.fromMemberId) && isNonEmptyStr(v.toMemberId) &&
+    isAmount(v.amount) &&
+    isStr(v.date) &&
+    isOptionalNote(v.note) &&
+    isStr(v.createdAt) &&
+    (v.deletedAt === undefined || isNullableStr(v.deletedAt))
+  );
+}
+
+const isOptionalList = (v: unknown, valid: (item: unknown) => boolean): boolean =>
+  v === undefined || (Array.isArray(v) && v.every(valid));
+
 function isValidSettings(v: unknown): boolean {
   if (!isObj(v)) return false;
   return (
@@ -309,7 +444,12 @@ function isValidData(v: unknown): v is BackupData {
     (v.transactionTags === undefined || (Array.isArray(v.transactionTags) && v.transactionTags.every(isValidTagLink))) &&
     (v.recurringRules === undefined || (Array.isArray(v.recurringRules) && v.recurringRules.every(isValidRule))) &&
     (v.recurringOccurrences === undefined ||
-      (Array.isArray(v.recurringOccurrences) && v.recurringOccurrences.every(isValidOccurrence)))
+      (Array.isArray(v.recurringOccurrences) && v.recurringOccurrences.every(isValidOccurrence))) &&
+    isOptionalList(v.splitGroups, isValidSplitGroup) &&
+    isOptionalList(v.splitMembers, isValidSplitMember) &&
+    isOptionalList(v.splitExpenses, isValidSplitExpense) &&
+    isOptionalList(v.splitShares, isValidSplitShare) &&
+    isOptionalList(v.settlements, isValidSettlement)
   );
 }
 

@@ -145,3 +145,55 @@ test('US09a: lỗi giữa chừng rollback cả bảng định kỳ (cùng một
   expect(await count('transactions')).toBe(6);
   expect(await count('monthly_budgets')).toBe(2);
 });
+
+async function seedSplit(): Promise<void> {
+  await db.runAsync("INSERT INTO split_groups (id, name, created_at, updated_at) VALUES ('g1', 'Phòng 302', ?, ?)", [stamp, stamp]);
+  await db.runAsync("INSERT INTO split_members (id, group_id, display_name, is_me, created_at) VALUES ('m1', 'g1', 'Tôi', 1, ?)", [stamp]);
+  await db.runAsync("INSERT INTO split_members (id, group_id, display_name, is_me, created_at) VALUES ('m2', 'g1', 'An', 0, ?)", [stamp]);
+  await db.runAsync(
+    `INSERT INTO split_expenses (id, group_id, payer_member_id, amount, split_method, date, my_transaction_id, created_at)
+     VALUES ('e1', 'g1', 'm1', 100000, 'EQUAL', '2026-11-30', 't-split', ?)`,
+    [stamp],
+  );
+  await db.runAsync("INSERT INTO split_shares (id, expense_id, member_id, share_amount) VALUES ('s1', 'e1', 'm1', 50000)");
+  await db.runAsync("INSERT INTO split_shares (id, expense_id, member_id, share_amount) VALUES ('s2', 'e1', 'm2', 50000)");
+  await db.runAsync(
+    `INSERT INTO settlements (id, group_id, from_member_id, to_member_id, amount, date, created_at)
+     VALUES ('st1', 'g1', 'm2', 'm1', 50000, '2026-12-01', ?)`,
+    [stamp],
+  );
+}
+
+const SPLIT_TABLES = ['split_groups', 'split_members', 'split_expenses', 'split_shares', 'settlements'] as const;
+
+test('US15: xoá toàn bộ dữ liệu cũng xoá nhóm, thành viên, khoản chung, phần chia và thanh toán', async () => {
+  await seedSplit();
+  expect(await count('split_groups')).toBe(1);
+  expect(await count('split_members')).toBe(2);
+  expect(await count('split_expenses')).toBe(1);
+  expect(await count('split_shares')).toBe(2);
+  expect(await count('settlements')).toBe(1);
+
+  await deleteAllData();
+
+  for (const table of SPLIT_TABLES) expect(await count(table)).toBe(0);
+  expect(await count('transactions')).toBe(0);
+});
+
+test('US15: lỗi khi xoá bảng chia tiền nhóm rollback toàn bộ, kể cả giao dịch và ngân sách', async () => {
+  await seedSplit();
+  await db.execAsync(`
+    CREATE TRIGGER fail_split_groups_delete BEFORE DELETE ON split_groups
+    BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;
+  `);
+
+  await expect(deleteAllData()).rejects.toThrow('simulated failure');
+
+  expect(await count('split_groups')).toBe(1);
+  expect(await count('split_members')).toBe(2);
+  expect(await count('split_expenses')).toBe(1);
+  expect(await count('split_shares')).toBe(2);
+  expect(await count('settlements')).toBe(1);
+  expect(await count('transactions')).toBe(5);
+  expect(await count('monthly_budgets')).toBe(2);
+});

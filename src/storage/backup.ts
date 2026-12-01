@@ -9,6 +9,11 @@ import type {
   RecurringOccurrence,
   RecurringRule,
   Settings,
+  Settlement,
+  SplitExpense,
+  SplitGroup,
+  SplitMember,
+  SplitShare,
   Tag,
   TagColorKey,
   Transaction,
@@ -20,6 +25,23 @@ import type {
 import { toLocalDate } from '@/utils/date';
 import { getDb, type SqlDb } from './db';
 import { CURRENT_SCHEMA_VERSION } from './migrations';
+import {
+  SETTLEMENT_COLUMNS,
+  SPLIT_EXPENSE_COLUMNS,
+  SPLIT_GROUP_COLUMNS,
+  SPLIT_MEMBER_COLUMNS,
+  SPLIT_SHARE_COLUMNS,
+  toSettlement,
+  toSplitExpense,
+  toSplitGroup,
+  toSplitMember,
+  toSplitShare,
+  type SettlementRow,
+  type SplitExpenseRow,
+  type SplitGroupRow,
+  type SplitMemberRow,
+  type SplitShareRow,
+} from './splitGroups';
 import {
   RECURRING_OCCURRENCE_COLUMNS,
   RECURRING_RULE_COLUMNS,
@@ -102,7 +124,7 @@ function toTransaction(row: TransactionRow): Transaction {
     deletedAt: row.deleted_at,
   };
   if (row.note !== null) t.note = row.note;
-  if (row.source === 'RECURRING') t.source = row.source;
+  if (row.source === 'RECURRING' || row.source === 'SPLIT') t.source = row.source;
   if (row.recurring_occurrence_id !== null) t.recurringOccurrenceId = row.recurring_occurrence_id;
   return t;
 }
@@ -124,6 +146,21 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
   );
   const occurrenceRows = await db.getAllAsync<OccurrenceRow>(
     `SELECT ${RECURRING_OCCURRENCE_COLUMNS} FROM recurring_occurrences ORDER BY due_date ASC, id ASC`,
+  );
+  const splitGroupRows = await db.getAllAsync<SplitGroupRow>(
+    `SELECT ${SPLIT_GROUP_COLUMNS} FROM split_groups ORDER BY created_at ASC, id ASC`,
+  );
+  const splitMemberRows = await db.getAllAsync<SplitMemberRow>(
+    `SELECT ${SPLIT_MEMBER_COLUMNS} FROM split_members ORDER BY group_id ASC, created_at ASC, rowid ASC`,
+  );
+  const splitExpenseRows = await db.getAllAsync<SplitExpenseRow>(
+    `SELECT ${SPLIT_EXPENSE_COLUMNS} FROM split_expenses ORDER BY date ASC, created_at ASC, id ASC`,
+  );
+  const splitShareRows = await db.getAllAsync<SplitShareRow>(
+    `SELECT ${SPLIT_SHARE_COLUMNS} FROM split_shares ORDER BY expense_id ASC, rowid ASC`,
+  );
+  const settlementRows = await db.getAllAsync<SettlementRow>(
+    `SELECT ${SETTLEMENT_COLUMNS} FROM settlements ORDER BY date ASC, created_at ASC, id ASC`,
   );
   const tagRows = await db.getAllAsync<TagRow>(
     'SELECT id, name, normalized_name, color, created_at FROM tags ORDER BY created_at ASC, id ASC',
@@ -183,6 +220,12 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
     // US09a: chỉ xuất khi có dữ liệu, để file của người chưa dùng định kỳ giữ nguyên hình dạng cũ.
     ...(ruleRows.length > 0 ? { recurringRules: ruleRows.map(toRule) } : {}),
     ...(occurrenceRows.length > 0 ? { recurringOccurrences: occurrenceRows.map(toOccurrence) } : {}),
+    // US15: chỉ xuất khi có dữ liệu, để file/checksum của người chưa dùng chia tiền nhóm giữ nguyên.
+    ...(splitGroupRows.length > 0 ? { splitGroups: splitGroupRows.map(toSplitGroup) } : {}),
+    ...(splitMemberRows.length > 0 ? { splitMembers: splitMemberRows.map(toSplitMember) } : {}),
+    ...(splitExpenseRows.length > 0 ? { splitExpenses: splitExpenseRows.map(toSplitExpense) } : {}),
+    ...(splitShareRows.length > 0 ? { splitShares: splitShareRows.map(toSplitShare) } : {}),
+    ...(settlementRows.length > 0 ? { settlements: settlementRows.map(toSettlement) } : {}),
   };
   return { data, schemaVersion: version?.user_version ?? CURRENT_SCHEMA_VERSION, exportedAt: now.toISOString() };
 }
@@ -337,6 +380,68 @@ async function importOccurrence(db: SqlDb, occ: RecurringOccurrence): Promise<vo
   }
 }
 
+/** US15: nhóm nhập theo `id`; bản trong file chỉ ghi đè khi `updatedAt` mới hơn. */
+async function importSplitGroup(db: SqlDb, g: SplitGroup): Promise<void> {
+  const existing = await db.getFirstAsync<{ updated_at: string }>('SELECT updated_at FROM split_groups WHERE id = ?', [
+    g.id,
+  ]);
+  if (!existing) {
+    await db.runAsync(`INSERT INTO split_groups (${SPLIT_GROUP_COLUMNS}) VALUES (?, ?, ?, ?, ?)`, [
+      g.id, g.name, g.status, g.createdAt, g.updatedAt,
+    ]);
+  } else if (isNewer(g.updatedAt, existing.updated_at)) {
+    await db.runAsync('UPDATE split_groups SET name = ?, status = ?, created_at = ?, updated_at = ? WHERE id = ?', [
+      g.name, g.status, g.createdAt, g.updatedAt, g.id,
+    ]);
+  }
+}
+
+/** US15: thành viên và phần chia bất biến sau khi tạo, nên trùng `id` thì giữ bản trên máy. */
+async function importSplitMember(db: SqlDb, m: SplitMember): Promise<void> {
+  await db.runAsync(`INSERT OR IGNORE INTO split_members (${SPLIT_MEMBER_COLUMNS}) VALUES (?, ?, ?, ?, ?)`, [
+    m.id, m.groupId, m.displayName, Number(m.isMe), m.createdAt,
+  ]);
+}
+
+async function importSplitShare(db: SqlDb, s: SplitShare): Promise<void> {
+  await db.runAsync(`INSERT OR IGNORE INTO split_shares (${SPLIT_SHARE_COLUMNS}) VALUES (?, ?, ?, ?, ?)`, [
+    s.id, s.expenseId, s.memberId, s.shareAmount, s.percent ?? null,
+  ]);
+}
+
+/** US15: khoản chung/thanh toán chỉ có thêm dấu xoá mềm: trùng `id` thì nhận dấu xoá mềm từ file (xoá thắng). */
+async function importSplitExpense(db: SqlDb, e: SplitExpense): Promise<void> {
+  const existing = await db.getFirstAsync<{ deleted_at: string | null }>(
+    'SELECT deleted_at FROM split_expenses WHERE id = ?',
+    [e.id],
+  );
+  if (!existing) {
+    await db.runAsync(
+      `INSERT INTO split_expenses (${SPLIT_EXPENSE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        e.id, e.groupId, e.payerMemberId, e.amount, e.note ?? null, e.categoryId ?? 'khac', e.splitMethod, e.date,
+        e.myTransactionId ?? null, e.createdAt, e.deletedAt ?? null,
+      ],
+    );
+  } else if (existing.deleted_at === null && e.deletedAt) {
+    await db.runAsync('UPDATE split_expenses SET deleted_at = ? WHERE id = ?', [e.deletedAt, e.id]);
+  }
+}
+
+async function importSettlement(db: SqlDb, s: Settlement): Promise<void> {
+  const existing = await db.getFirstAsync<{ deleted_at: string | null }>(
+    'SELECT deleted_at FROM settlements WHERE id = ?',
+    [s.id],
+  );
+  if (!existing) {
+    await db.runAsync(`INSERT INTO settlements (${SETTLEMENT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+      s.id, s.groupId, s.fromMemberId, s.toMemberId, s.amount, s.date, s.note ?? null, s.createdAt, s.deletedAt ?? null,
+    ]);
+  } else if (existing.deleted_at === null && s.deletedAt) {
+    await db.runAsync('UPDATE settlements SET deleted_at = ? WHERE id = ?', [s.deletedAt, s.id]);
+  }
+}
+
 /**
  * EC-13, BR-93: khôi phục nguyên tử trong một `withTransactionAsync`. Lỗi ở bất kỳ bước nào
  * thì rollback toàn bộ. Khoản trùng `id`/`month` chỉ bị ghi đè khi bản trong file có `updatedAt` mới hơn.
@@ -353,13 +458,19 @@ export async function importSnapshotAtomic(
   const { transactions, monthlyBudgets, settings, appMeta, tags, transactionTags } = upgraded.data;
   const recurringRules = upgraded.data.recurringRules ?? [];
   const recurringOccurrences = upgraded.data.recurringOccurrences ?? [];
+  const splitGroups = upgraded.data.splitGroups ?? [];
+  const splitMembers = upgraded.data.splitMembers ?? [];
+  const splitExpenses = upgraded.data.splitExpenses ?? [];
+  const splitShares = upgraded.data.splitShares ?? [];
+  const settlements = upgraded.data.settlements ?? [];
 
   const db = getDb();
   let importedTransactions = 0;
   let importedBudgets = 0;
   const writtenTransactionIds = new Set<string>();
   const totalProcessed =
-    transactions.length + monthlyBudgets.length + recurringRules.length + recurringOccurrences.length;
+    transactions.length + monthlyBudgets.length + recurringRules.length + recurringOccurrences.length +
+    splitGroups.length + splitExpenses.length + settlements.length;
 
   await db.withTransactionAsync(async () => {
     for (const t of transactions) {
@@ -428,6 +539,11 @@ export async function importSnapshotAtomic(
     }
     for (const rule of recurringRules) await importRule(db, rule);
     for (const occ of recurringOccurrences) await importOccurrence(db, occ);
+    for (const group of splitGroups) await importSplitGroup(db, group);
+    for (const member of splitMembers) await importSplitMember(db, member);
+    for (const expense of splitExpenses) await importSplitExpense(db, expense);
+    for (const share of splitShares) await importSplitShare(db, share);
+    for (const settlement of settlements) await importSettlement(db, settlement);
 
     await restoreSettings(db, settings);
 

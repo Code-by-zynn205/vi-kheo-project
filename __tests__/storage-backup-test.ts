@@ -623,3 +623,211 @@ describe('US24: nhãn trong sao lưu (tương thích ngược)', () => {
     });
   });
 });
+
+describe('US15: chia tiền nhóm trong sao lưu (tương thích ngược)', () => {
+  const settings = {
+    reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY' as const,
+    onboardingDoneAt: null, reminderInviteShownAt: null,
+  };
+  const baseData = (extra: Partial<BackupData> = {}): BackupData => ({
+    transactions: [tx('t1')], monthlyBudgets: [], settings, appMeta: { firstOpenDate: '2026-11-01' }, ...extra,
+  });
+
+  async function seedSplit(target: TestDb = db) {
+    const stamp = (n: number) => `2026-11-2${n}T08:00:00.000Z`;
+    await target.runAsync(
+      "INSERT INTO split_groups (id, name, status, created_at, updated_at) VALUES ('g1', 'Phòng 302', 'ACTIVE', ?, ?)",
+      [stamp(0), stamp(1)],
+    );
+    for (const [id, name, me] of [['m1', 'Tôi', 1], ['m2', 'An', 0], ['m3', 'Bình', 0]] as const) {
+      await target.runAsync(
+        'INSERT INTO split_members (id, group_id, display_name, is_me, created_at) VALUES (?, ?, ?, ?, ?)',
+        [id, 'g1', name, me, stamp(0)],
+      );
+    }
+    await target.runAsync(
+      `INSERT INTO split_expenses (id, group_id, payer_member_id, amount, note, category_id, split_method, date, my_transaction_id, created_at, deleted_at)
+       VALUES ('e1', 'g1', 'm1', 300000, 'Ăn lẩu', 'an_uong', 'PERCENT', '2026-11-25', 't-split', ?, NULL)`,
+      [stamp(5)],
+    );
+    for (const [id, member, amount, percent] of [['s1', 'm1', 150000, 50], ['s2', 'm2', 90000, 30], ['s3', 'm3', 60000, null]] as const) {
+      await target.runAsync(
+        'INSERT INTO split_shares (id, expense_id, member_id, share_amount, percent) VALUES (?, ?, ?, ?, ?)',
+        [id, 'e1', member, amount, percent],
+      );
+    }
+    await target.runAsync(
+      `INSERT INTO settlements (id, group_id, from_member_id, to_member_id, amount, date, note, created_at, deleted_at)
+       VALUES ('st1', 'g1', 'm2', 'm1', 90000, '2026-11-26', 'Trả lẩu', ?, NULL)`,
+      [stamp(6)],
+    );
+    await target.runAsync(
+      `INSERT INTO settlements (id, group_id, from_member_id, to_member_id, amount, date, created_at, deleted_at)
+       VALUES ('st2', 'g1', 'm3', 'm1', 5000, '2026-11-26', ?, ?)`,
+      [stamp(6), stamp(7)],
+    );
+  }
+
+  const splitDump = async (target: TestDb) => ({
+    groups: await target.getAllAsync('SELECT * FROM split_groups ORDER BY id'),
+    members: await target.getAllAsync('SELECT * FROM split_members ORDER BY id'),
+    expenses: await target.getAllAsync('SELECT * FROM split_expenses ORDER BY id'),
+    shares: await target.getAllAsync('SELECT * FROM split_shares ORDER BY id'),
+    settlements: await target.getAllAsync('SELECT * FROM settlements ORDER BY id'),
+  });
+
+  test('chưa dùng chia tiền nhóm: exportSnapshot không có khoá split, serialize giữ nguyên khoá <= v5', async () => {
+    const snapshot = await exportSnapshot(NOW);
+    for (const key of ['splitGroups', 'splitMembers', 'splitExpenses', 'splitShares', 'settlements']) {
+      expect(snapshot.data).not.toHaveProperty(key);
+    }
+    expect(Object.keys(JSON.parse(serializeBackupData(baseData({ splitGroups: [], settlements: [] }))))).toEqual([
+      'transactions', 'monthlyBudgets', 'settings', 'appMeta',
+    ]);
+  });
+
+  test('giao dịch source = SPLIT được xuất, parse (checksum) và khôi phục giữ nguyên source', async () => {
+    await saveTransaction(tx('t-split', { source: 'SPLIT', amount: 100_000 }));
+    const snapshot = await exportSnapshot(NOW);
+    expect(snapshot.data.transactions.find((t) => t.id === 't-split')?.source).toBe('SPLIT');
+    const raw = JSON.stringify(toPayload(snapshot.data, snapshot.schemaVersion));
+    const parsed = parseBackupJson(raw, CURRENT_SCHEMA_VERSION, verify);
+    if (!parsed.ok) throw new Error(`parse lỗi: ${parsed.code}`);
+
+    const target = await freshDb();
+    await initStorage(target);
+    await importSnapshotAtomic(parsed.payload, CURRENT_SCHEMA_VERSION, NOW, () => 'rec-split-tx');
+    expect(await target.getFirstAsync('SELECT source, amount FROM transactions WHERE id = ?', ['t-split'])).toEqual({
+      source: 'SPLIT', amount: 100_000,
+    });
+  });
+
+  test('xuất rồi khôi phục lên DB trống: nhóm, thành viên, khoản chung, phần chia, thanh toán khớp 100%', async () => {
+    await saveTransaction(tx('t-split', { source: 'SPLIT', amount: 150_000 }));
+    await seedSplit();
+    const snapshot = await exportSnapshot(NOW);
+    expect(snapshot.data.splitGroups).toHaveLength(1);
+    expect(snapshot.data.splitMembers?.map((m) => m.displayName)).toEqual(['Tôi', 'An', 'Bình']);
+    expect(snapshot.data.splitExpenses?.[0]).toMatchObject({ id: 'e1', myTransactionId: 't-split', splitMethod: 'PERCENT' });
+    expect(snapshot.data.splitShares?.map((s) => s.percent)).toEqual([50, 30, undefined]);
+    expect(snapshot.data.settlements?.map((s) => s.id).sort()).toEqual(['st1', 'st2']);
+
+    const raw = JSON.stringify(toPayload(snapshot.data, snapshot.schemaVersion));
+    const parsed = parseBackupJson(raw, CURRENT_SCHEMA_VERSION, verify);
+    if (!parsed.ok) throw new Error(`parse lỗi: ${parsed.code}`);
+    const source = await splitDump(db);
+
+    const target = await freshDb();
+    await initStorage(target);
+    const summary = await importSnapshotAtomic(parsed.payload, CURRENT_SCHEMA_VERSION, NOW, () => 'rec-split');
+    expect(await splitDump(target)).toEqual(source);
+    expect(summary.totalProcessed).toBe(1 + 1 + 1 + 2); // giao dịch + nhóm + khoản chung + thanh toán
+
+    // Nhập lại lần hai không nhân bản dữ liệu.
+    await importSnapshotAtomic(parsed.payload, CURRENT_SCHEMA_VERSION, NOW, () => 'rec-split-2');
+    expect(await splitDump(target)).toEqual(source);
+  });
+
+  test('checksum bao gồm dữ liệu chia tiền nhóm: file bị sửa phần split bị từ chối', async () => {
+    await seedSplit();
+    const snapshot = await exportSnapshot(NOW);
+    const payload = toPayload(snapshot.data, snapshot.schemaVersion);
+    expect(serializeBackupData(snapshot.data)).toContain('"splitGroups"');
+    expect(parseBackupJson(JSON.stringify(payload), CURRENT_SCHEMA_VERSION, verify).ok).toBe(true);
+
+    const tampered = JSON.parse(JSON.stringify(payload));
+    tampered.data.splitExpenses[0].amount = 1_000;
+    expect(parseBackupJson(JSON.stringify(tampered), CURRENT_SCHEMA_VERSION, verify)).toEqual({
+      ok: false, code: 'ERR_IMPORT_INVALID_FILE',
+    });
+  });
+
+  test('trùng id: nhóm chỉ ghi đè khi updatedAt mới hơn; khoản chung/thanh toán nhận dấu xoá mềm từ file', async () => {
+    await seedSplit();
+    const snapshot = await exportSnapshot(NOW);
+    const data = JSON.parse(JSON.stringify(snapshot.data)) as BackupData;
+    data.splitGroups![0] = { ...data.splitGroups![0], name: 'Đổi tên', status: 'ARCHIVED', updatedAt: NEW };
+    data.splitExpenses![0] = { ...data.splitExpenses![0], deletedAt: NEW };
+    data.settlements!.find((s) => s.id === 'st2')!.deletedAt = null; // máy đã xoá → giữ xoá
+
+    await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW, () => 'rec-merge-1');
+    expect(await db.getFirstAsync('SELECT name, status, updated_at FROM split_groups')).toEqual({
+      name: 'Đổi tên', status: 'ARCHIVED', updated_at: NEW,
+    });
+    expect(await db.getFirstAsync('SELECT deleted_at FROM split_expenses WHERE id = ?', ['e1'])).toEqual({ deleted_at: NEW });
+    expect(
+      (await db.getFirstAsync<{ deleted_at: string | null }>('SELECT deleted_at FROM settlements WHERE id = ?', ['st2']))
+        ?.deleted_at,
+    ).not.toBeNull();
+
+    // File cũ hơn không ghi đè tên nhóm trên máy.
+    const stale = JSON.parse(JSON.stringify(snapshot.data)) as BackupData;
+    stale.splitGroups![0] = { ...stale.splitGroups![0], name: 'Bản cũ', updatedAt: OLD };
+    await importSnapshotAtomic(toPayload(stale), CURRENT_SCHEMA_VERSION, NOW, () => 'rec-merge-2');
+    expect(await db.getFirstAsync('SELECT name FROM split_groups')).toEqual({ name: 'Đổi tên' });
+    // Khoản chung đã xoá mềm trên máy không bị "sống lại" bởi file chưa xoá.
+    expect(await db.getFirstAsync('SELECT deleted_at FROM split_expenses WHERE id = ?', ['e1'])).toEqual({ deleted_at: NEW });
+  });
+
+  test('lỗi CHECK khi khôi phục dữ liệu chia tiền nhóm: rollback toàn bộ kể cả giao dịch', async () => {
+    await seedSplit();
+    const snapshot = await exportSnapshot(NOW);
+    const data: BackupData = JSON.parse(JSON.stringify(snapshot.data));
+    data.transactions = [tx('t-new', { source: 'SPLIT' })];
+    // Hợp lệ với parse (tên không rỗng) nhưng vượt CHECK độ dài 40 của SQLite.
+    data.splitGroups = [{ ...data.splitGroups![0], id: 'g2', name: 'a'.repeat(41) }];
+    delete data.splitMembers;
+    delete data.splitExpenses;
+    delete data.splitShares;
+    delete data.settlements;
+    const before = await tableDump(db);
+    const beforeSplit = await splitDump(db);
+
+    await expect(importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW)).rejects.toThrow(
+      'CHECK constraint failed',
+    );
+    expect(await tableDump(db)).toEqual(before);
+    expect(await splitDump(db)).toEqual(beforeSplit);
+  });
+
+  test('deleteAllData rồi khôi phục lại từ file: dữ liệu chia tiền nhóm trở lại đầy đủ', async () => {
+    await seedSplit();
+    const snapshot = await exportSnapshot(NOW);
+    const source = await splitDump(db);
+    await deleteAllData();
+    expect((await splitDump(db)).groups).toEqual([]);
+    await importSnapshotAtomic(toPayload(snapshot.data, snapshot.schemaVersion), CURRENT_SCHEMA_VERSION, NOW, () => 'rec-again');
+    expect(await splitDump(db)).toEqual(source);
+  });
+
+  test.each([
+    ['nhóm tên rỗng', { splitGroups: [{ id: 'g', name: '', status: 'ACTIVE', createdAt: OLD, updatedAt: OLD }] }],
+    ['nhóm trạng thái lạ', { splitGroups: [{ id: 'g', name: 'A', status: 'GONE', createdAt: OLD, updatedAt: OLD }] }],
+    ['splitMembers không phải mảng', { splitMembers: 'x' }],
+    ['thành viên tên dài hơn 30 ký tự', { splitMembers: [{ id: 'm', groupId: 'g', displayName: 'a'.repeat(31), isMe: false, createdAt: OLD }] }],
+    ['thành viên thiếu isMe', { splitMembers: [{ id: 'm', groupId: 'g', displayName: 'A', createdAt: OLD }] }],
+    ['khoản chung số tiền 0', { splitExpenses: [{ id: 'e', groupId: 'g', payerMemberId: 'm', amount: 0, categoryId: 'khac', splitMethod: 'EQUAL', date: '2026-11-30', createdAt: OLD }] }],
+    ['khoản chung cách chia lạ', { splitExpenses: [{ id: 'e', groupId: 'g', payerMemberId: 'm', amount: 1000, categoryId: 'khac', splitMethod: 'RANDOM', date: '2026-11-30', createdAt: OLD }] }],
+    ['phần chia âm', { splitShares: [{ id: 's', expenseId: 'e', memberId: 'm', shareAmount: -1 }] }],
+    ['phần chia lẻ', { splitShares: [{ id: 's', expenseId: 'e', memberId: 'm', shareAmount: 1.5 }] }],
+    ['thanh toán số tiền 0', { settlements: [{ id: 's', groupId: 'g', fromMemberId: 'a', toMemberId: 'b', amount: 0, date: '2026-11-30', createdAt: OLD }] }],
+    ['thanh toán thiếu người nhận', { settlements: [{ id: 's', groupId: 'g', fromMemberId: 'a', amount: 1000, date: '2026-11-30', createdAt: OLD }] }],
+    ['giao dịch source lạ', { transactions: [{ ...tx('t1'), source: 'OTHER' }] }],
+  ])('parseBackupJson từ chối file có %s', (_name, extra) => {
+    const file = { ...toPayload(baseData()), data: { ...baseData(), ...extra } };
+    expect(parseBackupJson(JSON.stringify(file), CURRENT_SCHEMA_VERSION)).toEqual({
+      ok: false, code: 'ERR_IMPORT_INVALID_FILE',
+    });
+  });
+
+  test('parseBackupJson chấp nhận dữ liệu split hợp lệ tối thiểu (note, percent vắng mặt)', () => {
+    const data = baseData({
+      splitGroups: [{ id: 'g', name: 'A', status: 'ACTIVE', createdAt: OLD, updatedAt: OLD }],
+      splitMembers: [{ id: 'm', groupId: 'g', displayName: 'Tôi', isMe: true, createdAt: OLD }],
+      splitExpenses: [{ id: 'e', groupId: 'g', payerMemberId: 'm', amount: 1000, categoryId: 'khac', splitMethod: 'EQUAL', date: '2026-11-30', myTransactionId: null, createdAt: OLD, deletedAt: null }],
+      splitShares: [{ id: 's', expenseId: 'e', memberId: 'm', shareAmount: 1000 }],
+      settlements: [{ id: 'st', groupId: 'g', fromMemberId: 'a', toMemberId: 'b', amount: 1000, date: '2026-11-30', createdAt: OLD, deletedAt: null }],
+    });
+    expect(parseBackupJson(JSON.stringify(toPayload(data)), CURRENT_SCHEMA_VERSION, verify).ok).toBe(true);
+  });
+});
