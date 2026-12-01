@@ -6,8 +6,9 @@ import { EmptyState } from '@/components/EmptyState';
 import { TopBar } from '@/components/TopBar';
 import { TransactionItem } from '@/components/TransactionItem';
 import { CATEGORIES } from '@/logic/categories';
-import { reportByCategory } from '@/logic/reportByCategory';
+import { reportByCategory, type SplitsByTransactionId } from '@/logic/reportByCategory';
 import { filterCategoryTransactions } from '@/logic/reportPeriods';
+import { listSplitsByTransactions } from '@/storage/splits';
 import { listTransactions } from '@/storage/transactions';
 import { categoryColors, colors } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
@@ -18,6 +19,19 @@ import { formatMoney } from '@/utils/formatMoney';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DOT_SIZE = 12;
+
+// US22b: chỉ đọc các phần chia khi có ít nhất một khoản chia; best-effort (lỗi đọc thì bỏ qua phần chia).
+async function readSplits(transactions: readonly Transaction[]): Promise<SplitsByTransactionId | undefined> {
+  const ids = transactions
+    .filter((t) => t.hasSplits === true && t.type === 'EXPENSE' && t.deletedAt === null)
+    .map((t) => t.id);
+  if (ids.length === 0) return undefined;
+  try {
+    return await listSplitsByTransactions(ids);
+  } catch {
+    return undefined;
+  }
+}
 
 // Kết quả luôn kèm khoá tham số của lần đọc, để không hiện số của danh mục/kỳ khác.
 type Loaded =
@@ -64,9 +78,10 @@ export function ReportCategoryDetailScreen() {
     const reqId = ++requestIdRef.current;
     const range = { from, to };
     void listTransactions(range.from, range.to)
-      .then((all): Loaded => {
-        const report = reportByCategory(all, range);
-        const items = filterCategoryTransactions(all, categoryId, range);
+      .then(async (all): Promise<Loaded> => {
+        const splitsByTxId = await readSplits(all);
+        const report = reportByCategory(all, range, splitsByTxId);
+        const items = filterCategoryTransactions(all, categoryId, range, splitsByTxId);
         const catTotal = items.reduce((sum, t) => sum + t.amount, 0);
         const percent = report.total > 0 ? Math.round((catTotal * 100) / report.total) : 0;
         return { status: 'ok', key, items, catTotal, percent };

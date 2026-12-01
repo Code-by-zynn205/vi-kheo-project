@@ -152,7 +152,26 @@ const migrateV5ToV6 = `
   PRAGMA user_version = 6;
 `;
 
-export const CURRENT_SCHEMA_VERSION = 6;
+// US22a + US22b (E01 R2, E07): ghi quá khứ / loại khỏi báo cáo / thu tháng sau và chia nhiều danh mục. Chỉ thêm cột/bảng/chỉ mục.
+const migrateV6ToV7 = `
+  ALTER TABLE transactions ADD COLUMN exclude_from_report INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE transactions ADD COLUMN budget_month TEXT;
+  ALTER TABLE transactions ADD COLUMN has_splits INTEGER NOT NULL DEFAULT 0;
+
+  CREATE TABLE IF NOT EXISTS transaction_splits (
+    id TEXT PRIMARY KEY,
+    transaction_id TEXT NOT NULL,
+    category_id TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999),
+    note TEXT CHECK (note IS NULL OR length(note) <= 100)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_transaction_splits_tx ON transaction_splits(transaction_id);
+  CREATE INDEX IF NOT EXISTS idx_transactions_budget_month ON transactions(budget_month);
+  PRAGMA user_version = 7;
+`;
+
+export const CURRENT_SCHEMA_VERSION = 7;
 
 const pendingMigrations = new WeakMap<SqlDb, Promise<void>>();
 
@@ -184,7 +203,11 @@ export function migrate(db: SqlDb): Promise<void> {
       await db.execAsync(migrateV4ToV5);
       current = 5;
     }
-    if (current === 5) await db.execAsync(migrateV5ToV6);
+    if (current === 5) {
+      await db.execAsync(migrateV5ToV6);
+      current = 6;
+    }
+    if (current === 6) await db.execAsync(migrateV6ToV7);
   }).finally(() => pendingMigrations.delete(db));
 
   pendingMigrations.set(db, migration);

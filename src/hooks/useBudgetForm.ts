@@ -6,7 +6,7 @@ import { computeGoalsFundImpact } from '@/logic/savingsGoal';
 import { getBudget, getPreviousBudget } from '@/storage/budgets';
 import { listGoalContributions, listGoals } from '@/storage/goals';
 import { listOccurrencesInMonth, listRecurringRules } from '@/storage/recurring';
-import { listTransactions } from '@/storage/transactions';
+import { listTransactions, listTransactionsForBudgetMonth } from '@/storage/transactions';
 import type { GoalContribution, MonthlyBudget, SavingsGoal, Transaction } from '@/types';
 import { daysInMonth, monthOf } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
@@ -75,6 +75,15 @@ async function readReservedFixed(month: string): Promise<{ total: number; count:
   }
 }
 
+// US22a (AC4): giao dịch của tháng kèm khoản thu ghi tháng trước cho tháng này; thiếu hàm (mock cũ) thì đọc theo ngày.
+async function readMonthTransactions(month: string, monthStart: string, monthEnd: string): Promise<Transaction[]> {
+  if (typeof listTransactionsForBudgetMonth === 'function') {
+    const result = await listTransactionsForBudgetMonth(month);
+    if (Array.isArray(result)) return result;
+  }
+  return listTransactions(monthStart, monthEnd);
+}
+
 // US11: tổng tác động của mục tiêu lên quỹ tháng (BR-63, AC4, AC6, AC7); đọc best-effort, lỗi coi như không có.
 async function readGoalImpact(month: string, today: string): Promise<number> {
   let goals: SavingsGoal[] = [];
@@ -116,7 +125,7 @@ export function useBudgetData(today: string): BudgetDataState & {
     void Promise.all([
       getBudget(month),
       getPreviousBudget(month),
-      listTransactions(monthStart, monthEnd),
+      readMonthTransactions(month, monthStart, monthEnd),
       readReservedFixed(month),
       readGoalImpact(month, today),
     ]).then(

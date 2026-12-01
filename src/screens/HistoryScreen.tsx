@@ -30,7 +30,7 @@ import {
 import { syncReminders } from '@/reminder/scheduler';
 import { ensureAppMeta } from '@/storage/appMeta';
 import { listAllActiveTransactions, listTags, listTagsByTransactions } from '@/storage/tags';
-import { restoreTransaction } from '@/storage/transactions';
+import { listEntryDates, restoreTransaction } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
@@ -70,7 +70,7 @@ interface SnackbarState {
   onAction?: () => void;
 }
 
-type MetaState = { status: 'loading' } | { status: 'ready'; firstOpenDate: string } | { status: 'error' };
+type MetaState = { status: 'loading' } | { status: 'ready'; minDate: string } | { status: 'error' };
 
 type SearchData =
   | { status: 'loading' }
@@ -181,12 +181,23 @@ export function HistoryScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    ensureAppMeta(today).then(
-      (appMeta) => {
+    const load = async () => {
+      const appMeta = await ensureAppMeta(today);
+      // US22a: khoản ghi bù có thể sớm hơn ngày cài app; kéo minDate lùi tới khoản sớm nhất (không sửa first_open_date).
+      let earliestDate: string | undefined;
+      try {
+        earliestDate = (await listEntryDates('0000-01-01', today))[0];
+      } catch {
+        earliestDate = undefined;
+      }
+      return earliestDate && earliestDate < appMeta.firstOpenDate ? earliestDate : appMeta.firstOpenDate;
+    };
+    load().then(
+      (effectiveMinDate) => {
         if (cancelled) return;
-        setMeta({ status: 'ready', firstOpenDate: appMeta.firstOpenDate });
+        setMeta({ status: 'ready', minDate: effectiveMinDate });
         // Chỉ đặt ngày mặc định một lần (AC1, AC2); qua nửa đêm giữ ngày đang xem.
-        setSelected((current) => current ?? initialHistoryDate(today, appMeta.firstOpenDate));
+        setSelected((current) => current ?? initialHistoryDate(today, effectiveMinDate));
       },
       () => {
         if (!cancelled) setMeta({ status: 'error' });
@@ -204,7 +215,7 @@ export function HistoryScreen() {
 
   const ready = meta.status === 'ready' && selected !== null;
   const maxDate = today;
-  const minDate = meta.status === 'ready' && meta.firstOpenDate <= today ? meta.firstOpenDate : today;
+  const minDate = meta.status === 'ready' && meta.minDate <= today ? meta.minDate : today;
   // Kẹp lại phòng khi `today` đổi (qua nửa đêm) hoặc dữ liệu lệch: không bao giờ vượt [minDate, maxDate].
   const selectedDate = ready ? clampHistoryDate(selected, minDate, maxDate) : null;
 

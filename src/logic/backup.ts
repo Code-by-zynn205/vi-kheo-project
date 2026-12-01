@@ -8,6 +8,7 @@ import type {
   Settings,
   Tag,
   Transaction,
+  TransactionSplit,
   TransactionTagLink,
 } from '@/types';
 
@@ -32,6 +33,8 @@ export interface BackupData {
   /** US11: tuỳ chọn, chỉ xuất khi có dữ liệu; file `schemaVersion <= 5` không có hai mảng này vẫn hợp lệ. */
   savingsGoals?: SavingsGoal[];
   goalContributions?: GoalContribution[];
+  /** US22b: tuỳ chọn, chỉ xuất khi có phần chia; file `schemaVersion <= 6` không có mảng này vẫn hợp lệ. */
+  transactionSplits?: TransactionSplit[];
 }
 
 export interface BackupPayload {
@@ -80,6 +83,20 @@ function pickTransaction(t: Transaction) {
     // US09a: chỉ ghi khi khác mặc định để checksum của dữ liệu cũ không đổi.
     ...(t.source === 'RECURRING' ? { source: t.source } : {}),
     ...(t.recurringOccurrenceId ? { recurringOccurrenceId: t.recurringOccurrenceId } : {}),
+    // US22: chỉ ghi khi khác mặc định để checksum của file <= v5 không đổi.
+    ...(t.excludeFromReport === true ? { excludeFromReport: true } : {}),
+    ...(t.budgetMonth ? { budgetMonth: t.budgetMonth } : {}),
+    ...(t.hasSplits === true ? { hasSplits: true } : {}),
+  };
+}
+
+function pickSplit(s: TransactionSplit) {
+  return {
+    id: s.id,
+    transactionId: s.transactionId,
+    categoryId: s.categoryId,
+    amount: s.amount,
+    note: s.note ?? null,
   };
 }
 
@@ -202,6 +219,10 @@ export function serializeBackupData(data: BackupData): string {
     ...(data.goalContributions && data.goalContributions.length > 0
       ? { goalContributions: data.goalContributions.map(pickGoalContribution) }
       : {}),
+    // US22b: chỉ có mặt khi có phần chia, nên file/checksum `<= v6` không đổi.
+    ...(data.transactionSplits && data.transactionSplits.length > 0
+      ? { transactionSplits: data.transactionSplits.map(pickSplit) }
+      : {}),
   });
 }
 
@@ -261,7 +282,21 @@ function isValidTransaction(v: unknown): boolean {
     isStr(v.date) && isStr(v.createdAt) && isStr(v.updatedAt) &&
     (v.deletedAt === undefined || isNullableStr(v.deletedAt)) &&
     (v.source === undefined || (isStr(v.source) && TRANSACTION_SOURCES.includes(v.source))) &&
-    (v.recurringOccurrenceId === undefined || isNullableStr(v.recurringOccurrenceId))
+    (v.recurringOccurrenceId === undefined || isNullableStr(v.recurringOccurrenceId)) &&
+    (v.excludeFromReport === undefined || typeof v.excludeFromReport === 'boolean') &&
+    (v.budgetMonth === undefined || isNullableStr(v.budgetMonth)) &&
+    (v.hasSplits === undefined || typeof v.hasSplits === 'boolean')
+  );
+}
+
+function isValidSplit(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isStr(v.id) && v.id !== '' &&
+    isStr(v.transactionId) && v.transactionId !== '' &&
+    isStr(v.categoryId) && v.categoryId !== '' &&
+    isAmount(v.amount) &&
+    (v.note === undefined || v.note === null || (isStr(v.note) && v.note.length <= MAX_NOTE_LENGTH))
   );
 }
 
@@ -390,7 +425,9 @@ function isValidData(v: unknown): v is BackupData {
       (Array.isArray(v.recurringOccurrences) && v.recurringOccurrences.every(isValidOccurrence))) &&
     (v.savingsGoals === undefined || (Array.isArray(v.savingsGoals) && v.savingsGoals.every(isValidGoal))) &&
     (v.goalContributions === undefined ||
-      (Array.isArray(v.goalContributions) && v.goalContributions.every(isValidGoalContribution)))
+      (Array.isArray(v.goalContributions) && v.goalContributions.every(isValidGoalContribution))) &&
+    (v.transactionSplits === undefined ||
+      (Array.isArray(v.transactionSplits) && v.transactionSplits.every(isValidSplit)))
   );
 }
 

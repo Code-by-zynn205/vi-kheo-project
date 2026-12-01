@@ -14,12 +14,12 @@ beforeEach(async () => {
 
 afterEach(() => db.close());
 
-test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 6', async () => {
+test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 7', async () => {
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 0 });
   await initStorage(db);
   expect(getDb()).toBe(db);
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
-  expect(CURRENT_SCHEMA_VERSION).toBe(6);
+  expect(CURRENT_SCHEMA_VERSION).toBe(7);
   expect(await db.getAllAsync(
     "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
   )).toEqual([
@@ -32,6 +32,7 @@ test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version 
     { name: 'savings_goals' },
     { name: 'settings' },
     { name: 'tags' },
+    { name: 'transaction_splits' },
     { name: 'transaction_tags' },
     { name: 'transactions' },
   ]);
@@ -40,6 +41,12 @@ test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version 
   ]);
   expect(await db.getAllAsync('PRAGMA index_info(idx_transaction_tags_tag)')).toEqual([
     expect.objectContaining({ name: 'tag_id' }),
+  ]);
+  expect(await db.getAllAsync('PRAGMA index_info(idx_transaction_splits_tx)')).toEqual([
+    expect.objectContaining({ name: 'transaction_id' }),
+  ]);
+  expect(await db.getAllAsync('PRAGMA index_info(idx_transactions_budget_month)')).toEqual([
+    expect.objectContaining({ name: 'budget_month' }),
   ]);
 });
 
@@ -53,7 +60,7 @@ test('migration chạy lại và gọi đồng thời giữ nguyên dữ liệu 
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
 });
 
-test('migration v2/v3/v4/v5: DB v1 có dữ liệu được nâng lên v5, giữ nguyên 100% dữ liệu và thêm cột mời nhắc', async () => {
+test('migration v2/v3/v4/v5: DB v1 có dữ liệu được nâng lên v6, giữ nguyên 100% dữ liệu và thêm cột mời nhắc', async () => {
   // Dựng DB đúng schema v1 (chưa có reminder_invite_shown_at) kèm dữ liệu thật.
   await db.execAsync(`
     CREATE TABLE transactions (
@@ -193,9 +200,17 @@ test.each([
   await expect(db.runAsync(source, params)).rejects.toThrow('CHECK constraint failed');
 });
 
-test('US24: DB v4 có dữ liệu được nâng lên v5, thêm tags/transaction_tags rỗng và giữ nguyên dữ liệu cũ', async () => {
+test('US24: DB v4 có dữ liệu được nâng lên v7, thêm tags/transaction_tags rỗng và giữ nguyên dữ liệu cũ', async () => {
   await migrate(db);
-  await db.execAsync('DROP TABLE tags; DROP TABLE transaction_tags; PRAGMA user_version = 4;');
+  await db.execAsync(`
+    DROP TABLE tags; DROP TABLE transaction_tags; DROP TABLE transaction_splits;
+    DROP TABLE goal_contributions; DROP TABLE savings_goals;
+    DROP INDEX idx_transactions_budget_month;
+    ALTER TABLE transactions DROP COLUMN exclude_from_report;
+    ALTER TABLE transactions DROP COLUMN budget_month;
+    ALTER TABLE transactions DROP COLUMN has_splits;
+    PRAGMA user_version = 4;
+  `);
   await db.runAsync(
     `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
@@ -206,11 +221,13 @@ test('US24: DB v4 có dữ liệu được nâng lên v5, thêm tags/transaction
   await migrate(db);
 
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
-  expect(await db.getAllAsync('SELECT * FROM transactions')).toEqual(before);
+  expect(await db.getAllAsync('SELECT * FROM transactions')).toEqual(
+    before.map((row) => ({ ...(row as object), exclude_from_report: 0, budget_month: null, has_splits: 0 })),
+  );
   expect(await db.getAllAsync('SELECT * FROM tags')).toEqual([]);
   expect(await db.getAllAsync('SELECT * FROM transaction_tags')).toEqual([]);
 
-  await migrate(db); // chạy lại trên v5 không lỗi
+  await migrate(db); // chạy lại trên v7 không lỗi
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
 });
 
@@ -232,7 +249,7 @@ test('US24: normalized_name UNIQUE và PRIMARY KEY (transaction_id, tag_id) ch�
     .rejects.toThrow('UNIQUE constraint failed');
 });
 
-describe('migration v3 → v4 → v5 (US09a + US09b + US24)', () => {
+describe('migration v3 → v4 → v5 → v6 (US09a + US09b + US24 + US22)', () => {
   const v3Schema = `
     CREATE TABLE transactions (
       id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK (type IN ('EXPENSE', 'INCOME')),
@@ -260,7 +277,7 @@ describe('migration v3 → v4 → v5 (US09a + US09b + US24)', () => {
     PRAGMA user_version = 3;
   `;
 
-  test('DB v3 có dữ liệu → v5: giữ 100% dữ liệu, thêm bảng định kỳ, bảng nhãn và cột v4', async () => {
+  test('DB v3 có dữ liệu → v6: giữ 100% dữ liệu, thêm bảng định kỳ, bảng nhãn và cột v4', async () => {
     await db.execAsync(v3Schema);
     await db.runAsync(
       `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
@@ -274,6 +291,7 @@ describe('migration v3 → v4 → v5 (US09a + US09b + US24)', () => {
     expect(await db.getFirstAsync('SELECT * FROM transactions')).toEqual({
       id: 't1', type: 'EXPENSE', amount: 35000, category_id: 'an_uong', note: 'phở', date: '2026-11-26',
       created_at: 'c1', updated_at: 'u1', deleted_at: null, source: 'MANUAL', recurring_occurrence_id: null,
+      exclude_from_report: 0, budget_month: null, has_splits: 0,
     });
     expect(await db.getFirstAsync('SELECT * FROM monthly_budgets')).toEqual({
       month: '2026-11', amount: 3000000, source: 'MANUAL', created_at: 'c', updated_at: 'u', reserve_fixed_costs: 0,
@@ -311,14 +329,23 @@ describe('migration v3 → v4 → v5 (US09a + US09b + US24)', () => {
   });
 });
 
-describe('migration v5 → v6 (US11 mục tiêu tiết kiệm)', () => {
+describe('migration v5 → v6 → v7 (US11 mục tiêu tiết kiệm)', () => {
   const STAMP = '2026-11-30T10:00:00.000Z';
 
   async function buildV5(): Promise<void> {
     await initStorage(db);
-    // Hạ về v5 bằng cách bỏ bảng US11 và đặt lại user_version.
-    await db.execAsync('DROP INDEX idx_goal_contributions_goal; DROP TABLE goal_contributions; DROP TABLE savings_goals;');
-    await db.execAsync('PRAGMA user_version = 5');
+    // Hạ về v5 bằng cách bỏ bảng/cột US22 và bảng US11 rồi đặt lại user_version.
+    await db.execAsync(`
+      DROP TABLE transaction_splits;
+      DROP INDEX idx_transactions_budget_month;
+      ALTER TABLE transactions DROP COLUMN exclude_from_report;
+      ALTER TABLE transactions DROP COLUMN budget_month;
+      ALTER TABLE transactions DROP COLUMN has_splits;
+      DROP INDEX idx_goal_contributions_goal;
+      DROP TABLE goal_contributions;
+      DROP TABLE savings_goals;
+      PRAGMA user_version = 5;
+    `);
     await db.runAsync(
       `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
        VALUES ('t1', 'EXPENSE', 45000, 'an_uong', NULL, '2026-11-30', ?, ?, NULL)`,
@@ -326,13 +353,13 @@ describe('migration v5 → v6 (US11 mục tiêu tiết kiệm)', () => {
     );
   }
 
-  test('DB v5 có dữ liệu → v6: giữ nguyên dữ liệu, thêm hai bảng rỗng và chỉ mục', async () => {
+  test('DB v5 có dữ liệu → v7: giữ nguyên dữ liệu, thêm bảng US11 rỗng và chỉ mục', async () => {
     await buildV5();
     expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 5 });
 
     await migrate(db);
 
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 6 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
     expect(await db.getFirstAsync('SELECT COUNT(*) AS n FROM transactions')).toEqual({ n: 1 });
     expect(await db.getFirstAsync('SELECT COUNT(*) AS n FROM savings_goals')).toEqual({ n: 0 });
     expect(await db.getFirstAsync('SELECT COUNT(*) AS n FROM goal_contributions')).toEqual({ n: 0 });
@@ -372,5 +399,49 @@ describe('migration v5 → v6 (US11 mục tiêu tiết kiệm)', () => {
     await expect(insertContribution(1_000_000_000, 'DEPOSIT')).rejects.toThrow();
     await expect(insertContribution(5, 'REFUND')).rejects.toThrow();
     await expect(insertContribution(5, 'DEPOSIT', 'x'.repeat(101))).rejects.toThrow();
+  });
+});
+
+describe('migration v6 → v7 (US22a + US22b)', () => {
+  async function rewindToV6(): Promise<void> {
+    await migrate(db);
+    await db.execAsync(`
+      DROP TABLE transaction_splits;
+      DROP INDEX idx_transactions_budget_month;
+      ALTER TABLE transactions DROP COLUMN exclude_from_report;
+      ALTER TABLE transactions DROP COLUMN budget_month;
+      ALTER TABLE transactions DROP COLUMN has_splits;
+      PRAGMA user_version = 6;
+    `);
+  }
+
+  test('DB v6 có dữ liệu → v7: giữ 100% dữ liệu, cột mới nhận mặc định, bảng chia rỗng', async () => {
+    await rewindToV6();
+    await db.runAsync(
+      `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
+       VALUES ('t1', 'EXPENSE', 35000, 'an_uong', 'phở', '2026-11-26', 'c1', 'u1', NULL)`,
+    );
+    const before = await db.getFirstAsync<Record<string, unknown>>('SELECT * FROM transactions');
+
+    await migrate(db);
+
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
+    expect(await db.getFirstAsync('SELECT * FROM transactions')).toEqual({
+      ...before, exclude_from_report: 0, budget_month: null, has_splits: 0,
+    });
+    expect(await db.getAllAsync('SELECT * FROM transaction_splits')).toEqual([]);
+
+    await migrate(db); // chạy lại trên v7 không lỗi
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
+  });
+
+  test.each([
+    ['số tiền 0', ['s1', 't1', 'an_uong', 0, null]],
+    ['số tiền vượt 99.999.999', ['s1', 't1', 'an_uong', 100_000_000, null]],
+    ['ghi chú dài hơn 100 ký tự', ['s1', 't1', 'an_uong', 1000, 'a'.repeat(101)]],
+  ] as const)('SQLite từ chối phần chia với %s bằng CHECK', async (_name, params) => {
+    await migrate(db);
+    await expect(db.runAsync('INSERT INTO transaction_splits VALUES (?, ?, ?, ?, ?)', [...params]))
+      .rejects.toThrow('CHECK constraint failed');
   });
 });

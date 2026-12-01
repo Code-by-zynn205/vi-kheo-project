@@ -1,4 +1,5 @@
 import type { CategoryId, Transaction } from '@/types';
+import type { SplitsByTransactionId } from './reportByCategory';
 import {
   addDays,
   formatDateRange,
@@ -117,7 +118,14 @@ export function stepReportPeriod(
 function sumExpense(transactions: readonly Transaction[], range: DateRange): number {
   let total = 0;
   for (const t of transactions) {
-    if (t.type === 'EXPENSE' && t.deletedAt === null && t.date >= range.from && t.date <= range.to) {
+    // US22a (AC3): khoản chi loại khỏi báo cáo không vào tổng chi của báo cáo (vẫn trừ hạn mức ngày, BR-16).
+    if (
+      t.type === 'EXPENSE' &&
+      t.deletedAt === null &&
+      t.excludeFromReport !== true &&
+      t.date >= range.from &&
+      t.date <= range.to
+    ) {
       total += t.amount;
     }
   }
@@ -171,20 +179,38 @@ export function formatExpenseComparison(summary: CashflowSummary): string | null
   }
 }
 
-/** Khoản chi chưa xoá của đúng `categoryId` trong `range`, mới ghi nhất trước (createdAt DESC). */
+/**
+ * Khoản chi chưa xoá của đúng `categoryId` trong `range`, mới ghi nhất trước (createdAt DESC).
+ * US22a: bỏ khoản `excludeFromReport === true`.
+ * US22b: khoản `hasSplits` khớp khi có ít nhất một phần thuộc `categoryId`; trả bản sao giữ nguyên `id` khoản cha
+ * (để mở sửa được khoản cha) nhưng `categoryId` và `amount` là của phần thuộc danh mục đó (tổng các phần cùng danh mục).
+ */
 export function filterCategoryTransactions(
   transactions: readonly Transaction[],
   categoryId: CategoryId,
   range: DateRange,
+  splitsByTxId?: SplitsByTransactionId,
 ): Transaction[] {
-  return transactions
-    .filter(
-      (t) =>
-        t.type === 'EXPENSE' &&
-        t.deletedAt === null &&
-        t.categoryId === categoryId &&
-        t.date >= range.from &&
-        t.date <= range.to,
-    )
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+  const result: Transaction[] = [];
+  for (const t of transactions) {
+    if (
+      t.type !== 'EXPENSE' ||
+      t.deletedAt !== null ||
+      t.excludeFromReport === true ||
+      t.date < range.from ||
+      t.date > range.to
+    ) {
+      continue;
+    }
+    if (t.hasSplits === true) {
+      let part = 0;
+      for (const split of splitsByTxId?.[t.id] ?? []) {
+        if (split.categoryId === categoryId) part += split.amount;
+      }
+      if (part > 0) result.push({ ...t, categoryId, amount: part });
+      continue;
+    }
+    if (t.categoryId === categoryId) result.push(t);
+  }
+  return result.sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
 }

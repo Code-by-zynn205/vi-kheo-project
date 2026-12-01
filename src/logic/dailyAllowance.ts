@@ -27,6 +27,21 @@ export function computeDayLimit(input: DayLimitInput): DayLimitResult {
   return { fundAtStartOfDay, daysLeft, dayLimit };
 }
 
+/**
+ * US22a (PD4): tổng thu tính vào quỹ của `month` ('YYYY-MM'). Khoản thu có `budgetMonth` tính vào đúng tháng đó
+ * (kể cả khi `date` rơi tháng khác); không có thì tính theo tháng của `date`. Khoản chi không ảnh hưởng.
+ * Cờ `excludeFromReport` chỉ loại khỏi báo cáo danh mục, KHÔNG đổi quỹ/hạn mức ngày (BR-16, PD3).
+ */
+export function sumIncomeForMonth(transactions: readonly Transaction[], month: string): number {
+  let total = 0;
+  for (const t of transactions) {
+    if (t.type === 'INCOME' && t.deletedAt === null && (t.budgetMonth ?? monthOf(t.date)) === month) {
+      total += t.amount;
+    }
+  }
+  return total;
+}
+
 export type DailyAllowanceStatus = 'SAFE' | 'WARNING' | 'OVER' | 'OUT_OF_BUDGET' | 'NO_BUDGET';
 
 export interface DailyAllowanceInput {
@@ -70,7 +85,6 @@ export function computeDailyAllowance(input: DailyAllowanceInput): DailyAllowanc
 
   const month = monthOf(today);
   const monthStart = `${month}-01`;
-  const monthEnd = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
   const spentBeforeToday =
     today === monthStart ? 0 : sumByType(transactions, 'EXPENSE', monthStart, addDays(today, -1));
   let spentToday = sumByType(transactions, 'EXPENSE', today, today);
@@ -86,7 +100,7 @@ export function computeDailyAllowance(input: DailyAllowanceInput): DailyAllowanc
     }
     spentToday -= reservedToday;
   }
-  const incomeThisMonth = sumByType(transactions, 'INCOME', monthStart, monthEnd);
+  const incomeThisMonth = sumIncomeForMonth(transactions, month);
 
   const { fundAtStartOfDay, dayLimit } = computeDayLimit({
     budget: budget.amount,

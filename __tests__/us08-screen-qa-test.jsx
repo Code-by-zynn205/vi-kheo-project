@@ -364,7 +364,16 @@ test('AC6: ngày không có khoản nào hiện đúng thông báo và không c�
 test.each(['getFirstAsync', 'getAllAsync'])('AC8: lỗi SQLite tại %s có Thử lại và trả dữ liệu thật', async (method) => {
   await ensureAppMeta('2026-11-01');
   await seed('Khoản đã ghi', 30_000);
-  const read = jest.spyOn(db, method).mockRejectedValueOnce(new Error('SQLITE_BUSY'));
+  // US22a: HistoryScreen còn đọc listEntryDates (best-effort, SELECT DISTINCT date) để kéo minDate lùi; bỏ qua truy vấn đó.
+  const original = db[method].bind(db);
+  let failed = false;
+  const read = jest.spyOn(db, method).mockImplementation(async (query, params) => {
+    if (!failed && !String(query).includes('SELECT DISTINCT date')) {
+      failed = true;
+      throw new Error('SQLITE_BUSY');
+    }
+    return original(query, params);
+  });
   await mount();
   expect(text(loadError)).toBeDefined();
   expect(button('Khoản đã ghi, 08:00, −30.000đ')).toBeUndefined();
@@ -416,21 +425,28 @@ test('Focus 1: truy vấn A đầu tiên đến trong lúc A mới đang tải v
   const firstA = deferred();
   const pendingB = deferred();
   const latestA = deferred();
-  jest.spyOn(db, 'getAllAsync')
-    .mockImplementationOnce(async (query, params) => {
+  const steps = [
+    async (query, params) => {
       const rows = await read(query, params);
       await firstA.promise;
       return rows;
-    })
-    .mockImplementationOnce(async (query, params) => {
+    },
+    async (query, params) => {
       const rows = await read(query, params);
       await pendingB.promise;
       return rows;
-    })
-    .mockImplementationOnce(async (query, params) => {
+    },
+    async (query, params) => {
       await latestA.promise;
       return read(query, params);
-    });
+    },
+  ];
+  // US22a: bỏ qua listEntryDates (SELECT DISTINCT date) khi đếm thứ tự các truy vấn đọc ngày.
+  jest.spyOn(db, 'getAllAsync').mockImplementation((query, params) => {
+    if (String(query).includes('SELECT DISTINCT date')) return read(query, params);
+    const step = steps.shift();
+    return step ? step(query, params) : read(query, params);
+  });
   await mount();
   await press('Ngày sau');
   await seed('A mới', 200_000, { time: '10:00' });

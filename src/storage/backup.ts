@@ -15,6 +15,7 @@ import type {
   TagColorKey,
   Transaction,
   TransactionSource,
+  TransactionSplit,
   TransactionTagLink,
   TransactionType,
   WeekStartsOn,
@@ -51,6 +52,17 @@ interface TransactionRow {
   deleted_at: string | null;
   source: TransactionSource;
   recurring_occurrence_id: string | null;
+  exclude_from_report: number;
+  budget_month: string | null;
+  has_splits: number;
+}
+
+interface SplitRow {
+  id: string;
+  transaction_id: string;
+  category_id: CategoryId;
+  amount: number;
+  note: string | null;
 }
 
 interface BudgetRow {
@@ -114,6 +126,10 @@ function toTransaction(row: TransactionRow): Transaction {
   if (row.note !== null) t.note = row.note;
   if (row.source === 'RECURRING') t.source = row.source;
   if (row.recurring_occurrence_id !== null) t.recurringOccurrenceId = row.recurring_occurrence_id;
+  // US22: chỉ gắn khi khác mặc định để dữ liệu thường giữ nguyên hình dạng cũ.
+  if (row.exclude_from_report === 1) t.excludeFromReport = true;
+  if (row.budget_month !== null) t.budgetMonth = row.budget_month;
+  if (row.has_splits === 1) t.hasSplits = true;
   return t;
 }
 
@@ -122,7 +138,7 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
   const db = getDb();
   const transactionRows = await db.getAllAsync<TransactionRow>(
     `SELECT id, type, amount, category_id, note, date, created_at, updated_at, deleted_at, source,
-            recurring_occurrence_id
+            recurring_occurrence_id, exclude_from_report, budget_month, has_splits
      FROM transactions ORDER BY date ASC, created_at ASC, id ASC`,
   );
   const budgetRows = await db.getAllAsync<BudgetRow>(
@@ -140,6 +156,9 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
   );
   const goalContributionRows = await db.getAllAsync<GoalContributionRow>(
     `SELECT ${GOAL_CONTRIBUTION_COLUMNS} FROM goal_contributions ORDER BY date ASC, created_at ASC, id ASC`,
+  );
+  const splitRows = await db.getAllAsync<SplitRow>(
+    'SELECT id, transaction_id, category_id, amount, note FROM transaction_splits ORDER BY transaction_id ASC, rowid ASC',
   );
   const tagRows = await db.getAllAsync<TagRow>(
     'SELECT id, name, normalized_name, color, created_at FROM tags ORDER BY created_at ASC, id ASC',
@@ -202,6 +221,20 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
     // US11: chỉ xuất khi có dữ liệu để file của người chưa dùng mục tiêu giữ nguyên hình dạng cũ.
     ...(goalRows.length > 0 ? { savingsGoals: goalRows.map(toGoal) } : {}),
     ...(goalContributionRows.length > 0 ? { goalContributions: goalContributionRows.map(toGoalContribution) } : {}),
+    // US22b: chỉ xuất khi có phần chia, để file/checksum của người chưa chia danh mục không đổi.
+    ...(splitRows.length > 0
+      ? {
+          transactionSplits: splitRows.map(
+            (row): TransactionSplit => ({
+              id: row.id,
+              transactionId: row.transaction_id,
+              categoryId: row.category_id,
+              amount: row.amount,
+              ...(row.note === null ? {} : { note: row.note }),
+            }),
+          ),
+        }
+      : {}),
   };
   return { data, schemaVersion: version?.user_version ?? CURRENT_SCHEMA_VERSION, exportedAt: now.toISOString() };
 }
@@ -277,6 +310,23 @@ async function restoreTags(
 
 async function tagExists(db: SqlDb, id: string): Promise<boolean> {
   return (await db.getFirstAsync<{ id: string }>('SELECT id FROM tags WHERE id = ?', [id])) !== null;
+}
+
+async function restoreSplits(
+  db: SqlDb,
+  splits: readonly TransactionSplit[],
+  writtenTransactionIds: ReadonlySet<string>,
+): Promise<void> {
+  for (const transactionId of writtenTransactionIds) {
+    await db.runAsync('DELETE FROM transaction_splits WHERE transaction_id = ?', [transactionId]);
+  }
+  for (const split of splits) {
+    if (!writtenTransactionIds.has(split.transactionId)) continue;
+    await db.runAsync(
+      'INSERT OR REPLACE INTO transaction_splits (id, transaction_id, category_id, amount, note) VALUES (?, ?, ?, ?, ?)',
+      [split.id, split.transactionId, split.categoryId, split.amount, split.note ?? null],
+    );
+  }
 }
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -412,6 +462,7 @@ export async function importSnapshotAtomic(
   const recurringOccurrences = upgraded.data.recurringOccurrences ?? [];
   const savingsGoals = upgraded.data.savingsGoals ?? [];
   const goalContributions = upgraded.data.goalContributions ?? [];
+  const transactionSplits = upgraded.data.transactionSplits ?? [];
 
   const db = getDb();
   let importedTransactions = 0;
@@ -442,13 +493,16 @@ export async function importSnapshotAtomic(
         t.deletedAt ?? null,
         t.source ?? 'MANUAL',
         t.recurringOccurrenceId ?? null,
+        Number(t.excludeFromReport === true),
+        t.type === 'INCOME' ? (t.budgetMonth ?? null) : null,
+        Number(t.hasSplits === true),
       ];
       if (!existing) {
         await db.runAsync(
           `INSERT INTO transactions
              (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at, source,
-              recurring_occurrence_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              recurring_occurrence_id, exclude_from_report, budget_month, has_splits)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [t.id, ...values],
         );
         importedTransactions += 1;
@@ -456,13 +510,17 @@ export async function importSnapshotAtomic(
       } else if (isNewer(t.updatedAt, existing.updated_at)) {
         await db.runAsync(
           `UPDATE transactions SET type = ?, amount = ?, category_id = ?, note = ?, date = ?,
-             created_at = ?, updated_at = ?, deleted_at = ?, source = ?, recurring_occurrence_id = ? WHERE id = ?`,
+             created_at = ?, updated_at = ?, deleted_at = ?, source = ?, recurring_occurrence_id = ?,
+             exclude_from_report = ?, budget_month = ?, has_splits = ? WHERE id = ?`,
           [...values, t.id],
         );
         importedTransactions += 1;
         writtenTransactionIds.add(t.id);
       }
     }
+
+    // US22b: phần chia đi theo khoản cha vừa được ghi từ file (thay hoàn toàn); khoản giữ bản trên máy giữ phần cũ.
+    await restoreSplits(db, transactionSplits, writtenTransactionIds);
 
     for (const b of monthlyBudgets) {
       const existing = await db.getFirstAsync<{ updated_at: string }>(

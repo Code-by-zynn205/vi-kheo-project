@@ -7,6 +7,7 @@ import { getDb } from './db';
 export async function deleteAllData(): Promise<void> {
   const db = getDb();
   await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM transaction_splits');
     await db.runAsync('DELETE FROM transactions');
     await db.runAsync('DELETE FROM monthly_budgets');
     await db.runAsync('DELETE FROM settings');
