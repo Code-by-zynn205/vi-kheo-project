@@ -9,11 +9,12 @@ interface BudgetRow {
   source: BudgetSource;
   created_at: string;
   updated_at: string;
+  reserve_fixed_costs: number;
 }
 
 export async function getBudget(month: string): Promise<MonthlyBudget | null> {
   const row = await getDb().getFirstAsync<BudgetRow>(
-    `SELECT month, amount, source, created_at, updated_at
+    `SELECT month, amount, source, created_at, updated_at, reserve_fixed_costs
      FROM monthly_budgets
      WHERE month = ?`,
     [month],
@@ -26,6 +27,7 @@ export async function getBudget(month: string): Promise<MonthlyBudget | null> {
     source: row.source,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    ...(row.reserve_fixed_costs ? { reserveFixedCosts: true } : {}),
   };
 }
 
@@ -35,14 +37,17 @@ function assertIntegerAmount(budget: MonthlyBudget): void {
 }
 
 async function upsertBudget(db: SqlDb, budget: MonthlyBudget): Promise<void> {
+  // US09b: vắng mặt (caller cũ) = không đụng tới cờ dành sẵn đã lưu; tháng mới mặc định tắt.
+  const reserve = budget.reserveFixedCosts === undefined ? null : Number(budget.reserveFixedCosts);
   await db.runAsync(
-    `INSERT INTO monthly_budgets (month, amount, source, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO monthly_budgets (month, amount, source, created_at, updated_at, reserve_fixed_costs)
+     VALUES (?, ?, ?, ?, ?, COALESCE(?, 0))
      ON CONFLICT(month) DO UPDATE SET
        amount = excluded.amount,
        source = excluded.source,
-       updated_at = excluded.updated_at`,
-    [budget.month, budget.amount, budget.source, budget.createdAt, budget.updatedAt],
+       updated_at = excluded.updated_at,
+       reserve_fixed_costs = COALESCE(?, reserve_fixed_costs)`,
+    [budget.month, budget.amount, budget.source, budget.createdAt, budget.updatedAt, reserve, reserve],
   );
 }
 

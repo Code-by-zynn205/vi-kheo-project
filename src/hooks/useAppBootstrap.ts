@@ -3,6 +3,7 @@ import { startRoute, type StartRoute } from '@/logic/startRoute';
 import { ensureAppMeta } from '@/storage/appMeta';
 import { initStorage } from '@/storage/db';
 import { openAppDb } from '@/storage/openAppDb';
+import { materializeDueOccurrences } from '@/storage/recurring';
 import { getSettings } from '@/storage/settings';
 import { purgeDeletedTransactions } from '@/storage/transactions';
 import { toLocalDate } from '@/utils/date';
@@ -27,6 +28,12 @@ export function useAppBootstrap(): BootstrapState {
         try {
           // US21 (BR-91): dọn khoản xoá mềm quá 30 ngày; best-effort, không bao giờ chặn khởi động.
           await purgeDeletedTransactions(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
+        } catch {
+          // bỏ qua
+        }
+        try {
+          // US09a (BR-51, BR-52): chạy bù các kỳ định kỳ tới hạn; best-effort, không chặn khởi động.
+          await materializeDueOccurrences(toLocalDate(new Date()));
         } catch {
           // bỏ qua
         }

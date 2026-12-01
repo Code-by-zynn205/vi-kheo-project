@@ -91,3 +91,48 @@ test('D4 (AC7): lỗi ở bước cuối làm rollback toàn bộ, dữ liệu c
   expect(await getSettings()).toMatchObject({ reminderEnabled: true, reminderTime: '20:30', onboardingDoneAt: stamp });
   expect((await ensureAppMeta('2026-12-01', () => 'x')).installId).toBe('install-old');
 });
+
+async function seedRecurring(): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO recurring_rules (id, type, amount, category_id, frequency, start_date, is_fixed_cost, next_due_date, created_at, updated_at)
+     VALUES ('rule-1', 'EXPENSE', 1200000, 'nha_tro', 'MONTHLY', '2026-11-05', 1, '2026-12-05', ?, ?)`,
+    [stamp, stamp],
+  );
+  await db.runAsync(
+    `INSERT INTO recurring_occurrences (id, rule_id, due_date, expected_amount, status, created_at, updated_at)
+     VALUES ('occ-1', 'rule-1', '2026-11-05', 1200000, 'PENDING', ?, ?)`,
+    [stamp, stamp],
+  );
+  await db.runAsync(
+    `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at, source, recurring_occurrence_id)
+     VALUES ('t-rec', 'EXPENSE', 1200000, 'nha_tro', NULL, '2026-11-05', ?, ?, NULL, 'RECURRING', 'occ-1')`,
+    [stamp, stamp],
+  );
+}
+
+test('US09a: xoá toàn bộ dữ liệu cũng xoá quy tắc định kỳ và các lần phát sinh', async () => {
+  await seedRecurring();
+  expect(await count('recurring_rules')).toBe(1);
+  expect(await count('recurring_occurrences')).toBe(1);
+
+  await deleteAllData();
+
+  expect(await count('recurring_rules')).toBe(0);
+  expect(await count('recurring_occurrences')).toBe(0);
+  expect(await count('transactions')).toBe(0);
+});
+
+test('US09a: lỗi giữa chừng rollback cả bảng định kỳ (cùng một withTransactionAsync)', async () => {
+  await seedRecurring();
+  await db.execAsync(`
+    CREATE TRIGGER fail_rules_delete BEFORE DELETE ON recurring_rules
+    BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;
+  `);
+
+  await expect(deleteAllData()).rejects.toThrow('simulated failure');
+
+  expect(await count('recurring_rules')).toBe(1);
+  expect(await count('recurring_occurrences')).toBe(1);
+  expect(await count('transactions')).toBe(6);
+  expect(await count('monthly_budgets')).toBe(2);
+});

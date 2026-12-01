@@ -43,7 +43,7 @@ describe('US01 qua SQLite thật (sql.js)', () => {
 
   test('AC2/AC6/AC10/AC14/AC18: khởi tạo, nhập ba khoản, đọc theo thứ tự mới nhất và tính tổng', async () => {
     const installId = jest.fn(() => 'first-install');
-    const meta = { installId: 'first-install', firstOpenDate: today, schemaVersion: 3 };
+    const meta = { installId: 'first-install', firstOpenDate: today, schemaVersion: 4 };
     expect(await ensureAppMeta(toLocalDate(localTime(8)), installId)).toStrictEqual(meta);
     expect(await getSettings()).toStrictEqual(defaults);
     expect(await loadTodayData(listTransactions, today)).toStrictEqual({ status: 'ok', items: [], totalExpense: 0 });

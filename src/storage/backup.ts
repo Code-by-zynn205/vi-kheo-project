@@ -5,14 +5,25 @@ import type {
   BackupRecord,
   BudgetSource,
   CategoryId,
+  RecurringOccurrence,
+  RecurringRule,
   Settings,
   Transaction,
+  TransactionSource,
   TransactionType,
   WeekStartsOn,
 } from '@/types';
 import { toLocalDate } from '@/utils/date';
 import { getDb, type SqlDb } from './db';
 import { CURRENT_SCHEMA_VERSION } from './migrations';
+import {
+  RECURRING_OCCURRENCE_COLUMNS,
+  RECURRING_RULE_COLUMNS,
+  toOccurrence,
+  toRule,
+  type OccurrenceRow,
+  type RuleRow,
+} from './recurring';
 
 interface TransactionRow {
   id: string;
@@ -24,6 +35,8 @@ interface TransactionRow {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
+  source: TransactionSource;
+  recurring_occurrence_id: string | null;
 }
 
 interface BudgetRow {
@@ -32,6 +45,7 @@ interface BudgetRow {
   source: BudgetSource;
   created_at: string;
   updated_at: string;
+  reserve_fixed_costs: number;
 }
 
 interface SettingsRow {
@@ -76,6 +90,8 @@ function toTransaction(row: TransactionRow): Transaction {
     deletedAt: row.deleted_at,
   };
   if (row.note !== null) t.note = row.note;
+  if (row.source === 'RECURRING') t.source = row.source;
+  if (row.recurring_occurrence_id !== null) t.recurringOccurrenceId = row.recurring_occurrence_id;
   return t;
 }
 
@@ -83,11 +99,19 @@ function toTransaction(row: TransactionRow): Transaction {
 export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnapshot> {
   const db = getDb();
   const transactionRows = await db.getAllAsync<TransactionRow>(
-    `SELECT id, type, amount, category_id, note, date, created_at, updated_at, deleted_at
+    `SELECT id, type, amount, category_id, note, date, created_at, updated_at, deleted_at, source,
+            recurring_occurrence_id
      FROM transactions ORDER BY date ASC, created_at ASC, id ASC`,
   );
   const budgetRows = await db.getAllAsync<BudgetRow>(
-    'SELECT month, amount, source, created_at, updated_at FROM monthly_budgets ORDER BY month ASC',
+    `SELECT month, amount, source, created_at, updated_at, reserve_fixed_costs
+     FROM monthly_budgets ORDER BY month ASC`,
+  );
+  const ruleRows = await db.getAllAsync<RuleRow>(
+    `SELECT ${RECURRING_RULE_COLUMNS} FROM recurring_rules ORDER BY created_at ASC, id ASC`,
+  );
+  const occurrenceRows = await db.getAllAsync<OccurrenceRow>(
+    `SELECT ${RECURRING_OCCURRENCE_COLUMNS} FROM recurring_occurrences ORDER BY due_date ASC, id ASC`,
   );
   const settingsRow = await db.getFirstAsync<SettingsRow>(
     `SELECT reminder_enabled, reminder_time, week_starts_on, onboarding_done_at, reminder_invite_shown_at
@@ -122,9 +146,13 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
       source: row.source,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
+      ...(row.reserve_fixed_costs ? { reserveFixedCosts: true } : {}),
     })),
     settings,
     appMeta: { firstOpenDate: meta?.first_open_date ?? toLocalDate(now) },
+    // US09a: chỉ xuất khi có dữ liệu, để file của người chưa dùng định kỳ giữ nguyên hình dạng cũ.
+    ...(ruleRows.length > 0 ? { recurringRules: ruleRows.map(toRule) } : {}),
+    ...(occurrenceRows.length > 0 ? { recurringOccurrences: occurrenceRows.map(toOccurrence) } : {}),
   };
   return { data, schemaVersion: version?.user_version ?? CURRENT_SCHEMA_VERSION, exportedAt: now.toISOString() };
 }
@@ -168,6 +196,60 @@ async function restoreSettings(db: SqlDb, settings: Settings): Promise<void> {
   );
 }
 
+/** US09a: nhập quy tắc định kỳ theo `id`; bản trong file chỉ ghi đè khi `updatedAt` mới hơn. */
+async function importRule(db: SqlDb, rule: RecurringRule): Promise<void> {
+  const values = [
+    rule.type, rule.amount, Number(rule.amountIsEstimate), rule.type === 'INCOME' ? null : (rule.categoryId ?? null),
+    rule.note ?? null, rule.frequency, rule.interval, rule.startDate, rule.endDate ?? null,
+    rule.maxOccurrences ?? null, rule.dayOfMonth ?? null, rule.postingMode, rule.remindDaysBefore,
+    Number(rule.isFixedCost), rule.nextDueDate ?? null, rule.generatedCount, rule.status, rule.createdAt,
+    rule.updatedAt,
+  ];
+  const existing = await db.getFirstAsync<{ updated_at: string }>(
+    'SELECT updated_at FROM recurring_rules WHERE id = ?',
+    [rule.id],
+  );
+  if (!existing) {
+    await db.runAsync(
+      `INSERT INTO recurring_rules (${RECURRING_RULE_COLUMNS})
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [rule.id, ...values],
+    );
+  } else if (isNewer(rule.updatedAt, existing.updated_at)) {
+    await db.runAsync(
+      `UPDATE recurring_rules SET type = ?, amount = ?, amount_is_estimate = ?, category_id = ?, note = ?,
+         frequency = ?, interval = ?, start_date = ?, end_date = ?, max_occurrences = ?, day_of_month = ?,
+         posting_mode = ?, remind_days_before = ?, is_fixed_cost = ?, next_due_date = ?, generated_count = ?,
+         status = ?, created_at = ?, updated_at = ? WHERE id = ?`,
+      [...values, rule.id],
+    );
+  }
+}
+
+/** US09a: nhập lần phát sinh theo `id`; trùng `(rule_id, due_date)` với bản khác id thì giữ bản trên máy (BR-52). */
+async function importOccurrence(db: SqlDb, occ: RecurringOccurrence): Promise<void> {
+  const existing = await db.getFirstAsync<{ updated_at: string }>(
+    'SELECT updated_at FROM recurring_occurrences WHERE id = ?',
+    [occ.id],
+  );
+  const values = [
+    occ.ruleId, occ.dueDate, occ.expectedAmount, occ.status, occ.transactionId ?? null, occ.createdAt, occ.updatedAt,
+  ];
+  if (!existing) {
+    await db.runAsync(
+      `INSERT OR IGNORE INTO recurring_occurrences (${RECURRING_OCCURRENCE_COLUMNS})
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [occ.id, ...values],
+    );
+  } else if (isNewer(occ.updatedAt, existing.updated_at)) {
+    await db.runAsync(
+      `UPDATE recurring_occurrences SET rule_id = ?, due_date = ?, expected_amount = ?, status = ?,
+         transaction_id = ?, created_at = ?, updated_at = ? WHERE id = ?`,
+      [...values, occ.id],
+    );
+  }
+}
+
 /**
  * EC-13, BR-93: khôi phục nguyên tử trong một `withTransactionAsync`. Lỗi ở bất kỳ bước nào
  * thì rollback toàn bộ. Khoản trùng `id`/`month` chỉ bị ghi đè khi bản trong file có `updatedAt` mới hơn.
@@ -182,11 +264,14 @@ export async function importSnapshotAtomic(
   const upgraded =
     payload.schemaVersion < currentSchemaVersion ? upgradeBackupPayload(payload, currentSchemaVersion) : payload;
   const { transactions, monthlyBudgets, settings, appMeta } = upgraded.data;
+  const recurringRules = upgraded.data.recurringRules ?? [];
+  const recurringOccurrences = upgraded.data.recurringOccurrences ?? [];
 
   const db = getDb();
   let importedTransactions = 0;
   let importedBudgets = 0;
-  const totalProcessed = transactions.length + monthlyBudgets.length;
+  const totalProcessed =
+    transactions.length + monthlyBudgets.length + recurringRules.length + recurringOccurrences.length;
 
   await db.withTransactionAsync(async () => {
     for (const t of transactions) {
@@ -203,18 +288,22 @@ export async function importSnapshotAtomic(
         t.createdAt,
         t.updatedAt,
         t.deletedAt ?? null,
+        t.source ?? 'MANUAL',
+        t.recurringOccurrenceId ?? null,
       ];
       if (!existing) {
         await db.runAsync(
-          `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO transactions
+             (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at, source,
+              recurring_occurrence_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [t.id, ...values],
         );
         importedTransactions += 1;
       } else if (isNewer(t.updatedAt, existing.updated_at)) {
         await db.runAsync(
           `UPDATE transactions SET type = ?, amount = ?, category_id = ?, note = ?, date = ?,
-             created_at = ?, updated_at = ?, deleted_at = ? WHERE id = ?`,
+             created_at = ?, updated_at = ?, deleted_at = ?, source = ?, recurring_occurrence_id = ? WHERE id = ?`,
           [...values, t.id],
         );
         importedTransactions += 1;
@@ -228,18 +317,23 @@ export async function importSnapshotAtomic(
       );
       if (!existing) {
         await db.runAsync(
-          'INSERT INTO monthly_budgets (month, amount, source, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
-          [b.month, b.amount, b.source, b.createdAt, b.updatedAt],
+          `INSERT INTO monthly_budgets (month, amount, source, created_at, updated_at, reserve_fixed_costs)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [b.month, b.amount, b.source, b.createdAt, b.updatedAt, Number(b.reserveFixedCosts ?? false)],
         );
         importedBudgets += 1;
       } else if (isNewer(b.updatedAt, existing.updated_at)) {
         await db.runAsync(
-          'UPDATE monthly_budgets SET amount = ?, source = ?, created_at = ?, updated_at = ? WHERE month = ?',
-          [b.amount, b.source, b.createdAt, b.updatedAt, b.month],
+          `UPDATE monthly_budgets
+           SET amount = ?, source = ?, created_at = ?, updated_at = ?, reserve_fixed_costs = ? WHERE month = ?`,
+          [b.amount, b.source, b.createdAt, b.updatedAt, Number(b.reserveFixedCosts ?? false), b.month],
         );
         importedBudgets += 1;
       }
     }
+
+    for (const rule of recurringRules) await importRule(db, rule);
+    for (const occ of recurringOccurrences) await importOccurrence(db, occ);
 
     await restoreSettings(db, settings);
 

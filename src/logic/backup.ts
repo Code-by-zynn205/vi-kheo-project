@@ -1,4 +1,4 @@
-import type { MonthlyBudget, Settings, Transaction } from '@/types';
+import type { MonthlyBudget, RecurringOccurrence, RecurringRule, Settings, Transaction } from '@/types';
 
 /** US10: hàm thuần cho sao lưu/khôi phục. Không đọc DB, không đọc giờ máy, không gọi expo. */
 
@@ -12,6 +12,9 @@ export interface BackupData {
   monthlyBudgets: MonthlyBudget[];
   settings: Settings;
   appMeta: { firstOpenDate: string };
+  /** US09a: tuỳ chọn để file sao lưu cũ (schemaVersion <= 3) vẫn hợp lệ. */
+  recurringRules?: RecurringRule[];
+  recurringOccurrences?: RecurringOccurrence[];
 }
 
 export interface BackupPayload {
@@ -30,6 +33,11 @@ const MAX_AMOUNT = 99_999_999;
 const MAX_NOTE_LENGTH = 100;
 const TRANSACTION_TYPES: readonly string[] = ['EXPENSE', 'INCOME'];
 const BUDGET_SOURCES: readonly string[] = ['MANUAL', 'COPIED_FROM_PREVIOUS'];
+const TRANSACTION_SOURCES: readonly string[] = ['MANUAL', 'RECURRING'];
+const FREQUENCIES: readonly string[] = ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'YEARLY'];
+const POSTING_MODES: readonly string[] = ['CONFIRM', 'AUTO'];
+const RULE_STATUSES: readonly string[] = ['ACTIVE', 'PAUSED', 'ENDED'];
+const OCCURRENCE_STATUSES: readonly string[] = ['PENDING', 'POSTED', 'SKIPPED'];
 
 /** `date` dạng `YYYYMMDD` hoặc `YYYY-MM-DD` → `vi-kheo-YYYYMMDD.<ext>`. */
 export function buildBackupFileName(date: string, ext: 'json' | 'csv'): string {
@@ -47,11 +55,59 @@ function pickTransaction(t: Transaction) {
     createdAt: t.createdAt,
     updatedAt: t.updatedAt,
     deletedAt: t.deletedAt ?? null,
+    // US09a: chỉ ghi khi khác mặc định để checksum của dữ liệu cũ không đổi.
+    ...(t.source === 'RECURRING' ? { source: t.source } : {}),
+    ...(t.recurringOccurrenceId ? { recurringOccurrenceId: t.recurringOccurrenceId } : {}),
   };
 }
 
 function pickBudget(b: MonthlyBudget) {
-  return { month: b.month, amount: b.amount, source: b.source, createdAt: b.createdAt, updatedAt: b.updatedAt };
+  return {
+    month: b.month,
+    amount: b.amount,
+    source: b.source,
+    createdAt: b.createdAt,
+    updatedAt: b.updatedAt,
+    ...(b.reserveFixedCosts ? { reserveFixedCosts: true } : {}),
+  };
+}
+
+function pickRule(r: RecurringRule) {
+  return {
+    id: r.id,
+    type: r.type,
+    amount: r.amount,
+    amountIsEstimate: r.amountIsEstimate,
+    categoryId: r.categoryId ?? null,
+    note: r.note ?? null,
+    frequency: r.frequency,
+    interval: r.interval,
+    startDate: r.startDate,
+    endDate: r.endDate ?? null,
+    maxOccurrences: r.maxOccurrences ?? null,
+    dayOfMonth: r.dayOfMonth ?? null,
+    postingMode: r.postingMode,
+    remindDaysBefore: r.remindDaysBefore,
+    isFixedCost: r.isFixedCost,
+    nextDueDate: r.nextDueDate ?? null,
+    generatedCount: r.generatedCount,
+    status: r.status,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  };
+}
+
+function pickOccurrence(o: RecurringOccurrence) {
+  return {
+    id: o.id,
+    ruleId: o.ruleId,
+    dueDate: o.dueDate,
+    expectedAmount: o.expectedAmount,
+    status: o.status,
+    transactionId: o.transactionId ?? null,
+    createdAt: o.createdAt,
+    updatedAt: o.updatedAt,
+  };
 }
 
 function pickSettings(s: Settings) {
@@ -71,6 +127,13 @@ export function serializeBackupData(data: BackupData): string {
     monthlyBudgets: data.monthlyBudgets.map(pickBudget),
     settings: pickSettings(data.settings),
     appMeta: { firstOpenDate: data.appMeta.firstOpenDate },
+    // US09a: chỉ có mặt khi dữ liệu có khoản định kỳ, nên file/checksum cũ không đổi.
+    ...(data.recurringRules && data.recurringRules.length > 0
+      ? { recurringRules: data.recurringRules.map(pickRule) }
+      : {}),
+    ...(data.recurringOccurrences && data.recurringOccurrences.length > 0
+      ? { recurringOccurrences: data.recurringOccurrences.map(pickOccurrence) }
+      : {}),
   });
 }
 
@@ -128,7 +191,9 @@ function isValidTransaction(v: unknown): boolean {
     isNullableStr(v.categoryId) &&
     (v.note === undefined || v.note === null || (isStr(v.note) && v.note.length <= MAX_NOTE_LENGTH)) &&
     isStr(v.date) && isStr(v.createdAt) && isStr(v.updatedAt) &&
-    (v.deletedAt === undefined || isNullableStr(v.deletedAt))
+    (v.deletedAt === undefined || isNullableStr(v.deletedAt)) &&
+    (v.source === undefined || (isStr(v.source) && TRANSACTION_SOURCES.includes(v.source))) &&
+    (v.recurringOccurrenceId === undefined || isNullableStr(v.recurringOccurrenceId))
   );
 }
 
@@ -138,6 +203,48 @@ function isValidBudget(v: unknown): boolean {
     isStr(v.month) && v.month !== '' &&
     isAmount(v.amount) &&
     isStr(v.source) && BUDGET_SOURCES.includes(v.source) &&
+    isStr(v.createdAt) && isStr(v.updatedAt) &&
+    (v.reserveFixedCosts === undefined || typeof v.reserveFixedCosts === 'boolean')
+  );
+}
+
+const isNullableInt = (v: unknown): v is number | null => v === null || (typeof v === 'number' && Number.isInteger(v));
+
+function isValidRule(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isStr(v.id) && v.id !== '' &&
+    isStr(v.type) && TRANSACTION_TYPES.includes(v.type) &&
+    isAmount(v.amount) &&
+    typeof v.amountIsEstimate === 'boolean' &&
+    (v.categoryId === undefined || isNullableStr(v.categoryId)) &&
+    (v.note === undefined || v.note === null || (isStr(v.note) && v.note.length <= MAX_NOTE_LENGTH)) &&
+    isStr(v.frequency) && FREQUENCIES.includes(v.frequency) &&
+    typeof v.interval === 'number' && Number.isInteger(v.interval) && v.interval >= 1 &&
+    isStr(v.startDate) &&
+    (v.endDate === undefined || isNullableStr(v.endDate)) &&
+    (v.maxOccurrences === undefined || (isNullableInt(v.maxOccurrences) && (v.maxOccurrences === null || v.maxOccurrences >= 1))) &&
+    (v.dayOfMonth === undefined || (isNullableInt(v.dayOfMonth) && (v.dayOfMonth === null || (v.dayOfMonth >= 1 && v.dayOfMonth <= 31)))) &&
+    isStr(v.postingMode) && POSTING_MODES.includes(v.postingMode) &&
+    typeof v.remindDaysBefore === 'number' && Number.isInteger(v.remindDaysBefore) &&
+    v.remindDaysBefore >= 0 && v.remindDaysBefore <= 7 &&
+    typeof v.isFixedCost === 'boolean' &&
+    (v.nextDueDate === undefined || isNullableStr(v.nextDueDate)) &&
+    typeof v.generatedCount === 'number' && Number.isInteger(v.generatedCount) && v.generatedCount >= 0 &&
+    isStr(v.status) && RULE_STATUSES.includes(v.status) &&
+    isStr(v.createdAt) && isStr(v.updatedAt)
+  );
+}
+
+function isValidOccurrence(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isStr(v.id) && v.id !== '' &&
+    isStr(v.ruleId) && v.ruleId !== '' &&
+    isStr(v.dueDate) &&
+    isAmount(v.expectedAmount) &&
+    isStr(v.status) && OCCURRENCE_STATUSES.includes(v.status) &&
+    (v.transactionId === undefined || isNullableStr(v.transactionId)) &&
     isStr(v.createdAt) && isStr(v.updatedAt)
   );
 }
@@ -159,7 +266,10 @@ function isValidData(v: unknown): v is BackupData {
     Array.isArray(v.transactions) && v.transactions.every(isValidTransaction) &&
     Array.isArray(v.monthlyBudgets) && v.monthlyBudgets.every(isValidBudget) &&
     isValidSettings(v.settings) &&
-    isObj(v.appMeta) && isStr(v.appMeta.firstOpenDate) && v.appMeta.firstOpenDate !== ''
+    isObj(v.appMeta) && isStr(v.appMeta.firstOpenDate) && v.appMeta.firstOpenDate !== '' &&
+    (v.recurringRules === undefined || (Array.isArray(v.recurringRules) && v.recurringRules.every(isValidRule))) &&
+    (v.recurringOccurrences === undefined ||
+      (Array.isArray(v.recurringOccurrences) && v.recurringOccurrences.every(isValidOccurrence)))
   );
 }
 

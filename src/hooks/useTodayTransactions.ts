@@ -6,11 +6,14 @@ import {
   type DailyAllowance,
   type MonthUsage,
 } from '@/logic/dailyAllowance';
+import { computeReservedFixedCosts } from '@/logic/reservedFixedCosts';
 import { sumByType } from '@/logic/sums';
 import { computeLoggingStreak, type LoggingStreak } from '@/logic/streak';
 import { getBudget, getPreviousBudget } from '@/storage/budgets';
+import { listOccurrencesInMonth, listPendingOccurrences, listRecurringRules } from '@/storage/recurring';
 import { listEntryDates, listTransactions } from '@/storage/transactions';
-import type { MonthlyBudget, Transaction } from '@/types';
+import type { PendingOccurrence } from '@/components/ConfirmRecurringSheet';
+import type { MonthlyBudget, RecurringOccurrence, RecurringRule, Transaction } from '@/types';
 import { daysInMonth, monthOf } from '@/utils/date';
 
 type HomeOk = {
@@ -23,6 +26,10 @@ type HomeOk = {
   /** Ngân sách tháng trước; chỉ đọc khi tháng này chưa có ngân sách (US21), ngược lại luôn `null`. */
   previousBudgetAmount: number | null;
   streak: LoggingStreak;
+  /** US09a: các kỳ định kỳ `PENDING` chờ xác nhận (rỗng nếu lỗi đọc). */
+  pendingOccurrences: PendingOccurrence[];
+  /** US09b: tổng dành sẵn cho khoản cố định; `null` khi `reserveFixedCosts` tắt. */
+  reservedSummary: { total: number; count: number } | null;
 };
 
 export type TodayTransactionsState =
@@ -50,6 +57,31 @@ async function readEntryDates(today: string): Promise<string[]> {
   }
 }
 
+async function readPendingOccurrences(): Promise<PendingOccurrence[]> {
+  try {
+    return (await listPendingOccurrences()) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+// US09b: quy tắc và kỳ trong tháng để tính tiền dành sẵn; lỗi đọc coi như không có (không làm hỏng Home).
+async function readReservation(month: string): Promise<{ rules: RecurringRule[]; occurrences: RecurringOccurrence[] }> {
+  let rules: RecurringRule[] = [];
+  let occurrences: RecurringOccurrence[] = [];
+  try {
+    rules = (await listRecurringRules()) ?? [];
+  } catch {
+    rules = [];
+  }
+  try {
+    occurrences = (await listOccurrencesInMonth(month)) ?? [];
+  } catch {
+    occurrences = [];
+  }
+  return { rules, occurrences };
+}
+
 // Đọc cả tháng của `today` và ngân sách tháng cùng lượt; lỗi ở một trong hai là lỗi đọc dữ liệu.
 async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }> {
   const month = monthOf(today);
@@ -61,6 +93,11 @@ async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }
     const previousBudgetAmount =
       budget === null ? await readPreviousBudgetAmount(month) : null;
     const entryDates = await readEntryDates(today);
+    const pendingOccurrences = await readPendingOccurrences();
+    // Chỉ đọc quy tắc khi ngân sách bật "Dành sẵn" (công thức 10.2); tắt thì giữ nguyên công thức cũ.
+    const reserved = budget?.reserveFixedCosts
+      ? computeReservedFixedCosts({ month, ...(await readReservation(month)) })
+      : null;
     // Khi trùng thời điểm, sort ổn định giữ thứ tự bản ghi SQLite trả về.
     const items = monthTransactions
       .filter((t) => t.date === today)
@@ -70,7 +107,14 @@ async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }
       items,
       totalExpense: sumByType(items, 'EXPENSE', today, today),
       budget,
-      allowance: computeDailyAllowance({ budget, transactions: monthTransactions, today }),
+      allowance: computeDailyAllowance({
+        budget,
+        transactions: monthTransactions,
+        today,
+        ...(reserved
+          ? { reservedAmount: reserved.total, reservedTodayTransactionIds: reserved.postedTodayFixedTxIds }
+          : {}),
+      }),
       monthUsage: budget
         ? computeMonthUsage({
             budget: budget.amount,
@@ -80,6 +124,8 @@ async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }
         : null,
       previousBudgetAmount,
       streak: computeLoggingStreak(entryDates, today),
+      pendingOccurrences,
+      reservedSummary: reserved ? { total: reserved.total, count: reserved.count } : null,
     };
   } catch {
     return { status: 'error' };
@@ -134,6 +180,8 @@ export function useTodayTransactions(today: string): TodayTransactionsState & { 
             monthUsage: loaded.monthUsage,
             previousBudgetAmount: loaded.previousBudgetAmount,
             streak: loaded.streak,
+            pendingOccurrences: loaded.pendingOccurrences,
+            reservedSummary: loaded.reservedSummary,
           }
         : { status: 'error' };
 
