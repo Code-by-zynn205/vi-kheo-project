@@ -51,6 +51,7 @@ export default function RootLayout() {
         <Stack.Screen name="about" />
         <Stack.Screen name="history" />
         <Stack.Screen name="backup" />
+        <Stack.Screen name="report-category" />
         <Stack.Screen name="delete-all-data" />
       </Stack>
     </BootstrapContext.Provider>

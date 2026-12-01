@@ -7,8 +7,9 @@ import {
   type MonthUsage,
 } from '@/logic/dailyAllowance';
 import { sumByType } from '@/logic/sums';
-import { getBudget } from '@/storage/budgets';
-import { listTransactions } from '@/storage/transactions';
+import { computeLoggingStreak, type LoggingStreak } from '@/logic/streak';
+import { getBudget, getPreviousBudget } from '@/storage/budgets';
+import { listEntryDates, listTransactions } from '@/storage/transactions';
 import type { MonthlyBudget, Transaction } from '@/types';
 import { daysInMonth, monthOf } from '@/utils/date';
 
@@ -19,6 +20,9 @@ type HomeOk = {
   budget: MonthlyBudget | null;
   allowance: DailyAllowance;
   monthUsage: MonthUsage | null;
+  /** Ngân sách tháng trước; chỉ đọc khi tháng này chưa có ngân sách (US21), ngược lại luôn `null`. */
+  previousBudgetAmount: number | null;
+  streak: LoggingStreak;
 };
 
 export type TodayTransactionsState =
@@ -29,6 +33,23 @@ export type TodayTransactionsState =
 // Kết quả đọc luôn kèm ngày của dữ liệu để không bao giờ ghép với `today` khác.
 type Loaded = (HomeOk & { date: string }) | { status: 'error'; date: string };
 
+async function readPreviousBudgetAmount(month: string): Promise<number | null> {
+  try {
+    const previous = await getPreviousBudget(month);
+    return previous?.amount ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function readEntryDates(today: string): Promise<string[]> {
+  try {
+    return (await listEntryDates('0000-01-01', today)) ?? [];
+  } catch {
+    return [];
+  }
+}
+
 // Đọc cả tháng của `today` và ngân sách tháng cùng lượt; lỗi ở một trong hai là lỗi đọc dữ liệu.
 async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }> {
   const month = monthOf(today);
@@ -36,6 +57,10 @@ async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }
   const monthEnd = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
   try {
     const [monthTransactions, budget] = await Promise.all([listTransactions(monthStart, monthEnd), getBudget(month)]);
+    // Gợi ý "Tháng trước bạn đặt…" và chuỗi ghi chép là phần phụ: lỗi đọc chúng không làm hỏng màn Home.
+    const previousBudgetAmount =
+      budget === null ? await readPreviousBudgetAmount(month) : null;
+    const entryDates = await readEntryDates(today);
     // Khi trùng thời điểm, sort ổn định giữ thứ tự bản ghi SQLite trả về.
     const items = monthTransactions
       .filter((t) => t.date === today)
@@ -53,6 +78,8 @@ async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }
             spentThisMonth: sumByType(monthTransactions, 'EXPENSE', monthStart, monthEnd),
           })
         : null,
+      previousBudgetAmount,
+      streak: computeLoggingStreak(entryDates, today),
     };
   } catch {
     return { status: 'error' };
@@ -105,6 +132,8 @@ export function useTodayTransactions(today: string): TodayTransactionsState & { 
             budget: loaded.budget,
             allowance: loaded.allowance,
             monthUsage: loaded.monthUsage,
+            previousBudgetAmount: loaded.previousBudgetAmount,
+            streak: loaded.streak,
           }
         : { status: 'error' };
 

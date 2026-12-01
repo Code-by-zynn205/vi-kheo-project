@@ -125,6 +125,8 @@ const { Focus, useRouter } = jest.requireMock('expo-router');
 const router = useRouter();
 const monthDates = ['2026-11-01', '2026-11-30'];
 const weekDates = ['2026-11-16', '2026-11-22'];
+// US25: chế độ Tháng đọc thêm tháng liền trước (prevMonthRange.from) để tính so sánh; Tuần vẫn đọc đúng tuần.
+const monthReads = ['2026-10-01', '2026-11-30'];
 const tc18 = [
   { id: 'an_uong', name: 'Ăn uống', amount: 757_000, display: '757.000đ', percent: 48 },
   { id: 'nha_tro', name: 'Nhà trọ & Điện nước', amount: 505_000, display: '505.000đ', percent: 32 },
@@ -253,7 +255,7 @@ test('TC18 / AC1, AC3–AC5: báo cáo tháng mặc định, năm cung theo số
   for (const label of ['Tuần này', 'Tháng này']) {
     expect(Number.parseFloat(control(label).style.minHeight)).toBeGreaterThanOrEqual(48);
   }
-  expect(readRanges()).toEqual([monthDates]);
+  expect(readRanges()).toEqual([monthReads]);
   expect(text('01/11 – 30/11')).toBeDefined();
   expectTotal('1.577.000đ');
   expect(displayRows()).toEqual(expectedRows(tc18));
@@ -293,7 +295,7 @@ test.each([16, 19, 22])('TC19 / AC2 / Focus 1: ngày %i/11 cùng tuần thứ Ha
   await press('Tuần này');
 
   expect(control('Tuần này').getAttribute('aria-pressed')).toBe('true');
-  expect(readRanges()).toEqual([monthDates, weekDates]);
+  expect(readRanges()).toEqual([monthReads, weekDates]);
   expect(text('16/11 – 22/11')).toBeDefined();
   expectTotal('50.000đ');
   expect(displayRows()).toEqual(expectedRows(tc19));
@@ -308,7 +310,7 @@ test('đổi ngày qua nửa đêm tự đọc phạm vi tháng mới và giữ 
   expectTotal('10.000đ');
   await act(async () => jest.advanceTimersByTime(1_100));
 
-  expect(readRanges()).toEqual([monthDates, ['2026-12-01', '2026-12-31']]);
+  expect(readRanges()).toEqual([monthReads, ['2026-11-01', '2026-12-31']]);
   expect(text('01/12 – 31/12')).toBeDefined();
   expect(text('01/11 – 30/11')).toBeUndefined();
   expectTotal('20.000đ');
@@ -316,7 +318,7 @@ test('đổi ngày qua nửa đêm tự đọc phạm vi tháng mới và giữ 
 
 test.each([
   ['tuần', true, weekDates],
-  ['tháng', false, monthDates],
+  ['tháng', false, monthReads],
 ])('TC20 / AC6: %s trống hiện đúng chữ và nút ghi khoản chi', async (period, withIncome, dates) => {
   if (withIncome) await income(1_200_000);
   await open();
@@ -402,7 +404,7 @@ test('Focus 4: lần đọc tháng đầu trả muộn sau tuần, kết quả t
 
   await finishMonth();
 
-  expect(readRanges()).toEqual([monthDates, weekDates]);
+  expect(readRanges()).toEqual([monthReads, weekDates]);
   expect(text('16/11 – 22/11')).toBeDefined();
   expectTotal('30.000đ');
   expect(displayRows()).toEqual([['Ăn uống', '100%', '30.000đ']]);
@@ -422,7 +424,7 @@ test('Focus 4: tháng → tuần → tháng, chỉ nhận lần đọc tháng m�
   await finishWeek();
   await finishOldMonth();
 
-  expect(readRanges()).toEqual([monthDates, weekDates, monthDates]);
+  expect(readRanges()).toEqual([monthReads, weekDates, monthReads]);
   expect(text('01/11 – 30/11')).toBeDefined();
   expectTotal('129.000đ');
   expect(displayRows()).toEqual([['Khác', '77%', '99.000đ'], ['Ăn uống', '23%', '30.000đ']]);
@@ -437,16 +439,16 @@ test('quay lại focus cập nhật khoản thêm và khoản xoá, giữ bộ l
   await open(false);
   await expense('di_chuyen', 20_000);
   await deleteTransaction(oldId);
-  expect(readRanges()).toEqual([monthDates, weekDates]);
+  expect(readRanges()).toEqual([monthReads, weekDates]);
   await open();
 
-  expect(readRanges()).toEqual([monthDates, weekDates, weekDates]);
+  expect(readRanges()).toEqual([monthReads, weekDates, weekDates]);
   expect(control('Tuần này').getAttribute('aria-pressed')).toBe('true');
   expectTotal('20.000đ');
   expect(displayRows()).toEqual([['Di chuyển', '100%', '20.000đ']]);
 });
 
-test('Focus 5: khung 360px, sáu hàng hai dòng, màu đi cùng tên và số, hàng không bấm được', async () => {
+test('Focus 5: khung 360px, sáu hàng hai dòng, màu đi cùng tên và số, hàng bấm được mở chi tiết (US25 AC4)', async () => {
   const allRows = [...tc18, { id: 'khac', name: 'Khác', amount: 1_000, display: '1.000đ', percent: 0 }];
   for (const row of allRows) await expense(row.id, row.amount);
   await open();
@@ -454,10 +456,10 @@ test('Focus 5: khung 360px, sáu hàng hai dòng, màu đi cùng tên và số, 
   expect(container.style.width).toBe('360px');
   expect(displayRows()).toEqual(expectedRows(allRows));
   expect([...container.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')))
-    .toEqual(['Tuần này', 'Tháng này']);
+    .toEqual(['Tuần này', 'Tháng này', 'Kỳ trước', 'Kỳ sau', ...allRows.map((row) => row.name)]);
   const rows = rowElements();
   expect(rows).toHaveLength(6);
-  const card = rows[0].parentElement;
+  const card = rows[0].closest('button').parentElement;
   expect(card.style.padding).toBe(`${spacing.card}px`);
   expect(card.parentElement.style.paddingLeft).toBe(`${spacing.page}px`);
   expect(card.parentElement.style.paddingRight).toBe(`${spacing.page}px`);
@@ -487,8 +489,10 @@ test('Focus 5: khung 360px, sáu hàng hai dòng, màu đi cùng tên và số, 
     expect(bar.getAttribute('aria-valuenow')).toBe(String(expected.percent));
     expect(bar.firstElementChild.style.width).toBe(`${expected.percent}%`);
     expect(bar.firstElementChild.style.backgroundColor).toBe(token.style.backgroundColor);
-    expect(row.closest('button, a, [role="button"], [tabindex]')).toBeNull();
-    expect(row.querySelector('button, a, [role="button"], [tabindex]')).toBeNull();
+    const pressable = row.closest('button');
+    expect(pressable.getAttribute('aria-label')).toBe(expected.name);
+    expect(Number.parseFloat(pressable.style.minHeight)).toBeGreaterThanOrEqual(48);
+    expect(row.querySelector('button')).toBeNull();
   }
 });
 
@@ -502,7 +506,7 @@ test('lỗi SQL thực hiện truy vấn khi bảng tạm không tồn tại, Th
   await db.execAsync('ALTER TABLE temporarily_unavailable RENAME TO transactions');
   await press('Thử lại');
 
-  expect(readRanges()).toEqual([monthDates, monthDates]);
+  expect(readRanges()).toEqual([monthReads, monthReads]);
   expect(text('Không tải được báo cáo.')).toBeUndefined();
   expect(control('Thử lại')).toBeNull();
   expectTotal('30.000đ');

@@ -38,7 +38,7 @@ export interface DailyAllowance {
   status: DailyAllowanceStatus;
   dayLimit: number | null; // null với NO_BUDGET và OUT_OF_BUDGET
   remainingToday: number | null; // null với NO_BUDGET; 0 với OUT_OF_BUDGET; âm với OVER
-  overBy: number; // > 0 chỉ khi status === 'OVER', ngược lại 0
+  overBy: number; // > 0 khi 'OVER', hoặc 'OUT_OF_BUDGET' đã vượt ngân sách tháng (Q17); ngược lại 0
 }
 
 export interface MonthUsageInput {
@@ -76,14 +76,24 @@ export function computeDailyAllowance(input: DailyAllowanceInput): DailyAllowanc
   });
 
   if (fundAtStartOfDay <= 0) {
-    return { status: 'OUT_OF_BUDGET', dayLimit: null, remainingToday: 0, overBy: 0 };
+    // Q17: phần vượt ngân sách tháng = quỹ âm đầu ngày + chi hôm nay.
+    return {
+      status: 'OUT_OF_BUDGET',
+      dayLimit: null,
+      remainingToday: 0,
+      overBy: Math.max(0, -fundAtStartOfDay + spentToday),
+    };
   }
 
   const remainingToday = dayLimit - spentToday;
-  // So sánh số nguyên để tránh sai số dấu phẩy động. dayLimit === 0 quy ước tỷ lệ = 1 → WARNING.
+  // Q18: dayLimit === 0 mà đã chi hôm nay → OVER; chưa chi → WARNING (tỷ lệ quy ước = 1).
   if (dayLimit === 0) {
-    return { status: 'WARNING', dayLimit, remainingToday, overBy: 0 };
+    if (spentToday > 0) {
+      return { status: 'OVER', dayLimit: 0, remainingToday: -spentToday, overBy: spentToday };
+    }
+    return { status: 'WARNING', dayLimit: 0, remainingToday: 0, overBy: 0 };
   }
+  // So sánh số nguyên để tránh sai số dấu phẩy động.
   if (spentToday * 10 < dayLimit * 7) {
     return { status: 'SAFE', dayLimit, remainingToday, overBy: 0 };
   }

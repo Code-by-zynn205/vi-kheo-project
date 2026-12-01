@@ -4,6 +4,7 @@ import { ensureAppMeta } from '@/storage/appMeta';
 import { initStorage } from '@/storage/db';
 import { openAppDb } from '@/storage/openAppDb';
 import { getSettings } from '@/storage/settings';
+import { purgeDeletedTransactions } from '@/storage/transactions';
 import { toLocalDate } from '@/utils/date';
 import type { BootstrapState } from './BootstrapContext';
 
@@ -23,6 +24,12 @@ export function useAppBootstrap(): BootstrapState {
       try {
         const db = await openAppDb();
         await initStorage(db);
+        try {
+          // US21 (BR-91): dọn khoản xoá mềm quá 30 ngày; best-effort, không bao giờ chặn khởi động.
+          await purgeDeletedTransactions(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString());
+        } catch {
+          // bỏ qua
+        }
         await ensureAppMeta(toLocalDate(new Date()));
         const settings = await getSettings();
         if (!cancelled) {

@@ -96,6 +96,10 @@ tỷ lệ < 0,7                              → SAFE
 tỷ lệ > 1                                → OVER   (hiển thị "Đã vượt <số tiền>")
 ```
 
+**Quy tắc bổ sung** *(US21, thêm 01/12/2026)*
+- **Q17 — `OUT_OF_BUDGET` có `overBy`:** `overBy = max(0, −Quỹ còn lại đầu ngày + Tổng chi hôm nay)`; `dayLimit = null`, `remainingToday = 0`. Quỹ đúng 0 và chưa chi hôm nay → `overBy = 0`.
+- **Q18 — Hạn mức hôm nay = 0 với quỹ > 0:** nếu Tổng chi hôm nay > 0 → `OVER` (`dayLimit = 0`, `remainingToday = −chi hôm nay`, `overBy = chi hôm nay`); nếu chưa chi → `WARNING` (`remainingToday = 0`, `overBy = 0`).
+
 **Quy tắc đi kèm**
 - Khoản thu (US07) cộng vào quỹ của tháng nó được ghi. *(Chờ PO chốt.)*
 - Sang tháng mới chưa đặt ngân sách → `NO_BUDGET`; `BudgetScreen` gợi ý số tiền tháng trước. *(Chờ PO chốt.)*
@@ -118,13 +122,15 @@ Tháng 11/2026 có 30 ngày, tháng 2/2027 có 28 ngày.
 | 2 | 3.000.000 | 0 | 01/11 | 0 | 47.000 | 100.000 | 53.000 | SAFE |
 | 3 | 3.000.000 | 0 | 16/11 | 1.800.000 | 60.000 | 80.000 | 20.000 | WARNING |
 | 4 | 3.000.000 | 0 | 16/11 | 1.800.000 | 95.000 | 80.000 | −15.000 | OVER |
-| 5 | 3.000.000 | 0 | 25/11 | 3.100.000 | 0 | — | 0 | OUT_OF_BUDGET |
+| 5 | 3.000.000 | 0 | 25/11 | 3.100.000 | 0 | — | 0 | OUT_OF_BUDGET, `overBy` = 100.000 *(Q17)* |
+| 5+ | 3.000.000 | 0 | 25/11 | 3.100.000 | 30.000 | — | 0 | OUT_OF_BUDGET, `overBy` = 130.000 *(Q17)* |
 | 6 | 2.500.000 | 0 | 10/11 | 700.000 | 0 | 85.000 *(85.714 làm tròn xuống)* | 85.000 | SAFE |
 | 7 | 2.500.000 | 1.200.000 | 16/11 | 2.000.000 | 0 | 113.000 *(113.333 làm tròn xuống)* | 113.000 | SAFE |
 | 8 | 3.000.000 | 0 | 30/11 | 2.950.000 | 0 | 50.000 | 50.000 | SAFE |
 | 9 | 2.800.000 | 0 | 01/02/2027 | 0 | 0 | 100.000 | 100.000 | SAFE |
 | 10 | *(chưa đặt)* | 0 | 01/12 | 0 | 0 | — | — | NO_BUDGET |
 | 11 | 3.000.000 | 0 | 02/11 | 2.990.000 *(chi ngày 01/11, đặt ngân sách muộn)* | 0 | 0 *(10.000 ÷ 29 = 344, làm tròn xuống)* | 0 | WARNING |
+| 17 | 3.000.000 | 0 | 02/11 | 2.990.000 | 20.000 | 0 | −20.000 | OVER, `overBy` = 20.000 *(Q18)* |
 
 Test nhập liệu và sửa/xoá:
 
