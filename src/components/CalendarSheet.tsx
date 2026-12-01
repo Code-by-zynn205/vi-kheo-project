@@ -50,7 +50,7 @@ export function CalendarSheet({ visible, selectedDate, minDate, maxDate, onSelec
 
           <View style={styles.monthRow}>
             <Pressable
-              onPress={() => setDisplayMonth((month) => shiftMonth(month, -1))}
+              onPress={() => setDisplayMonth((month) => (canStepPrevMonth(month, minDate) ? shiftMonth(month, -1) : month))}
               disabled={!canPrevMonth}
               style={styles.monthArrow}
               accessibilityRole="button"
@@ -63,7 +63,7 @@ export function CalendarSheet({ visible, selectedDate, minDate, maxDate, onSelec
               {`Tháng ${formatMonthYear(displayMonth)}`}
             </Text>
             <Pressable
-              onPress={() => setDisplayMonth((month) => shiftMonth(month, 1))}
+              onPress={() => setDisplayMonth((month) => (canStepNextMonth(month, maxDate) ? shiftMonth(month, 1) : month))}
               disabled={!canNextMonth}
               style={styles.monthArrow}
               accessibilityRole="button"
