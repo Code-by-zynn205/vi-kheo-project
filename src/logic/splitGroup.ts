@@ -74,11 +74,20 @@ export function computePercentShares(
 
   const unit = totalAmount >= ROUND_UNIT ? ROUND_UNIT : 1;
   const rounded = entries.map((e) => {
-    // `+ 1e-6` triệt sai số số thực (vd. 0.1 + 0.2) trước khi làm tròn xuống.
-    const exact = Math.floor((totalAmount * e.percent) / 100 + 1e-6);
+    // Chia theo `sum` (không phải 100) để tổng trước khi làm tròn <= totalAmount, nên phần dư không bao giờ âm
+    // dù tổng phần trăm lệch trong dung sai. `+ 1e-9` chỉ triệt sai số số thực (vd. 0.1 + 0.2).
+    const exact = Math.floor((totalAmount * e.percent) / sum + 1e-9);
     return { memberId: e.memberId, percent: e.percent, shareAmount: Math.floor(exact / unit) * unit };
   });
-  const remainder = totalAmount - rounded.reduce((acc, r) => acc + r.shareAmount, 0);
+  let remainder = totalAmount - rounded.reduce((acc, r) => acc + r.shareAmount, 0);
+  // Chốt chặn cuối: nếu sai số dấu phẩy động vẫn làm tràn, trừ phần vượt từ phần lớn nhất (mọi phần luôn >= 0).
+  while (remainder < 0) {
+    const largest = rounded.reduce((best, r) => (r.shareAmount > best.shareAmount ? r : best), rounded[0]);
+    if (largest.shareAmount <= 0) break;
+    const cut = Math.min(largest.shareAmount, -remainder);
+    largest.shareAmount -= cut;
+    remainder += cut;
+  }
   const recipient = remainderRecipient(
     rounded.map((r) => r.memberId),
     payerMemberId,
