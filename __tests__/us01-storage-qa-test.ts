@@ -3,6 +3,7 @@ import { createTransaction } from '@/logic/createTransaction';
 import { loadTodayData } from '@/logic/loadTodayData';
 import { ensureAppMeta } from '@/storage/appMeta';
 import { initStorage } from '@/storage/db';
+import { CURRENT_SCHEMA_VERSION } from '@/storage/migrations';
 import { getSettings } from '@/storage/settings';
 import { listTransactions, saveTransaction } from '@/storage/transactions';
 import { formatDayHeader, toLocalDate } from '@/utils/date';
@@ -43,7 +44,7 @@ describe('US01 qua SQLite thật (sql.js)', () => {
 
   test('AC2/AC6/AC10/AC14/AC18: khởi tạo, nhập ba khoản, đọc theo thứ tự mới nhất và tính tổng', async () => {
     const installId = jest.fn(() => 'first-install');
-    const meta = { installId: 'first-install', firstOpenDate: today, schemaVersion: 4 };
+    const meta = { installId: 'first-install', firstOpenDate: today, schemaVersion: CURRENT_SCHEMA_VERSION };
     expect(await ensureAppMeta(toLocalDate(localTime(8)), installId)).toStrictEqual(meta);
     expect(await getSettings()).toStrictEqual(defaults);
     expect(await loadTodayData(listTransactions, today)).toStrictEqual({ status: 'ok', items: [], totalExpense: 0 });

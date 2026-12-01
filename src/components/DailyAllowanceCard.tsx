@@ -13,6 +13,8 @@ interface DailyAllowanceCardProps {
   monthUsage?: MonthUsage | null;
   /** Ngân sách tháng trước (US21): chỉ dùng làm gợi ý khi `NO_BUDGET`. */
   previousBudgetAmount?: number | null;
+  /** US09b: khi có và `total > 0`, hiện dòng "Đang dành sẵn ..." cho khoản cố định chưa chi. */
+  reservedSummary?: { total: number; count: number } | null;
   onSetBudget: () => void;
 }
 
@@ -47,6 +49,7 @@ export function DailyAllowanceCard({
   allowance,
   monthUsage = null,
   previousBudgetAmount = null,
+  reservedSummary = null,
   onSetBudget,
 }: DailyAllowanceCardProps) {
   if (!allowance || allowance.status === 'NO_BUDGET') {
@@ -75,6 +78,9 @@ export function DailyAllowanceCard({
         {heroText}
       </Text>
       {sub !== null ? <Text style={styles.subLine}>{sub}</Text> : null}
+      {reservedSummary && reservedSummary.total > 0 ? (
+        <Text style={styles.subLine}>{`Đang dành sẵn ${formatMoney(reservedSummary.total)} cho ${reservedSummary.count} khoản cố định`}</Text>
+      ) : null}
       {monthUsage !== null ? (
         <View style={styles.usage}>
           <ProgressBar percent={monthUsage.percent} tone={tone} />

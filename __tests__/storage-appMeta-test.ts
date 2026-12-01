@@ -1,5 +1,6 @@
 import { ensureAppMeta } from '@/storage/appMeta';
 import { initStorage } from '@/storage/db';
+import { CURRENT_SCHEMA_VERSION } from '@/storage/migrations';
 import { getSettings, updateSettings } from '@/storage/settings';
 import { makeTestDb } from './helpers/sqljsDb';
 
@@ -14,15 +15,16 @@ afterEach(() => db.close());
 
 test('AC18: lưu installId và ngày mở đầu tiên, đọc schemaVersion từ SQLite', async () => {
   const first = await ensureAppMeta('2026-11-26', () => 'install-1');
-  expect(first).toEqual({ installId: 'install-1', firstOpenDate: '2026-11-26', schemaVersion: 4 });
+  expect(first).toEqual({ installId: 'install-1', firstOpenDate: '2026-11-26', schemaVersion: CURRENT_SCHEMA_VERSION });
 
   await initStorage(db);
   const newId = jest.fn(() => 'install-2');
   expect(await ensureAppMeta('2026-11-27', newId)).toEqual(first);
   expect(newId).not.toHaveBeenCalled();
 
-  await db.execAsync('PRAGMA user_version = 5');
-  expect(await ensureAppMeta('2026-11-28', newId)).toEqual({ ...first, schemaVersion: 5 });
+  const nextVersion = CURRENT_SCHEMA_VERSION + 1;
+  await db.execAsync(`PRAGMA user_version = ${nextVersion}`);
+  expect(await ensureAppMeta('2026-11-28', newId)).toEqual({ ...first, schemaVersion: nextVersion });
 });
 
 test('hai lời gọi đồng thời cùng nhận bản ghi cài đặt đã lưu', async () => {

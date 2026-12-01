@@ -15,5 +15,7 @@ export async function deleteAllData(): Promise<void> {
     await db.runAsync('DELETE FROM backup_records');
     await db.runAsync('DELETE FROM transaction_tags');
     await db.runAsync('DELETE FROM tags');
+    await db.runAsync('DELETE FROM recurring_occurrences');
+    await db.runAsync('DELETE FROM recurring_rules');
   });
 }

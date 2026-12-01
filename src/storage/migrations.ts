@@ -58,8 +58,52 @@ const migrateV2ToV3 = `
   PRAGMA user_version = 3;
 `;
 
-// US24 (E08): nhãn và liên kết giao dịch–nhãn. Chỉ thêm bảng/chỉ mục, giữ nguyên dữ liệu v1–v3.
+// US09a + US09b: quy tắc / lần phát sinh định kỳ, nguồn giao dịch, dành sẵn khoản cố định. Chỉ thêm bảng/cột.
 const migrateV3ToV4 = `
+  CREATE TABLE IF NOT EXISTS recurring_rules (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL CHECK (type IN ('EXPENSE', 'INCOME')),
+    amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999),
+    amount_is_estimate INTEGER NOT NULL DEFAULT 0,
+    category_id TEXT,
+    note TEXT CHECK (note IS NULL OR length(note) <= 100),
+    frequency TEXT NOT NULL CHECK (frequency IN ('DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY', 'YEARLY')),
+    interval INTEGER NOT NULL DEFAULT 1 CHECK (interval >= 1),
+    start_date TEXT NOT NULL,
+    end_date TEXT,
+    max_occurrences INTEGER CHECK (max_occurrences IS NULL OR max_occurrences >= 1),
+    day_of_month INTEGER CHECK (day_of_month IS NULL OR day_of_month BETWEEN 1 AND 31),
+    posting_mode TEXT NOT NULL DEFAULT 'CONFIRM' CHECK (posting_mode IN ('CONFIRM', 'AUTO')),
+    remind_days_before INTEGER NOT NULL DEFAULT 0 CHECK (remind_days_before BETWEEN 0 AND 7),
+    is_fixed_cost INTEGER NOT NULL DEFAULT 0,
+    next_due_date TEXT,
+    generated_count INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'PAUSED', 'ENDED')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS recurring_occurrences (
+    id TEXT PRIMARY KEY,
+    rule_id TEXT NOT NULL,
+    due_date TEXT NOT NULL,
+    expected_amount INTEGER NOT NULL CHECK (expected_amount BETWEEN 1 AND 99999999),
+    status TEXT NOT NULL CHECK (status IN ('PENDING', 'POSTED', 'SKIPPED')),
+    transaction_id TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(rule_id, due_date)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_recurring_occ_status ON recurring_occurrences(status, due_date);
+  ALTER TABLE transactions ADD COLUMN source TEXT NOT NULL DEFAULT 'MANUAL';
+  ALTER TABLE transactions ADD COLUMN recurring_occurrence_id TEXT;
+  ALTER TABLE monthly_budgets ADD COLUMN reserve_fixed_costs INTEGER NOT NULL DEFAULT 0;
+  PRAGMA user_version = 4;
+`;
+
+// US24 (E08): nhãn và liên kết giao dịch–nhãn. Chỉ thêm bảng/chỉ mục, giữ nguyên dữ liệu v1–v4.
+const migrateV4ToV5 = `
   CREATE TABLE IF NOT EXISTS tags (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 20),
@@ -75,10 +119,10 @@ const migrateV3ToV4 = `
   );
 
   CREATE INDEX IF NOT EXISTS idx_transaction_tags_tag ON transaction_tags(tag_id);
-  PRAGMA user_version = 4;
+  PRAGMA user_version = 5;
 `;
 
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 const pendingMigrations = new WeakMap<SqlDb, Promise<void>>();
 
@@ -102,7 +146,11 @@ export function migrate(db: SqlDb): Promise<void> {
       await db.execAsync(migrateV2ToV3);
       current = 3;
     }
-    if (current === 3) await db.execAsync(migrateV3ToV4);
+    if (current === 3) {
+      await db.execAsync(migrateV3ToV4);
+      current = 4;
+    }
+    if (current === 4) await db.execAsync(migrateV4ToV5);
   }).finally(() => pendingMigrations.delete(db));
 
   pendingMigrations.set(db, migration);

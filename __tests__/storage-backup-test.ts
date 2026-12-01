@@ -408,8 +408,12 @@ describe('migration v1 → v2 → v3 giữ dữ liệu', () => {
   }
 
   const snapshot = async (target: TestDb) => ({
-    transactions: await target.getAllAsync('SELECT * FROM transactions ORDER BY id'),
-    budgets: await target.getAllAsync('SELECT * FROM monthly_budgets'),
+    // Chỉ các cột có từ schema v1: v4 thêm cột mới (source, recurring_occurrence_id, reserve_fixed_costs).
+    transactions: await target.getAllAsync(
+      `SELECT id, type, amount, category_id, note, date, created_at, updated_at, deleted_at
+       FROM transactions ORDER BY id`,
+    ),
+    budgets: await target.getAllAsync('SELECT month, amount, source, created_at, updated_at FROM monthly_budgets'),
     appMeta: await target.getAllAsync('SELECT * FROM app_meta'),
   });
 
@@ -422,7 +426,7 @@ describe('migration v1 → v2 → v3 giữ dữ liệu', () => {
     await migrate(legacy);
     await initStorage(legacy);
 
-    expect(await legacy.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
+    expect(await legacy.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
     expect(await snapshot(legacy)).toEqual(before);
     expect(await legacy.getFirstAsync('SELECT * FROM settings')).toEqual({
       id: 1, reminder_enabled: 1, reminder_time: '20:30', week_starts_on: 'MONDAY',
@@ -444,7 +448,7 @@ describe('migration v1 → v2 → v3 giữ dữ liệu', () => {
 
     await migrate(legacy);
 
-    expect(await legacy.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
+    expect(await legacy.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
     expect(await snapshot(legacy)).toEqual(before);
     expect(await legacy.getFirstAsync('SELECT reminder_invite_shown_at FROM settings')).toEqual({ reminder_invite_shown_at: MID });
 

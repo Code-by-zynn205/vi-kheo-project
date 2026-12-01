@@ -1,4 +1,4 @@
-import { computeDailyAllowance, computeMonthUsage } from '@/logic/dailyAllowance';
+import { computeDailyAllowance, computeDayLimit, computeMonthUsage } from '@/logic/dailyAllowance';
 import type { MonthlyBudget, Transaction, TransactionType } from '@/types';
 
 // Số liệu lấy đúng từ budget-logic §4.4 (tháng 11/2026 có 30 ngày, tháng 2/2027 có 28 ngày).
@@ -345,5 +345,118 @@ describe('computeMonthUsage (Q19 đề xuất + Review Focus #4)', () => {
 
   test('chưa chi gì → percent 0', () => {
     expect(computeMonthUsage({ budget: 3_000_000, incomeThisMonth: 0, spentThisMonth: 0 }).percent).toBe(0);
+  });
+});
+
+describe('US09b — reservedAmount & reservedTodayTransactionIds (công thức 10.2)', () => {
+  const nov = (amount: number) => budgetOf(amount, '2026-11');
+
+  test('computeDayLimit: reservedAmount mặc định 0 → kết quả y hệt R1; có reservedAmount thì trừ vào quỹ đầu ngày', () => {
+    const base = { budget: 3_000_000, incomeThisMonth: 0, spentBeforeToday: 0, today: '2026-11-01' };
+    expect(computeDayLimit(base)).toStrictEqual({ fundAtStartOfDay: 3_000_000, daysLeft: 30, dayLimit: 100_000 });
+    expect(computeDayLimit({ ...base, reservedAmount: 0 })).toStrictEqual(computeDayLimit(base));
+    expect(computeDayLimit({ ...base, reservedAmount: 1_200_000 })).toStrictEqual({
+      fundAtStartOfDay: 1_800_000, daysLeft: 30, dayLimit: 60_000,
+    });
+    expect(computeDayLimit({ ...base, reservedAmount: 3_500_000 })).toStrictEqual({
+      fundAtStartOfDay: -500_000, daysLeft: 30, dayLimit: 0,
+    });
+  });
+
+  test('TC21: reservedAmount 1.200.000 → hạn mức 60.000, còn 60.000, SAFE', () => {
+    expect(
+      computeDailyAllowance({ budget: nov(3_000_000), transactions: [], today: '2026-11-01', reservedAmount: 1_200_000 }),
+    ).toStrictEqual({ status: 'SAFE', dayLimit: 60_000, remainingToday: 60_000, overBy: 0 });
+  });
+
+  test('TC23: reservedAmount = 0 hoặc bỏ trống → TC1 (100.000)', () => {
+    const expected = { status: 'SAFE', dayLimit: 100_000, remainingToday: 100_000, overBy: 0 };
+    expect(computeDailyAllowance({ budget: nov(3_000_000), transactions: [], today: '2026-11-01', reservedAmount: 0 })).toStrictEqual(expected);
+    expect(computeDailyAllowance({ budget: nov(3_000_000), transactions: [], today: '2026-11-01' })).toStrictEqual(expected);
+  });
+
+  test('chi hôm nay tính trên hạn mức đã trừ dành sẵn: chi 47.000 trên 60.000 → còn 13.000, WARNING (tỷ lệ 0,78)', () => {
+    expect(
+      computeDailyAllowance({
+        budget: nov(3_000_000), transactions: [expense(47_000, '2026-11-01')], today: '2026-11-01', reservedAmount: 1_200_000,
+      }),
+    ).toStrictEqual({ status: 'WARNING', dayLimit: 60_000, remainingToday: 13_000, overBy: 0 });
+  });
+
+  test('dành sẵn ≥ quỹ → OUT_OF_BUDGET với dayLimit null, remainingToday 0', () => {
+    expect(
+      computeDailyAllowance({ budget: nov(3_000_000), transactions: [], today: '2026-11-01', reservedAmount: 3_000_000 }),
+    ).toStrictEqual({ status: 'OUT_OF_BUDGET', dayLimit: null, remainingToday: 0, overBy: 0 });
+  });
+
+  test('NO_BUDGET không bị ảnh hưởng bởi reservedAmount', () => {
+    expect(computeDailyAllowance({ budget: null, transactions: [], today: '2026-11-01', reservedAmount: 1_200_000 })).toStrictEqual({
+      status: 'NO_BUDGET', dayLimit: null, remainingToday: null, overBy: 0,
+    });
+  });
+
+  describe('reservedTodayTransactionIds (TC22)', () => {
+    const before = [1, 2, 3, 4].map((d) => ({ ...expense(60_000, `2026-11-0${d}`) }));
+    const rent = { ...expense(1_200_000, '2026-11-05'), id: 'rent-tx' };
+
+    test('khoản cố định POSTED hôm nay được tính vào quỹ đã ra đầu ngày → hạn mức 05/11 vẫn 60.000, không OVER', () => {
+      expect(
+        computeDailyAllowance({
+          budget: nov(3_000_000), transactions: [...before, rent], today: '2026-11-05',
+          reservedAmount: 0, reservedTodayTransactionIds: new Set(['rent-tx']),
+        }),
+      ).toStrictEqual({ status: 'SAFE', dayLimit: 60_000, remainingToday: 60_000, overBy: 0 });
+    });
+
+    test('không truyền tập id → khoản trọ bị coi là chi hôm nay (hành vi R1, không đổi)', () => {
+      const result = computeDailyAllowance({
+        budget: nov(3_000_000), transactions: [...before, rent], today: '2026-11-05', reservedAmount: 0,
+      });
+      expect(result.status).toBe('OVER');
+      expect(result.dayLimit).toBe(106_000);
+    });
+
+    test('tập id rỗng hoặc id không khớp giao dịch nào → như không truyền', () => {
+      const input = { budget: nov(3_000_000), transactions: [...before, rent], today: '2026-11-05' };
+      const plain = computeDailyAllowance(input);
+      expect(computeDailyAllowance({ ...input, reservedTodayTransactionIds: new Set() })).toStrictEqual(plain);
+      expect(computeDailyAllowance({ ...input, reservedTodayTransactionIds: new Set(['khong-co']) })).toStrictEqual(plain);
+    });
+
+    test('chỉ áp dụng cho khoản chi có date = hôm nay: khoản ngày trước đã nằm trong chi trước hôm nay', () => {
+      const result = computeDailyAllowance({
+        budget: nov(3_000_000),
+        transactions: [...before, { ...rent, date: '2026-11-04' }],
+        today: '2026-11-05',
+        reservedAmount: 0,
+        reservedTodayTransactionIds: new Set(['rent-tx']),
+      });
+      const plain = computeDailyAllowance({
+        budget: nov(3_000_000), transactions: [...before, { ...rent, date: '2026-11-04' }], today: '2026-11-05',
+      });
+      expect(result).toStrictEqual(plain);
+    });
+
+    test('bỏ qua khoản đã xoá mềm và khoản thu có id trong tập', () => {
+      const deleted = { ...rent, deletedAt: '2026-11-05T05:00:00.000Z' };
+      const incomeTx = { ...income(500_000, '2026-11-05'), id: 'rent-tx' };
+      const base = { budget: nov(3_000_000), today: '2026-11-05', reservedTodayTransactionIds: new Set(['rent-tx']) };
+      expect(computeDailyAllowance({ ...base, transactions: [...before, deleted] })).toStrictEqual(
+        computeDailyAllowance({ budget: nov(3_000_000), transactions: before, today: '2026-11-05' }),
+      );
+      expect(computeDailyAllowance({ ...base, transactions: [...before, incomeTx] })).toStrictEqual(
+        computeDailyAllowance({ budget: nov(3_000_000), transactions: [...before, incomeTx], today: '2026-11-05' }),
+      );
+    });
+
+    test('kết hợp reservedAmount còn lại (khoản khác chưa tới hạn) với khoản POSTED hôm nay', () => {
+      // Quỹ đầu ngày = 3.000.000 − 240.000 − 600.000 (còn dành sẵn) − 1.200.000 (trọ hôm nay) = 960.000; ÷ 26 = 36.923 → 36.000.
+      expect(
+        computeDailyAllowance({
+          budget: nov(3_000_000), transactions: [...before, rent], today: '2026-11-05',
+          reservedAmount: 600_000, reservedTodayTransactionIds: new Set(['rent-tx']),
+        }),
+      ).toStrictEqual({ status: 'SAFE', dayLimit: 36_000, remainingToday: 36_000, overBy: 0 });
+    });
   });
 });
