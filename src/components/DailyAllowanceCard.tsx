@@ -11,6 +11,8 @@ interface DailyAllowanceCardProps {
   /** Thiếu hoặc `NO_BUDGET` → lời mời đặt ngân sách (US02); 4 trạng thái còn lại thuộc US03. */
   allowance?: DailyAllowance;
   monthUsage?: MonthUsage | null;
+  /** Ngân sách tháng trước (US21): chỉ dùng làm gợi ý khi `NO_BUDGET`. */
+  previousBudgetAmount?: number | null;
   onSetBudget: () => void;
 }
 
@@ -34,18 +36,27 @@ function subLine(allowance: DailyAllowance): string | null {
     case 'OVER':
       return `Đã vượt ${formatMoney(allowance.overBy)}`;
     case 'OUT_OF_BUDGET':
-      return 'Đã dùng hết ngân sách tháng';
+      // Q17: đã vượt ngân sách tháng thì nói rõ số vượt; vừa đúng hết thì giữ câu cũ.
+      return allowance.overBy > 0 ? `Đã vượt ngân sách tháng ${formatMoney(allowance.overBy)}` : 'Đã dùng hết ngân sách tháng';
     default:
       return null;
   }
 }
 
-export function DailyAllowanceCard({ allowance, monthUsage = null, onSetBudget }: DailyAllowanceCardProps) {
+export function DailyAllowanceCard({
+  allowance,
+  monthUsage = null,
+  previousBudgetAmount = null,
+  onSetBudget,
+}: DailyAllowanceCardProps) {
   if (!allowance || allowance.status === 'NO_BUDGET') {
     // NO_BUDGET: thay số Hero bằng lời mời đặt ngân sách và ẩn ProgressBar (AC6, TC10).
     return (
       <View style={styles.card}>
         <Text style={styles.message}>Đặt ngân sách để biết hôm nay được tiêu bao nhiêu</Text>
+        {previousBudgetAmount !== null && previousBudgetAmount > 0 ? (
+          <Text style={styles.hint}>{`Tháng trước bạn đặt ${formatMoney(previousBudgetAmount)}`}</Text>
+        ) : null}
         <Button label="Đặt ngân sách tháng" onPress={onSetBudget} style={styles.action} />
       </View>
     );
@@ -84,6 +95,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryLight,
   },
   message: { ...typography.sectionTitle, color: colors.textPrimary },
+  hint: { ...typography.caption, color: colors.textSecondary },
   action: { alignSelf: 'stretch' },
   label: { ...typography.body, color: colors.textPrimary },
   hero: { ...typography.hero },
