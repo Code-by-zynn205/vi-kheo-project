@@ -10,12 +10,12 @@ beforeEach(async () => {
 
 afterEach(() => db.close());
 
-test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 3', async () => {
+test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 4', async () => {
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 0 });
   await initStorage(db);
   expect(getDb()).toBe(db);
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
-  expect(CURRENT_SCHEMA_VERSION).toBe(3);
+  expect(CURRENT_SCHEMA_VERSION).toBe(4);
   expect(await db.getAllAsync(
     "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
   )).toEqual([
@@ -23,10 +23,15 @@ test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version 
     { name: 'backup_records' },
     { name: 'monthly_budgets' },
     { name: 'settings' },
+    { name: 'tags' },
+    { name: 'transaction_tags' },
     { name: 'transactions' },
   ]);
   expect(await db.getAllAsync('PRAGMA index_info(idx_transactions_date)')).toEqual([
     expect.objectContaining({ name: 'date' }),
+  ]);
+  expect(await db.getAllAsync('PRAGMA index_info(idx_transaction_tags_tag)')).toEqual([
+    expect.objectContaining({ name: 'tag_id' }),
   ]);
 });
 
@@ -37,10 +42,10 @@ test('migration chạy lại và gọi đồng thời giữ nguyên dữ liệu 
   expect(await db.getFirstAsync('SELECT * FROM app_meta')).toEqual({
     id: 1, install_id: 'install-1', first_open_date: '2026-11-26',
   });
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 3 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
 });
 
-test('migration v2/v3: DB v1 có dữ liệu được nâng lên v3, giữ nguyên 100% dữ liệu và thêm cột mời nhắc', async () => {
+test('migration v2/v3: DB v1 có dữ liệu được nâng lên v4, giữ nguyên 100% dữ liệu và thêm cột mời nhắc', async () => {
   // Dựng DB đúng schema v1 (chưa có reminder_invite_shown_at) kèm dữ liệu thật.
   await db.execAsync(`
     CREATE TABLE transactions (
@@ -84,7 +89,7 @@ test('migration v2/v3: DB v1 có dữ liệu được nâng lên v3, giữ nguy�
 
   await migrate(db);
 
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 3 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
   expect(await snapshot()).toEqual(before);
   expect(await db.getAllAsync('SELECT * FROM backup_records')).toEqual([]);
   expect(await db.getFirstAsync('SELECT * FROM settings')).toEqual({
@@ -97,7 +102,7 @@ test('migration v2/v3: DB v1 có dữ liệu được nâng lên v3, giữ nguy�
 
   // Chạy lại trên DB đã v3 không lỗi (ALTER/CREATE không chạy lần hai) và không đổi dữ liệu.
   await migrate(db);
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 3 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
   expect(await snapshot()).toEqual(before);
 });
 
@@ -150,4 +155,40 @@ test.each([
 ] as const)('SQLite từ chối %s bằng CHECK', async (_name, source, params) => {
   await migrate(db);
   await expect(db.runAsync(source, params)).rejects.toThrow('CHECK constraint failed');
+});
+
+test('US24: DB v3 có dữ liệu được nâng lên v4, thêm tags/transaction_tags rỗng và giữ nguyên dữ liệu cũ', async () => {
+  await migrate(db);
+  await db.execAsync('DROP TABLE tags; DROP TABLE transaction_tags; PRAGMA user_version = 3;');
+  await db.runAsync('INSERT INTO transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)',
+    ['t1', 'EXPENSE', 35000, 'an_uong', 'phở', '2026-11-26', 'c1', 'u1']);
+  const before = await db.getAllAsync('SELECT * FROM transactions');
+
+  await migrate(db);
+
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
+  expect(await db.getAllAsync('SELECT * FROM transactions')).toEqual(before);
+  expect(await db.getAllAsync('SELECT * FROM tags')).toEqual([]);
+  expect(await db.getAllAsync('SELECT * FROM transaction_tags')).toEqual([]);
+
+  await migrate(db); // chạy lại trên v4 không lỗi
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
+});
+
+test.each([
+  ['tên nhãn rỗng', 'INSERT INTO tags VALUES (?, ?, ?, ?, ?)', ['g1', '', 'x', 'primary', 'c']],
+  ['tên nhãn dài hơn 20 ký tự', 'INSERT INTO tags VALUES (?, ?, ?, ?, ?)', ['g1', 'a'.repeat(21), 'x', 'primary', 'c']],
+] as const)('US24: SQLite từ chối %s bằng CHECK', async (_name, source, params) => {
+  await migrate(db);
+  await expect(db.runAsync(source, params)).rejects.toThrow('CHECK constraint failed');
+});
+
+test('US24: normalized_name UNIQUE và PRIMARY KEY (transaction_id, tag_id) chặn trùng', async () => {
+  await migrate(db);
+  await db.runAsync('INSERT INTO tags VALUES (?, ?, ?, ?, ?)', ['g1', 'Đồ Án', 'do an', 'primary', 'c']);
+  await expect(db.runAsync('INSERT INTO tags VALUES (?, ?, ?, ?, ?)', ['g2', 'do an', 'do an', 'khac', 'c']))
+    .rejects.toThrow('UNIQUE constraint failed');
+  await db.runAsync('INSERT INTO transaction_tags VALUES (?, ?)', ['t1', 'g1']);
+  await expect(db.runAsync('INSERT INTO transaction_tags VALUES (?, ?)', ['t1', 'g1']))
+    .rejects.toThrow('UNIQUE constraint failed');
 });

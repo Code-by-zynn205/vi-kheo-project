@@ -289,7 +289,7 @@ test('AC1: xuất JSON, bấm đúp cùng tick chỉ chạy 1 lần, không có 
   expect(content).not.toContain('may-nay-install-id');
   const file = JSON.parse(content);
   expect(file.app).toBe('vi-kheo');
-  expect(file.schemaVersion).toBe(3);
+  expect(file.schemaVersion).toBe(4);
   expect(file.checksum).toMatch(/^[0-9a-f]{64}$/);
   expect(file.checksum).toBe(createHash('sha256').update(serializeBackupData(file.data)).digest('hex'));
   expect(file.data.transactions.map((t) => t.id).sort()).toEqual(['a1', 'del', 'inc']);
@@ -299,7 +299,7 @@ test('AC1: xuất JSON, bấm đúp cùng tick chỉ chạy 1 lần, không có 
 
   const records = await db.getAllAsync('SELECT * FROM backup_records');
   expect(records).toHaveLength(1);
-  expect(records[0]).toMatchObject({ kind: 'EXPORT_JSON_FULL', schema_version: 3, record_count: 4, checksum: file.checksum });
+  expect(records[0]).toMatchObject({ kind: 'EXPORT_JSON_FULL', schema_version: 4, record_count: 4, checksum: file.checksum });
   expect(hasText('Đã xuất file vi-kheo-20261201.json')).toBe(true);
   expect(hasText('Lần sao lưu gần nhất: 01/12/2026 · 4 bản ghi')).toBe(true);
   expect(hasText('Chưa từng sao lưu trên máy này')).toBe(false);
@@ -459,7 +459,7 @@ test('AC5 / BR-93: xác nhận khôi phục gộp theo updatedAt, giữ install_
   expect(meta).toMatchObject({ install_id: 'may-nay-install-id', first_open_date: '2026-09-01' });
   const records = await db.getAllAsync('SELECT * FROM backup_records');
   expect(records).toHaveLength(1);
-  expect(records[0]).toMatchObject({ kind: 'IMPORT_JSON', record_count: 6, schema_version: 3 });
+  expect(records[0]).toMatchObject({ kind: 'IMPORT_JSON', record_count: 6, schema_version: 4 });
 
   expect(syncReminders).toHaveBeenCalledTimes(1);
   expect(dialogOpen()).toBe(false);

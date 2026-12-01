@@ -1,4 +1,5 @@
-import type { MonthlyBudget, Settings, Transaction } from '@/types';
+import { MAX_TAG_LENGTH, isTagColorKey } from '@/logic/tagSearch';
+import type { MonthlyBudget, Settings, Tag, Transaction, TransactionTagLink } from '@/types';
 
 /** US10: hàm thuần cho sao lưu/khôi phục. Không đọc DB, không đọc giờ máy, không gọi expo. */
 
@@ -12,6 +13,9 @@ export interface BackupData {
   monthlyBudgets: MonthlyBudget[];
   settings: Settings;
   appMeta: { firstOpenDate: string };
+  /** US24: tuỳ chọn; file `schemaVersion <= 3` không có hai mảng này vẫn hợp lệ. */
+  tags?: Tag[];
+  transactionTags?: TransactionTagLink[];
 }
 
 export interface BackupPayload {
@@ -54,6 +58,14 @@ function pickBudget(b: MonthlyBudget) {
   return { month: b.month, amount: b.amount, source: b.source, createdAt: b.createdAt, updatedAt: b.updatedAt };
 }
 
+function pickTag(t: Tag) {
+  return { id: t.id, name: t.name, normalizedName: t.normalizedName, color: t.color, createdAt: t.createdAt };
+}
+
+function pickTagLink(l: TransactionTagLink) {
+  return { transactionId: l.transactionId, tagId: l.tagId };
+}
+
 function pickSettings(s: Settings) {
   return {
     reminderEnabled: s.reminderEnabled,
@@ -66,11 +78,14 @@ function pickSettings(s: Settings) {
 
 /** Chuỗi JSON ổn định (thứ tự khoá cố định, không thụt lề) để tính SHA-256. Bỏ mọi khoá lạ, gồm `installId`. */
 export function serializeBackupData(data: BackupData): string {
+  // Hai khoá US24 chỉ xuất hiện khi có mặt trong dữ liệu để checksum của file cũ (<= v3) không đổi.
   return JSON.stringify({
     transactions: data.transactions.map(pickTransaction),
     monthlyBudgets: data.monthlyBudgets.map(pickBudget),
     settings: pickSettings(data.settings),
     appMeta: { firstOpenDate: data.appMeta.firstOpenDate },
+    ...(data.tags === undefined ? {} : { tags: data.tags.map(pickTag) }),
+    ...(data.transactionTags === undefined ? {} : { transactionTags: data.transactionTags.map(pickTagLink) }),
   });
 }
 
@@ -153,13 +168,30 @@ function isValidSettings(v: unknown): boolean {
   );
 }
 
+function isValidTag(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isStr(v.id) && v.id !== '' &&
+    isStr(v.name) && v.name.length >= 1 && v.name.length <= MAX_TAG_LENGTH &&
+    isStr(v.normalizedName) && v.normalizedName !== '' &&
+    isTagColorKey(v.color) &&
+    isStr(v.createdAt)
+  );
+}
+
+function isValidTagLink(v: unknown): boolean {
+  return isObj(v) && isStr(v.transactionId) && v.transactionId !== '' && isStr(v.tagId) && v.tagId !== '';
+}
+
 function isValidData(v: unknown): v is BackupData {
   if (!isObj(v)) return false;
   return (
     Array.isArray(v.transactions) && v.transactions.every(isValidTransaction) &&
     Array.isArray(v.monthlyBudgets) && v.monthlyBudgets.every(isValidBudget) &&
     isValidSettings(v.settings) &&
-    isObj(v.appMeta) && isStr(v.appMeta.firstOpenDate) && v.appMeta.firstOpenDate !== ''
+    isObj(v.appMeta) && isStr(v.appMeta.firstOpenDate) && v.appMeta.firstOpenDate !== '' &&
+    (v.tags === undefined || (Array.isArray(v.tags) && v.tags.every(isValidTag))) &&
+    (v.transactionTags === undefined || (Array.isArray(v.transactionTags) && v.transactionTags.every(isValidTagLink)))
   );
 }
 

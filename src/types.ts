@@ -57,3 +57,19 @@ export interface BackupRecord {
   recordCount: number;
   checksum: string | null; // SHA-256 hex của phần `data` JSON; null với CSV.
 }
+
+// US24 (E08): nhãn `#tag` gắn cho giao dịch, tối đa 5 nhãn mỗi khoản.
+export type TagColorKey = 'primary' | 'an_uong' | 'di_chuyen' | 'nha_tro' | 'hoc_tap' | 'mua_sam' | 'khac';
+
+export interface Tag {
+  id: string;
+  name: string; // 1..20 ký tự, đã bỏ dấu `#` đầu và trim.
+  normalizedName: string; // Chữ thường không dấu để chặn trùng hoa/thường và dấu.
+  color: TagColorKey; // Chỉ khóa màu hợp lệ trong token design-system, không lưu hex tùy ý.
+  createdAt: string; // ISO 8601.
+}
+
+export interface TransactionTagLink {
+  transactionId: string;
+  tagId: string;
+}

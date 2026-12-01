@@ -32,6 +32,8 @@ async function seed(): Promise<void> {
   }
   await updateSettings({ reminderEnabled: true, reminderTime: '20:30', onboardingDoneAt: stamp, reminderInviteShownAt: stamp });
   await ensureAppMeta('2026-11-01', () => 'install-old');
+  await db.runAsync("INSERT INTO tags VALUES ('g1', 'do-an', 'do-an', 'primary', ?)", [stamp]);
+  await db.runAsync("INSERT INTO transaction_tags VALUES ('t1', 'g1')");
 }
 
 async function count(table: string): Promise<number> {
@@ -54,6 +56,8 @@ test('D3 (AC6): xoá sạch giao dịch (kể cả xoá mềm), ngân sách, đ�
   expect(await count('transactions')).toBe(0);
   expect(await count('monthly_budgets')).toBe(0);
   expect(await count('app_meta')).toBe(0);
+  expect(await count('tags')).toBe(0);
+  expect(await count('transaction_tags')).toBe(0);
   expect(await getSettings()).toEqual({
     reminderEnabled: false,
     reminderTime: '21:00',
@@ -78,6 +82,8 @@ test('D4 (AC7): lỗi ở bước cuối làm rollback toàn bộ, dữ liệu c
     budgets: await db.getAllAsync('SELECT * FROM monthly_budgets ORDER BY month'),
     settings: await db.getAllAsync('SELECT * FROM settings'),
     appMeta: await db.getAllAsync('SELECT * FROM app_meta'),
+    tags: await db.getAllAsync('SELECT * FROM tags'),
+    links: await db.getAllAsync('SELECT * FROM transaction_tags'),
   };
 
   await expect(deleteAllData()).rejects.toThrow('simulated failure');
@@ -86,6 +92,9 @@ test('D4 (AC7): lỗi ở bước cuối làm rollback toàn bộ, dữ liệu c
   expect(await db.getAllAsync('SELECT * FROM monthly_budgets ORDER BY month')).toEqual(before.budgets);
   expect(await db.getAllAsync('SELECT * FROM settings')).toEqual(before.settings);
   expect(await db.getAllAsync('SELECT * FROM app_meta')).toEqual(before.appMeta);
+  expect(await db.getAllAsync('SELECT * FROM tags')).toEqual(before.tags);
+  expect(await db.getAllAsync('SELECT * FROM transaction_tags')).toEqual(before.links);
+  expect(before.tags).toHaveLength(1);
   expect(before.transactions).toHaveLength(5);
   expect(before.budgets).toHaveLength(2);
   expect(await getSettings()).toMatchObject({ reminderEnabled: true, reminderTime: '20:30', onboardingDoneAt: stamp });
