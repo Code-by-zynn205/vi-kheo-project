@@ -145,3 +145,32 @@ test('US09a: lỗi giữa chừng rollback cả bảng định kỳ (cùng một
   expect(await count('transactions')).toBe(6);
   expect(await count('monthly_budgets')).toBe(2);
 });
+
+async function seedSplits(): Promise<void> {
+  await db.runAsync("UPDATE transactions SET has_splits = 1, exclude_from_report = 1 WHERE id = 't1'");
+  await db.runAsync("INSERT INTO transaction_splits VALUES ('s1', 't1', 'an_uong', 30000, NULL)");
+  await db.runAsync("INSERT INTO transaction_splits VALUES ('s2', 't1', 'khac', 20000, 'ghi chú')");
+}
+
+test('US22b: deleteAllData xoá cả transaction_splits', async () => {
+  await seedSplits();
+  expect(await count('transaction_splits')).toBe(2);
+
+  await deleteAllData();
+
+  expect(await count('transaction_splits')).toBe(0);
+  expect(await count('transactions')).toBe(0);
+});
+
+test('US22b: lỗi giữa chừng rollback cả transaction_splits (cùng một withTransactionAsync)', async () => {
+  await seedSplits();
+  await db.execAsync(`
+    CREATE TRIGGER fail_budgets_delete BEFORE DELETE ON monthly_budgets
+    BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;
+  `);
+
+  await expect(deleteAllData()).rejects.toThrow('simulated failure');
+
+  expect(await count('transaction_splits')).toBe(2);
+  expect(await count('transactions')).toBe(5);
+});

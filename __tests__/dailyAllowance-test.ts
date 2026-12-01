@@ -1,4 +1,10 @@
-import { computeDailyAllowance, computeDayLimit, computeMonthUsage } from '@/logic/dailyAllowance';
+import { budgetPreview } from '@/logic/budgetForm';
+import {
+  computeDailyAllowance,
+  computeDayLimit,
+  computeMonthUsage,
+  sumIncomeForMonth,
+} from '@/logic/dailyAllowance';
 import type { MonthlyBudget, Transaction, TransactionType } from '@/types';
 
 // Số liệu lấy đúng từ budget-logic §4.4 (tháng 11/2026 có 30 ngày, tháng 2/2027 có 28 ngày).
@@ -458,5 +464,84 @@ describe('US09b — reservedAmount & reservedTodayTransactionIds (công thức 1
         }),
       ).toStrictEqual({ status: 'SAFE', dayLimit: 36_000, remainingToday: 36_000, overBy: 0 });
     });
+  });
+});
+
+describe('US22a: thu tháng sau (PD4) và khoản chi loại khỏi báo cáo (BR-16, PD3)', () => {
+  const nextMonthIncome = (): Transaction => ({ ...income(1_000_000, '2026-11-28'), budgetMonth: '2026-12' });
+
+  test('PD4: thu date 28/11 budgetMonth 2026-12 KHÔNG cộng vào tháng 11', () => {
+    const base = { budget: budgetOf(3_000_000, '2026-11'), today: '2026-11-01' };
+    expect(computeDailyAllowance({ ...base, transactions: [nextMonthIncome()] })).toStrictEqual(
+      computeDailyAllowance({ ...base, transactions: [] }),
+    );
+  });
+
+  test('PD4: cùng khoản thu ĐƯỢC cộng vào tháng 12 (quỹ 4.000.000 / 31 ngày)', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-12'),
+        transactions: [nextMonthIncome()],
+        today: '2026-12-01',
+      }),
+    ).toStrictEqual({ status: 'SAFE', dayLimit: 129_000, remainingToday: 129_000, overBy: 0 });
+  });
+
+  test('thu date tháng 10 có budgetMonth 2026-11 được cộng vào tháng 11', () => {
+    const carried: Transaction = { ...income(600_000, '2026-10-30'), budgetMonth: '2026-11' };
+    expect(
+      computeDailyAllowance({ budget: budgetOf(3_000_000, '2026-11'), transactions: [carried], today: '2026-11-01' }),
+    ).toStrictEqual({ status: 'SAFE', dayLimit: 120_000, remainingToday: 120_000, overBy: 0 });
+  });
+
+  test('thu đã xoá mềm bị bỏ; budgetMonth = null tính theo tháng của date', () => {
+    const deleted: Transaction = {
+      ...income(1_000_000, '2026-11-05', '2026-11-06T00:00:00.000Z'), budgetMonth: '2026-11',
+    };
+    const nullMonth: Transaction = { ...income(300_000, '2026-11-05'), budgetMonth: null };
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'), transactions: [deleted, nullMonth], today: '2026-11-01',
+      }),
+    ).toStrictEqual({ status: 'SAFE', dayLimit: 110_000, remainingToday: 110_000, overBy: 0 });
+  });
+
+  test('BR-16, PD3: khoản chi excludeFromReport VẪN trừ vào hạn mức (quá khứ và hôm nay)', () => {
+    const hiddenPast: Transaction = { ...expense(300_000, '2026-11-10'), excludeFromReport: true };
+    const hiddenToday: Transaction = { ...expense(50_000, '2026-11-11'), excludeFromReport: true };
+    // quỹ đầu ngày: 3.000.000 - 300.000 = 2.700.000 / 20 ngày = 135.000; chi hôm nay 50.000
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [hiddenPast, hiddenToday],
+        today: '2026-11-11',
+      }),
+    ).toStrictEqual({ status: 'SAFE', dayLimit: 135_000, remainingToday: 85_000, overBy: 0 });
+  });
+
+  test('sumIncomeForMonth: khoản chi và khoản thu tháng khác bị loại', () => {
+    expect(
+      sumIncomeForMonth(
+        [income(100, '2026-11-01'), expense(999, '2026-11-02'), income(5, '2026-12-01'), nextMonthIncome()],
+        '2026-11',
+      ),
+    ).toBe(100);
+  });
+});
+
+describe('US22a: budgetPreview với thu tháng sau và khoản chi loại khỏi báo cáo', () => {
+  test('PD4: thu budgetMonth tháng sau không cộng vào xem trước tháng 11, có cộng vào tháng 12', () => {
+    const next: Transaction = { ...income(1_000_000, '2026-11-28'), budgetMonth: '2026-12' };
+    const nov = budgetPreview({ amount: 3_000_000, transactions: [next], today: '2026-11-01' });
+    expect(nov.dayLimit).toBe(100_000);
+    const dec = budgetPreview({ amount: 3_000_000, transactions: [next], today: '2026-12-01' });
+    expect(dec.dayLimit).toBe(129_000);
+  });
+
+  test('BR-16: khoản chi excludeFromReport vẫn tính vào chi cả tháng và hạn mức', () => {
+    const hidden: Transaction = { ...expense(300_000, '2026-11-10'), excludeFromReport: true };
+    const result = budgetPreview({ amount: 3_000_000, transactions: [hidden], today: '2026-11-11' });
+    expect(result.spentThisMonth).toBe(300_000);
+    expect(result.dayLimit).toBe(135_000);
   });
 });
