@@ -122,7 +122,37 @@ const migrateV4ToV5 = `
   PRAGMA user_version = 5;
 `;
 
-export const CURRENT_SCHEMA_VERSION = 5;
+// US11 (E12, E13): mục tiêu tiết kiệm và các lần góp/rút. Chỉ thêm bảng/chỉ mục, giữ nguyên dữ liệu v1–v5.
+const migrateV5ToV6 = `
+  CREATE TABLE IF NOT EXISTS savings_goals (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
+    target_amount INTEGER NOT NULL CHECK (target_amount BETWEEN 10000 AND 999999999),
+    target_date TEXT,
+    reserve_monthly INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'ACHIEVED', 'CANCELLED')),
+    last_celebrated_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS goal_contributions (
+    id TEXT PRIMARY KEY,
+    goal_id TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 999999999),
+    date TEXT NOT NULL,
+    direction TEXT NOT NULL CHECK (direction IN ('DEPOSIT', 'WITHDRAW')),
+    note TEXT CHECK (note IS NULL OR length(note) <= 100),
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_goal_contributions_goal ON goal_contributions(goal_id, date);
+  PRAGMA user_version = 6;
+`;
+
+export const CURRENT_SCHEMA_VERSION = 6;
 
 const pendingMigrations = new WeakMap<SqlDb, Promise<void>>();
 
@@ -150,7 +180,11 @@ export function migrate(db: SqlDb): Promise<void> {
       await db.execAsync(migrateV3ToV4);
       current = 4;
     }
-    if (current === 4) await db.execAsync(migrateV4ToV5);
+    if (current === 4) {
+      await db.execAsync(migrateV4ToV5);
+      current = 5;
+    }
+    if (current === 5) await db.execAsync(migrateV5ToV6);
   }).finally(() => pendingMigrations.delete(db));
 
   pendingMigrations.set(db, migration);

@@ -6,8 +6,10 @@ import type {
   BackupRecord,
   BudgetSource,
   CategoryId,
+  GoalContribution,
   RecurringOccurrence,
   RecurringRule,
+  SavingsGoal,
   Settings,
   Tag,
   TagColorKey,
@@ -20,6 +22,14 @@ import type {
 import { toLocalDate } from '@/utils/date';
 import { getDb, type SqlDb } from './db';
 import { CURRENT_SCHEMA_VERSION } from './migrations';
+import {
+  GOAL_COLUMNS,
+  GOAL_CONTRIBUTION_COLUMNS,
+  toGoal,
+  toGoalContribution,
+  type GoalContributionRow,
+  type GoalRow,
+} from './goals';
 import {
   RECURRING_OCCURRENCE_COLUMNS,
   RECURRING_RULE_COLUMNS,
@@ -125,6 +135,12 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
   const occurrenceRows = await db.getAllAsync<OccurrenceRow>(
     `SELECT ${RECURRING_OCCURRENCE_COLUMNS} FROM recurring_occurrences ORDER BY due_date ASC, id ASC`,
   );
+  const goalRows = await db.getAllAsync<GoalRow>(
+    `SELECT ${GOAL_COLUMNS} FROM savings_goals ORDER BY created_at ASC, id ASC`,
+  );
+  const goalContributionRows = await db.getAllAsync<GoalContributionRow>(
+    `SELECT ${GOAL_CONTRIBUTION_COLUMNS} FROM goal_contributions ORDER BY date ASC, created_at ASC, id ASC`,
+  );
   const tagRows = await db.getAllAsync<TagRow>(
     'SELECT id, name, normalized_name, color, created_at FROM tags ORDER BY created_at ASC, id ASC',
   );
@@ -183,6 +199,9 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
     // US09a: chỉ xuất khi có dữ liệu, để file của người chưa dùng định kỳ giữ nguyên hình dạng cũ.
     ...(ruleRows.length > 0 ? { recurringRules: ruleRows.map(toRule) } : {}),
     ...(occurrenceRows.length > 0 ? { recurringOccurrences: occurrenceRows.map(toOccurrence) } : {}),
+    // US11: chỉ xuất khi có dữ liệu để file của người chưa dùng mục tiêu giữ nguyên hình dạng cũ.
+    ...(goalRows.length > 0 ? { savingsGoals: goalRows.map(toGoal) } : {}),
+    ...(goalContributionRows.length > 0 ? { goalContributions: goalContributionRows.map(toGoalContribution) } : {}),
   };
   return { data, schemaVersion: version?.user_version ?? CURRENT_SCHEMA_VERSION, exportedAt: now.toISOString() };
 }
@@ -337,6 +356,44 @@ async function importOccurrence(db: SqlDb, occ: RecurringOccurrence): Promise<vo
   }
 }
 
+/** US11: nhập mục tiêu theo `id`; bản trong file chỉ ghi đè khi `updatedAt` mới hơn. */
+async function importGoal(db: SqlDb, goal: SavingsGoal): Promise<void> {
+  const values = [
+    goal.name, goal.targetAmount, goal.targetDate ?? null, Number(goal.reserveMonthly), goal.status,
+    goal.lastCelebratedAt ?? null, goal.createdAt, goal.updatedAt, goal.deletedAt ?? null,
+  ];
+  const existing = await db.getFirstAsync<{ updated_at: string }>('SELECT updated_at FROM savings_goals WHERE id = ?', [
+    goal.id,
+  ]);
+  if (!existing) {
+    await db.runAsync(`INSERT INTO savings_goals (${GOAL_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+      goal.id,
+      ...values,
+    ]);
+  } else if (isNewer(goal.updatedAt, existing.updated_at)) {
+    await db.runAsync(
+      `UPDATE savings_goals SET name = ?, target_amount = ?, target_date = ?, reserve_monthly = ?, status = ?,
+         last_celebrated_at = ?, created_at = ?, updated_at = ?, deleted_at = ? WHERE id = ?`,
+      [...values, goal.id],
+    );
+  }
+}
+
+/** US11: bản ghi góp/rút bất biến; chỉ thêm khi chưa có `id`, và áp dụng xoá mềm từ file. */
+async function importGoalContribution(db: SqlDb, c: GoalContribution): Promise<void> {
+  const existing = await db.getFirstAsync<{ deleted_at: string | null }>(
+    'SELECT deleted_at FROM goal_contributions WHERE id = ?',
+    [c.id],
+  );
+  if (!existing) {
+    await db.runAsync(`INSERT INTO goal_contributions (${GOAL_CONTRIBUTION_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [
+      c.id, c.goalId, c.amount, c.date, c.direction, c.note ?? null, c.createdAt, c.deletedAt ?? null,
+    ]);
+  } else if (existing.deleted_at === null && c.deletedAt) {
+    await db.runAsync('UPDATE goal_contributions SET deleted_at = ? WHERE id = ?', [c.deletedAt, c.id]);
+  }
+}
+
 /**
  * EC-13, BR-93: khôi phục nguyên tử trong một `withTransactionAsync`. Lỗi ở bất kỳ bước nào
  * thì rollback toàn bộ. Khoản trùng `id`/`month` chỉ bị ghi đè khi bản trong file có `updatedAt` mới hơn.
@@ -353,13 +410,20 @@ export async function importSnapshotAtomic(
   const { transactions, monthlyBudgets, settings, appMeta, tags, transactionTags } = upgraded.data;
   const recurringRules = upgraded.data.recurringRules ?? [];
   const recurringOccurrences = upgraded.data.recurringOccurrences ?? [];
+  const savingsGoals = upgraded.data.savingsGoals ?? [];
+  const goalContributions = upgraded.data.goalContributions ?? [];
 
   const db = getDb();
   let importedTransactions = 0;
   let importedBudgets = 0;
   const writtenTransactionIds = new Set<string>();
   const totalProcessed =
-    transactions.length + monthlyBudgets.length + recurringRules.length + recurringOccurrences.length;
+    transactions.length +
+    monthlyBudgets.length +
+    recurringRules.length +
+    recurringOccurrences.length +
+    savingsGoals.length +
+    goalContributions.length;
 
   await db.withTransactionAsync(async () => {
     for (const t of transactions) {
@@ -428,6 +492,8 @@ export async function importSnapshotAtomic(
     }
     for (const rule of recurringRules) await importRule(db, rule);
     for (const occ of recurringOccurrences) await importOccurrence(db, occ);
+    for (const goal of savingsGoals) await importGoal(db, goal);
+    for (const c of goalContributions) await importGoalContribution(db, c);
 
     await restoreSettings(db, settings);
 

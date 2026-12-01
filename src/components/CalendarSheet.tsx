@@ -130,7 +130,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgCard,
     borderTopLeftRadius: radius.card,
     borderTopRightRadius: radius.card,
-    paddingHorizontal: spacing.page,
+    paddingHorizontal: spacing.md,
     paddingBottom: spacing.xl,
   },
   handle: {
@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
   week: { flexDirection: 'row' },
   weekdayCell: { flex: 1, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
   weekdayText: { ...typography.caption, color: colors.textSecondary },
-  dayCell: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  dayCell: { flex: 1, minHeight: spacing.touch, alignItems: 'center', justifyContent: 'center' },
   dayCircle: {
     width: 40,
     height: 40,
