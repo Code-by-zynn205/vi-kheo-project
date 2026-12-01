@@ -162,6 +162,41 @@ describe('computePercentShares (BR-81, AC3)', () => {
     if (result.ok) expect(sum(result.shares)).toBe(100_000);
   });
 
+  test('tổng 100,009% (trong dung sai) không làm phần dư âm: mọi phần >= 0, tổng khớp', () => {
+    const result = computePercentShares(
+      99_999_999,
+      [
+        { memberId: 'a', percent: 50.004 },
+        { memberId: 'minh', percent: 0.001 },
+        { memberId: 'b', percent: 50.004 },
+      ],
+      'minh',
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.shares.every((s) => s.shareAmount >= 0)).toBe(true);
+    expect(sum(result.shares)).toBe(99_999_999);
+  });
+
+  test('người trả 0% nhận phần dư lẻ 1đ, hai người kia chia đúng', () => {
+    const result = computePercentShares(
+      1_000_001,
+      [
+        { memberId: 'a', percent: 50 },
+        { memberId: 'minh', percent: 0 },
+        { memberId: 'b', percent: 50 },
+      ],
+      'minh',
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const shares = byId(result.shares);
+    expect(shares.a.shareAmount).toBe(500_000);
+    expect(shares.minh.shareAmount).toBe(1);
+    expect(shares.b.shareAmount).toBe(500_000);
+    expect(sum(result.shares)).toBe(1_000_001);
+  });
+
   test('phần trăm âm / không hữu hạn / danh sách rỗng → ERR_SPLIT_SUM_MISMATCH', () => {
     expect(computePercentShares(100_000, [{ memberId: 'a', percent: 120 }, { memberId: 'b', percent: -20 }], 'a'))
       .toMatchObject({ ok: false, code: 'ERR_SPLIT_SUM_MISMATCH' });
