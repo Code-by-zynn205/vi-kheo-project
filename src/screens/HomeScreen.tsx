@@ -36,7 +36,7 @@ const LIST_BOTTOM_PADDING = FAB_HEIGHT + spacing.lg * 2;
 /**
  * HomeScreen: thanh trên (+ icon cài đặt, US19) + "Chi tiêu hôm nay" + nút nổi (US01);
  * thẻ hạn mức `DailyAllowanceCard` đủ 5 trạng thái (US02 `NO_BUDGET`, US03 còn lại).
- * Chưa có lịch sử (US08).
+ * Liên kết "Xem các ngày trước" mở HistoryScreen (US08).
  */
 export function HomeScreen() {
   const router = useRouter();
@@ -153,6 +153,7 @@ export function HomeScreen() {
   }, [deletedId, deletedAmount, router, showSnackbar]);
 
   const openAdd = () => router.push('/add');
+  const openHistory = () => router.push('/history');
   const openBudget = () => router.push({ pathname: '/budget', params: { from: 'home' } });
   const hasError = bootstrap.status === 'error' || data.status === 'error';
   const retry = bootstrap.status === 'error' ? bootstrap.retry : data.reload;
@@ -189,6 +190,7 @@ export function HomeScreen() {
           <View style={styles.emptyWrap}>
             {allowanceCard}
             <EmptyState message="Chưa có khoản chi nào hôm nay" actionLabel="+ Ghi khoản chi" onAction={openAdd} />
+            <HistoryLink onPress={openHistory} />
           </View>
         ) : (
           <FlatList
@@ -201,6 +203,7 @@ export function HomeScreen() {
               />
             )}
             ItemSeparatorComponent={Separator}
+            ListFooterComponent={<HistoryLink onPress={openHistory} />}
             ListHeaderComponent={
               <>
                 {allowanceCard}
@@ -248,6 +251,14 @@ function SectionHeader({ totalExpense }: { totalExpense: number }) {
   );
 }
 
+function HistoryLink({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={styles.historyLink} accessibilityRole="button">
+      <Text style={styles.historyLinkText}>Xem các ngày trước</Text>
+    </Pressable>
+  );
+}
+
 function Separator() {
   return <View style={styles.separator} />;
 }
@@ -279,6 +290,8 @@ const styles = StyleSheet.create({
   sectionTotal: { ...typography.sectionTitle, color: colors.dangerText },
   sectionTotalZero: { ...typography.sectionTitle, color: colors.textSecondary },
   separator: { height: spacing.sm },
+  historyLink: { minHeight: spacing.touch, alignItems: 'center', justifyContent: 'center' },
+  historyLinkText: { ...typography.sectionTitle, color: colors.primary },
   fabSlot: {
     position: 'absolute',
     left: 0,
