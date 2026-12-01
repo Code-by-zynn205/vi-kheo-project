@@ -275,6 +275,22 @@ describe('cancelGoal (AC7)', () => {
     expect(await listGoalContributions(goal.id)).toHaveLength(2);
   });
 
+  test('tổng đã góp vượt trần 1 dòng → chia nhỏ hoàn trả thành nhiều dòng WITHDRAW, vẫn thành công', async () => {
+    const goal = await makeGoal({ targetAmount: 999_999_999 });
+    await deposit(goal.id, 999_999_999);
+    await deposit(goal.id, 1);
+    const result = await cancelGoal(goal.id, TODAY, at(1), newId);
+
+    expect(result.refundAmount).toBe(1_000_000_000);
+    expect(result.goal).toMatchObject({ status: 'CANCELLED' });
+    const all = await listGoalContributions(goal.id);
+    const net = all.reduce((sum, c) => sum + (c.direction === 'DEPOSIT' ? c.amount : -c.amount), 0);
+    expect(net).toBe(0); // savedAmount về 0
+    const refunds = all.filter((c) => c.note === 'Hoàn trả khi huỷ mục tiêu');
+    expect(refunds.map((c) => c.amount).sort((a, b) => b - a)).toEqual([999_999_999, 1]);
+    expect(refunds.every((c) => c.direction === 'WITHDRAW')).toBe(true);
+  });
+
   test('chưa góp gì thì không tạo bản ghi hoàn trả', async () => {
     const goal = await makeGoal();
     const result = await cancelGoal(goal.id, TODAY, NOW, newId);
