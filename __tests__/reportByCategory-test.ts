@@ -1,6 +1,6 @@
 import { reportByCategory } from '@/logic/reportByCategory';
 import { computeCashflowSummary, filterCategoryTransactions } from '@/logic/reportPeriods';
-import type { CategoryId, Transaction } from '@/types';
+import type { Category, CategoryId, Transaction } from '@/types';
 import { monthRange, weekRange } from '@/utils/date';
 
 let seq = 0;
@@ -277,5 +277,82 @@ describe('US22a: computeCashflowSummary với excludeFromReport', () => {
       totalIncome: 300_000, totalExpense: 100_000, net: 200_000, prevMonthExpense: 80_000,
     });
     expect(summary.changePercent).toBe(25);
+  });
+});
+
+describe('reportByCategory với danh mục tuỳ biến (US23: BR-43, AC4)', () => {
+  const base = { createdAt: 'x', updatedAt: 'x', iconKey: 'khac', colorKey: 'khac', isSystem: false, hidden: false } as const;
+  const cat = (id: string, patch: Partial<Category> = {}): Category => ({
+    ...base, id, kind: 'EXPENSE', name: id, normalizedName: id, parentId: null, sortOrder: 1, ...patch,
+  });
+  const categories: Category[] = [
+    cat('an_uong', { sortOrder: 1, isSystem: true }),
+    cat('di_chuyen', { sortOrder: 2, isSystem: true }),
+    cat('cafe', { parentId: 'an_uong', sortOrder: 1 }),
+    cat('game', { sortOrder: 7 }),
+    cat('cu', { sortOrder: 8, hidden: true }),
+    cat('thu_nhap', { kind: 'INCOME', isSystem: true }),
+  ];
+  const range = monthRange('2026-11-19');
+
+  test('bỏ qua tham số categories: kết quả y hệt cũ (giữ nguyên 100%)', () => {
+    const txs = [expense('an_uong', 100_000), expense('di_chuyen', 50_000), expense('khac', 20_000)];
+    expect(reportByCategory(txs, range, undefined, undefined)).toEqual(reportByCategory(txs, range));
+  });
+
+  test('danh mục con cộng dồn vào cha (BR-43), không có dòng riêng cho con', () => {
+    const report = reportByCategory([expense('an_uong', 100_000), expense('cafe', 40_000)], range, undefined, categories);
+    expect(report.rows).toEqual([{ categoryId: 'an_uong', amount: 140_000, percent: 100 }]);
+    expect(report.total).toBe(140_000);
+  });
+
+  test('danh mục tự tạo cấp 1 và danh mục đã ẩn vẫn có dòng (AC4); bỏ 0đ; giảm dần', () => {
+    const report = reportByCategory(
+      [expense('game', 300_000), expense('cu', 200_000), expense('an_uong', 500_000), expense('di_chuyen', 1)],
+      range,
+      undefined,
+      categories,
+    );
+    expect(report.rows.map((r) => [r.categoryId, r.amount])).toEqual([
+      ['an_uong', 500_000], ['game', 300_000], ['cu', 200_000], ['di_chuyen', 1],
+    ]);
+    expect(report.rows.map((r) => r.percent)).toEqual([50, 30, 20, 0]);
+  });
+
+  test('bằng tiền thì theo sortOrder (không theo thứ tự mảng)', () => {
+    const shuffled = [categories[3], categories[1], categories[0]];
+    const report = reportByCategory(
+      [expense('game', 100_000), expense('di_chuyen', 100_000), expense('an_uong', 100_000)],
+      range,
+      undefined,
+      shuffled,
+    );
+    expect(report.rows.map((r) => r.categoryId)).toEqual(['an_uong', 'di_chuyen', 'game']);
+  });
+
+  test('phần chia (US22b) cộng vào cha của từng phần; vẫn bỏ khoản loại khỏi báo cáo, khoản thu và xoá mềm', () => {
+    const split = tx({ categoryId: null, amount: 90_000, hasSplits: true });
+    const report = reportByCategory(
+      [
+        split,
+        tx({ categoryId: 'game', amount: 5_000, excludeFromReport: true }),
+        tx({ type: 'INCOME', categoryId: 'thu_nhap', amount: 1_000_000 }),
+        tx({ categoryId: 'game', amount: 7_000, deletedAt: '2026-11-11T00:00:00.000Z' }),
+      ],
+      range,
+      { [split.id]: [{ categoryId: 'cafe', amount: 60_000 }, { categoryId: 'game', amount: 30_000 }] },
+      categories,
+    );
+    expect(report.rows.map((r) => [r.categoryId, r.amount])).toEqual([['an_uong', 60_000], ['game', 30_000]]);
+  });
+
+  test('mã danh mục lạ (không có trong danh sách) vẫn được tính để tổng không mất tiền', () => {
+    const report = reportByCategory([expense('an_uong', 100_000), expense('ma-la', 50_000)], range, undefined, categories);
+    expect(report.total).toBe(150_000);
+    expect(report.rows.map((r) => r.categoryId)).toEqual(['an_uong', 'ma-la']);
+  });
+
+  test('không có khoản chi nào → báo cáo rỗng', () => {
+    expect(reportByCategory([], range, undefined, categories)).toEqual({ total: 0, rows: [] });
   });
 });

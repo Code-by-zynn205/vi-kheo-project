@@ -12,6 +12,7 @@ import { StreakCard } from '@/components/StreakCard';
 import { TopBar } from '@/components/TopBar';
 import { TransactionItem } from '@/components/TransactionItem';
 import { useBootstrap } from '@/hooks/BootstrapContext';
+import { useCategoryList } from '@/hooks/useCategoryList';
 import { useToday } from '@/hooks/useToday';
 import { useTodayTransactions } from '@/hooks/useTodayTransactions';
 import { syncReminders } from '@/reminder/scheduler';
@@ -53,6 +54,8 @@ export function HomeScreen() {
   const bootstrap = useBootstrap();
   const today = useToday();
   const data = useTodayTransactions(today);
+  // US23 AC4: danh mục tự tạo (kể cả đã ẩn) để hàng giao dịch hiện đúng tên và icon.
+  const categories = useCategoryList();
   // US09a: sheet xác nhận các khoản định kỳ chờ ghi.
   const [recurringSheetOpen, setRecurringSheetOpen] = useState(false);
   // Một thanh Snackbar duy nhất; `key` tăng dần để mỗi lần hiện mới (kể cả cùng nội dung) đếm lại đủ 8 giây.
@@ -225,6 +228,7 @@ export function HomeScreen() {
             renderItem={({ item }) => (
               <TransactionItem
                 transaction={item}
+                categories={categories}
                 onPress={() => router.push({ pathname: '/edit/[id]', params: { id: item.id } })}
               />
             )}

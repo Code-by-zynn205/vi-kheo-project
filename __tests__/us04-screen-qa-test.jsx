@@ -207,7 +207,9 @@ const progressBars = () => [...container.querySelectorAll('[role="progressbar"]'
 const rowElements = () => progressBars().map((bar) => bar.parentElement);
 const displayRows = () => rowElements().map((row) => [...row.querySelectorAll('span')].map((node) => node.textContent));
 const expectedRows = (rows) => rows.map(({ name, display, percent }) => [name, `${percent}%`, display]);
-const readRanges = () => reads.mock.calls.map(([, params]) => params);
+// US23: màn báo cáo còn đọc bảng `categories`; chỉ đếm các lần đọc khoản (đúng ý của các ca kiểm chứng kỳ).
+const readRanges = () =>
+  reads.mock.calls.filter(([sql]) => /FROM transactions/.test(sql)).map(([, params]) => params);
 
 async function press(name) {
   const button = control(name);
@@ -456,7 +458,7 @@ test('Focus 5: khung 360px, sáu hàng hai dòng, màu đi cùng tên và số, 
   expect(container.style.width).toBe('360px');
   expect(displayRows()).toEqual(expectedRows(allRows));
   expect([...container.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')))
-    .toEqual(['Tuần này', 'Tháng này', 'Kỳ trước', 'Kỳ sau', ...allRows.map((row) => row.name)]);
+    .toEqual(['Tuần này', 'Tháng này', 'Kỳ trước', 'Kỳ sau', ...allRows.map((row) => row.name), 'Hạn mức danh mục']);
   const rows = rowElements();
   expect(rows).toHaveLength(6);
   const card = rows[0].closest('button').parentElement;

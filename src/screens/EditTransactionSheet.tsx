@@ -34,13 +34,14 @@ import { DEFAULT_EXPENSE_CATEGORY } from '@/logic/categories';
 import { isEdited } from '@/logic/editForm';
 import { nextMonthOf } from '@/logic/entryOptions';
 import { syncReminders } from '@/reminder/scheduler';
+import { listCategories } from '@/storage/categories';
 import { getTransactionSplits, updateTransactionWithSplits } from '@/storage/splits';
 import { getTransactionTags, setTransactionTags } from '@/storage/tags';
 import { deleteTransaction, getTransaction, updateTransaction } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
-import type { CategoryId, Transaction, TransactionSplitInput } from '@/types';
+import type { Category, CategoryId, Transaction, TransactionSplitInput } from '@/types';
 import { formatRecordedAt } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
 
@@ -141,10 +142,18 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
   const router = useRouter();
   const isExpense = tx.type === 'EXPENSE';
   const hadSplits = isExpense && tx.hasSplits === true;
-  const originalCategory: CategoryId | null = isExpense && !hadSplits ? (tx.categoryId ?? DEFAULT_EXPENSE_CATEGORY) : null;
+  // US23 AC7: khoản thu có thể mang danh mục thu; khoản chi chia nhỏ thì không có danh mục.
+  const originalCategory: CategoryId | null = isExpense
+    ? hadSplits
+      ? null
+      : (tx.categoryId ?? DEFAULT_EXPENSE_CATEGORY)
+    : tx.categoryId;
 
   const [amount, setAmount] = useState(tx.amount);
   const [categoryId, setCategoryId] = useState<CategoryId>(tx.categoryId ?? DEFAULT_EXPENSE_CATEGORY);
+  const [incomeCategoryId, setIncomeCategoryId] = useState<CategoryId | null>(isExpense ? null : tx.categoryId);
+  // US23: danh mục (kể cả đã ẩn) đọc best-effort; chưa đọc được thì chip hiện 6 danh mục hệ thống như cũ.
+  const [categories, setCategories] = useState<Category[] | undefined>(undefined);
   const [note, setNote] = useState(tx.note ?? '');
   const [amountError, setAmountError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -176,6 +185,21 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
   const amountErrorTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => () => clearTimeout(amountErrorTimer.current), []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const list = await listCategories({ includeHidden: true });
+        if (!cancelled && Array.isArray(list) && list.length > 0) setCategories(list);
+      } catch {
+        // Giữ danh mục mặc định.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -228,7 +252,17 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
   // Review Focus #5: sửa rồi hoàn về giá trị gốc thì không còn là "đã sửa".
   // Còn chia nhỏ khi: khoản cũ chưa bị bỏ chia (kể cả lúc chưa đọc xong), hoặc khoản mới vừa được chia.
   const splitActive = isExpense && (hadSplits ? splitsStatus !== 'ready' || splits !== null : splits !== null);
-  const draftCategory: CategoryId | null = isExpense && !splitActive ? categoryId : null;
+  const draftCategory: CategoryId | null = isExpense ? (splitActive ? null : categoryId) : incomeCategoryId;
+  // Danh mục ẩn không hiện ở chip (màn nhập) trừ khi khoản đang dùng nó (hoặc cha của nó): vẫn thấy và giữ được.
+  const keepVisible = new Set<CategoryId>(
+    [tx.categoryId, categories?.find((c) => c.id === tx.categoryId)?.parentId ?? null].filter(
+      (id): id is CategoryId => id !== null,
+    ),
+  );
+  const chipCategories = categories
+    ?.filter((c) => !c.hidden || keepVisible.has(c.id))
+    .map((c) => (c.hidden ? { ...c, hidden: false } : c));
+  const incomeOptionCount = chipCategories?.filter((c) => c.kind === 'INCOME').length ?? 0;
   const contentEdited = isEdited(
     { amount: tx.amount, categoryId: originalCategory, note: tx.note },
     { amount, categoryId: draftCategory, note },
@@ -380,6 +414,7 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
         {isExpense && splitActive && splits !== null ? (
           <SplitSummary
             splits={splits}
+            categories={categories}
             stale={splitStale}
             onEdit={() => setSplitOpen(true)}
             onClear={() => setSplits(null)}
@@ -399,7 +434,18 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
             ) : null}
           </View>
         ) : null}
-        {isExpense && !splitActive ? <QuickCategoryChip value={categoryId} onChange={onCategoryChange} /> : null}
+        {isExpense && !splitActive ? (
+          <QuickCategoryChip value={categoryId} onChange={onCategoryChange} categories={chipCategories} />
+        ) : null}
+        {!isExpense && incomeOptionCount >= 2 ? (
+          <QuickCategoryChip
+            value={incomeCategoryId}
+            onChange={(next) => !busyRef.current && setIncomeCategoryId(next)}
+            onDeselect={() => !busyRef.current && setIncomeCategoryId(null)}
+            categories={chipCategories}
+            kind="INCOME"
+          />
+        ) : null}
         <NoteInput
           placeholder={isExpense ? 'Ghi chú nhanh (không bắt buộc)…' : 'Ví dụ: lương làm thêm, nhà gửi'}
           value={note}
@@ -485,6 +531,7 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
         totalAmount={amount}
         initialSplits={splits}
         defaultCategoryId={categoryId}
+        categories={categories}
         onConfirm={(next) => {
           setSplits(next);
           setSplitOpen(false);

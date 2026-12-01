@@ -1,10 +1,13 @@
 import { randomUUID } from 'expo-crypto';
 import { stripVietnameseDiacritics, MAX_TAGS_PER_TRANSACTION } from '@/logic/tagSearch';
 import { upgradeBackupPayload, type BackupData, type BackupPayload } from '@/logic/backup';
+import { SYSTEM_CATEGORIES, isPristineSystemCategories } from '@/logic/categories';
 import type {
   BackupKind,
   BackupRecord,
   BudgetSource,
+  Category,
+  CategoryBudget,
   CategoryId,
   GoalContribution,
   RecurringOccurrence,
@@ -27,6 +30,8 @@ import type {
 } from '@/types';
 import { toLocalDate } from '@/utils/date';
 import { getDb, type SqlDb } from './db';
+import { CATEGORY_COLUMNS, toCategory, type CategoryRow } from './categories';
+import { CATEGORY_BUDGET_COLUMNS, toCategoryBudget } from './categoryBudgets';
 import { CURRENT_SCHEMA_VERSION } from './migrations';
 import {
   GOAL_COLUMNS,
@@ -110,6 +115,17 @@ interface TagRow {
   normalized_name: string;
   color: TagColorKey;
   created_at: string;
+}
+
+interface CategoryBudgetRow {
+  id: string;
+  month: string;
+  category_id: string;
+  amount: number;
+  rollover_policy: CategoryBudget['rolloverPolicy'];
+  alert_at_percent: number;
+  created_at: string;
+  updated_at: string;
 }
 
 interface BackupRecordRow {
@@ -197,6 +213,13 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
   const settlementRows = await db.getAllAsync<SettlementRow>(
     `SELECT ${SETTLEMENT_COLUMNS} FROM settlements ORDER BY date ASC, created_at ASC, id ASC`,
   );
+  const categoryRows = await db.getAllAsync<CategoryRow>(
+    `SELECT ${CATEGORY_COLUMNS} FROM categories ORDER BY kind ASC, sort_order ASC, created_at ASC, id ASC`,
+  );
+  const categoryBudgetRows = await db.getAllAsync<CategoryBudgetRow>(
+    `SELECT ${CATEGORY_BUDGET_COLUMNS} FROM category_budgets ORDER BY month ASC, created_at ASC, id ASC`,
+  );
+  const categories = categoryRows.map(toCategory);
   const tagRows = await db.getAllAsync<TagRow>(
     'SELECT id, name, normalized_name, color, created_at FROM tags ORDER BY created_at ASC, id ASC',
   );
@@ -278,6 +301,10 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
     ...(splitExpenseRows.length > 0 ? { splitExpenses: splitExpenseRows.map(toSplitExpense) } : {}),
     ...(splitShareRows.length > 0 ? { splitShares: splitShareRows.map(toSplitShare) } : {}),
     ...(settlementRows.length > 0 ? { settlements: settlementRows.map(toSettlement) } : {}),
+    // US23 + US14: chỉ xuất khi có danh mục tuỳ biến (hoặc 7 danh mục hệ thống đã bị sửa) / hạn mức danh mục,
+    // để file/checksum của dữ liệu chưa dùng hai tính năng này giữ nguyên như `<= v8`.
+    ...(categories.length > 0 && !isPristineSystemCategories(categories) ? { categories } : {}),
+    ...(categoryBudgetRows.length > 0 ? { categoryBudgets: categoryBudgetRows.map(toCategoryBudget) } : {}),
   };
   return { data, schemaVersion: version?.user_version ?? CURRENT_SCHEMA_VERSION, exportedAt: now.toISOString() };
 }
@@ -368,6 +395,56 @@ async function restoreSplits(
     await db.runAsync(
       'INSERT OR REPLACE INTO transaction_splits (id, transaction_id, category_id, amount, note) VALUES (?, ?, ?, ?, ?)',
       [split.id, split.transactionId, split.categoryId, split.amount, split.note ?? null],
+    );
+  }
+}
+
+const SYSTEM_CATEGORY_IDS: ReadonlySet<string> = new Set(SYSTEM_CATEGORIES.map((c) => c.id));
+
+/**
+ * US23: nhập danh mục theo `id`; bản trong file chỉ ghi đè khi `updatedAt` mới hơn.
+ * 7 mã hệ thống luôn giữ `is_system = 1`, `kind` và cấp 1; mã khác luôn `is_system = 0` dù file ghi gì.
+ */
+async function importCategory(db: SqlDb, c: Category): Promise<void> {
+  const isSystem = SYSTEM_CATEGORY_IDS.has(c.id);
+  const existing = await db.getFirstAsync<{ updated_at: string }>('SELECT updated_at FROM categories WHERE id = ?', [
+    c.id,
+  ]);
+  const parentId = isSystem ? null : (c.parentId ?? null);
+  if (!existing) {
+    await db.runAsync(
+      `INSERT INTO categories (${CATEGORY_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        c.id, c.kind, c.name, c.normalizedName, c.iconKey, c.colorKey, parentId, c.sortOrder, Number(isSystem),
+        Number(c.hidden), c.createdAt, c.updatedAt,
+      ],
+    );
+  } else if (isNewer(c.updatedAt, existing.updated_at)) {
+    await db.runAsync(
+      `UPDATE categories SET name = ?, normalized_name = ?, icon_key = ?, color_key = ?, parent_id = ?,
+         sort_order = ?, hidden = ?, created_at = ?, updated_at = ? WHERE id = ?`,
+      [c.name, c.normalizedName, c.iconKey, c.colorKey, parentId, c.sortOrder, Number(c.hidden), c.createdAt, c.updatedAt, c.id],
+    );
+  }
+}
+
+/** US14: nhập hạn mức theo `(month, category_id)`; bản trong file chỉ ghi đè khi `updatedAt` mới hơn (giữ `id` trên máy). */
+async function importCategoryBudget(db: SqlDb, b: CategoryBudget, newId: () => string): Promise<void> {
+  const existing = await db.getFirstAsync<{ updated_at: string }>(
+    'SELECT updated_at FROM category_budgets WHERE month = ? AND category_id = ?',
+    [b.month, b.categoryId],
+  );
+  if (!existing) {
+    const idTaken = await db.getFirstAsync<{ id: string }>('SELECT id FROM category_budgets WHERE id = ?', [b.id]);
+    await db.runAsync(`INSERT INTO category_budgets (${CATEGORY_BUDGET_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [
+      idTaken ? newId() : b.id, b.month, b.categoryId, b.amount, b.rolloverPolicy, b.alertAtPercent, b.createdAt,
+      b.updatedAt,
+    ]);
+  } else if (isNewer(b.updatedAt, existing.updated_at)) {
+    await db.runAsync(
+      `UPDATE category_budgets SET amount = ?, rollover_policy = ?, alert_at_percent = ?, created_at = ?, updated_at = ?
+       WHERE month = ? AND category_id = ?`,
+      [b.amount, b.rolloverPolicy, b.alertAtPercent, b.createdAt, b.updatedAt, b.month, b.categoryId],
     );
   }
 }
@@ -573,6 +650,8 @@ export async function importSnapshotAtomic(
   const splitExpenses = upgraded.data.splitExpenses ?? [];
   const splitShares = upgraded.data.splitShares ?? [];
   const settlements = upgraded.data.settlements ?? [];
+  const categories = upgraded.data.categories ?? [];
+  const categoryBudgets = upgraded.data.categoryBudgets ?? [];
 
   const db = getDb();
   let importedTransactions = 0;
@@ -590,6 +669,8 @@ export async function importSnapshotAtomic(
     settlements.length;
 
   await db.withTransactionAsync(async () => {
+    // US23: danh mục nhập trước giao dịch để mọi `category_id` trong file đều có danh mục tương ứng.
+    for (const category of categories) await importCategory(db, category);
     for (const t of transactions) {
       const existing = await db.getFirstAsync<{ updated_at: string }>(
         'SELECT updated_at FROM transactions WHERE id = ?',
@@ -598,7 +679,8 @@ export async function importSnapshotAtomic(
       const values = [
         t.type,
         t.amount,
-        t.type === 'INCOME' ? null : (t.categoryId ?? null),
+        // US23 (AC7): giữ danh mục thu của khoản INCOME; file cũ (<= v8) vốn đã là null.
+        t.categoryId ?? null,
         t.note ?? null,
         t.date,
         t.createdAt,
@@ -670,6 +752,7 @@ export async function importSnapshotAtomic(
     for (const expense of splitExpenses) await importSplitExpense(db, expense);
     for (const share of splitShares) await importSplitShare(db, share);
     for (const settlement of settlements) await importSettlement(db, settlement);
+    for (const budget of categoryBudgets) await importCategoryBudget(db, budget, newId);
 
     await restoreSettings(db, settings);
 

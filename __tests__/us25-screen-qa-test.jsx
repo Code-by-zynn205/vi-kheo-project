@@ -225,7 +225,9 @@ const text = (copy) => visible('span').find((node) => node.textContent === copy)
 const chart = () => visible('[role="img"]')[0];
 const heading = () => visible('[role="heading"]').map((node) => node.textContent);
 const screenText = () => visible('span').map((node) => node.textContent).join('|');
-const readRanges = () => reads.mock.calls.map(([, params]) => params);
+// US23: màn báo cáo còn đọc bảng `categories`; chỉ đếm các lần đọc khoản (đúng ý của các ca kiểm chứng kỳ).
+const readRanges = () =>
+  reads.mock.calls.filter(([sql]) => /FROM transactions/.test(sql)).map(([, params]) => params);
 
 async function seed({ date, amount, categoryId = 'an_uong', type = 'EXPENSE', note, createdAt, deletedAt = null }) {
   const id = `us25-${++nextId}`;

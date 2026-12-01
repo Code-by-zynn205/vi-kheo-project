@@ -21,6 +21,15 @@ import { getSettings, updateSettings } from '@/storage/settings';
 import { createTag, getTransactionTags, listTags, setTransactionTags } from '@/storage/tags';
 import { getTransaction, saveTransaction } from '@/storage/transactions';
 import { getBudget, setBudget } from '@/storage/budgets';
+import {
+  createCategory,
+  getCategory,
+  listCategories,
+  mergeCategories,
+  setCategoryHidden,
+  updateCategory,
+} from '@/storage/categories';
+import { getCategoryBudget, listCategoryBudgets, upsertCategoryBudget } from '@/storage/categoryBudgets';
 import type { GoalContribution, MonthlyBudget, SavingsGoal, Transaction } from '@/types';
 import { makeTestDb } from './helpers/sqljsDb';
 
@@ -1177,3 +1186,233 @@ function baseGoalData(extra: Partial<BackupData> = {}): BackupData {
     ...extra,
   };
 }
+
+describe('US23 + US14: danh mục tự tạo và hạn mức danh mục trong sao lưu (tương thích ngược)', () => {
+  const T0 = new Date('2026-11-26T03:00:00.000Z');
+  const T1 = new Date('2026-11-28T03:00:00.000Z');
+  const T2 = new Date('2026-12-02T03:00:00.000Z');
+  let n = 0;
+  const newId = () => `uid-${++n}`;
+
+  beforeEach(() => {
+    n = 0;
+  });
+
+  async function seedCategories(): Promise<void> {
+    const parent = await createCategory({ kind: 'EXPENSE', name: 'Ăn vặt', iconKey: 'bolt', colorKey: 'primary' }, { now: T0, newId });
+    await createCategory({ kind: 'EXPENSE', name: 'Trà sữa', iconKey: 'target', colorKey: 'success', parentId: parent.id }, { now: T0, newId });
+    await createCategory({ kind: 'INCOME', name: 'Học bổng', iconKey: 'wallet', colorKey: 'success' }, { now: T0, newId });
+    await saveTransaction(tx('in1', { type: 'INCOME', categoryId: 'uid-3', amount: 3_000_000 }));
+    await saveTransaction(tx('ex1', { categoryId: 'uid-2', amount: 45_000 }));
+    await upsertCategoryBudget({ month: '2026-11', categoryId: 'uid-1', amount: 400_000, rolloverPolicy: 'CARRY_LEFTOVER', alertAtPercent: 90 }, { now: T0, newId });
+    await upsertCategoryBudget({ month: '2026-11', categoryId: 'an_uong', amount: 1_000_000 }, { now: T0, newId });
+  }
+
+  async function restoreInto(target: TestDb, snapshot: Awaited<ReturnType<typeof exportSnapshot>>) {
+    const payload = toPayload(snapshot.data);
+    const parsed = parseBackupJson(JSON.stringify(payload), CURRENT_SCHEMA_VERSION, verify);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) throw new Error('parse');
+    const original = db;
+    // `getDb()` trỏ tới DB đang hoạt động: đổi sang `target` để nhập.
+    await initStorage(target);
+    try {
+      await importSnapshotAtomic(parsed.payload, CURRENT_SCHEMA_VERSION, NOW, () => `imp-${++n}`);
+    } finally {
+      await initStorage(original);
+    }
+  }
+
+  test('chưa dùng US23/US14: exportSnapshot không có khoá categories/categoryBudgets, checksum <= v8 không đổi', async () => {
+    await seedSource();
+    const { data } = await exportSnapshot(NOW);
+    expect(data).not.toHaveProperty('categories');
+    expect(data).not.toHaveProperty('categoryBudgets');
+    const json = serializeBackupData(data);
+    expect(json).not.toContain('"categories"');
+    expect(json).not.toContain('"categoryBudgets"');
+    // INCOME không danh mục vẫn xuất categoryId = null như trước.
+    expect(JSON.parse(json).transactions.find((t: { id: string }) => t.id === 't2').categoryId).toBeNull();
+  });
+
+  test('có danh mục tự tạo: xuất đủ danh mục (kể cả 7 hệ thống), hạn mức, và giữ categoryId của khoản INCOME', async () => {
+    await seedCategories();
+    const { data } = await exportSnapshot(NOW);
+    // Thứ tự xuất: kind, sort_order (theo nhóm anh em), created_at, id.
+    expect(data.categories?.map((c) => c.id)).toEqual([
+      'an_uong', 'uid-2', 'di_chuyen', 'nha_tro', 'hoc_tap', 'mua_sam', 'khac', 'uid-1', 'thu_nhap', 'uid-3',
+    ]);
+    expect(data.categories?.find((c) => c.id === 'uid-2')).toMatchObject({ parentId: 'uid-1', name: 'Trà sữa', isSystem: false });
+    expect(data.categoryBudgets?.map((b) => [b.categoryId, b.amount])).toEqual([['uid-1', 400_000], ['an_uong', 1_000_000]]);
+    expect(data.transactions.find((t) => t.id === 'in1')?.categoryId).toBe('uid-3');
+  });
+
+  test('xuất → parse (checksum) → khôi phục lên DB trống: danh mục, hạn mức và categoryId khoản thu khớp 100%', async () => {
+    await seedCategories();
+    const snapshot = await exportSnapshot(NOW);
+    const target = await freshDb();
+    await initStorage(target);
+    await restoreInto(target, snapshot);
+
+    await initStorage(target);
+    const restored = await exportSnapshot(NOW);
+    expect(restored.data.categories).toEqual(snapshot.data.categories);
+    expect(restored.data.categoryBudgets?.map(({ id: _id, ...rest }) => rest)).toEqual(
+      snapshot.data.categoryBudgets?.map(({ id: _id, ...rest }) => rest),
+    );
+    expect((await getTransaction('in1'))?.categoryId).toBe('uid-3');
+    expect((await getTransaction('ex1'))?.categoryId).toBe('uid-2');
+    await initStorage(db);
+  });
+
+  test('checksum bao gồm danh mục: file bị sửa tên danh mục bị từ chối', async () => {
+    await seedCategories();
+    const payload = toPayload((await exportSnapshot(NOW)).data);
+    const tampered = JSON.parse(JSON.stringify(payload));
+    tampered.data.categories.find((c: { id: string }) => c.id === 'uid-1').name = 'Bị sửa';
+    expect(parseBackupJson(JSON.stringify(tampered), CURRENT_SCHEMA_VERSION, verify)).toEqual({
+      ok: false, code: 'ERR_IMPORT_INVALID_FILE',
+    });
+  });
+
+  test('chỉ đổi tên/ẩn một danh mục hệ thống: vẫn xuất categories để không mất tuỳ chỉnh', async () => {
+    await updateCategory('khac', { name: 'Linh tinh' }, { now: T1 });
+    expect((await exportSnapshot(NOW)).data.categories?.find((c) => c.id === 'khac')?.name).toBe('Linh tinh');
+    await setCategoryHidden('di_chuyen', true, { now: T1 });
+    const { data } = await exportSnapshot(NOW);
+    expect(data.categories?.find((c) => c.id === 'di_chuyen')?.hidden).toBe(true);
+  });
+
+  test('chỉ có hạn mức (7 danh mục còn nguyên bản): xuất categoryBudgets, không xuất categories', async () => {
+    await upsertCategoryBudget({ month: '2026-12', categoryId: 'an_uong', amount: 500_000 }, { now: T0, newId });
+    const { data } = await exportSnapshot(NOW);
+    expect(data).not.toHaveProperty('categories');
+    expect(data.categoryBudgets).toHaveLength(1);
+  });
+
+  test('khôi phục: danh mục hệ thống chỉ ghi đè khi file mới hơn và giữ is_system; mã tự tạo luôn is_system = 0', async () => {
+    const source = await freshDb();
+    await initStorage(source);
+    await updateCategory('khac', { name: 'Linh tinh' }, { now: T2 });
+    await createCategory({ kind: 'EXPENSE', name: 'Game', iconKey: 'bolt', colorKey: 'primary' }, { now: T0, newId });
+    const snapshot = await exportSnapshot(NOW);
+    // Giả mạo cờ hệ thống trong file: bản khôi phục phải bỏ qua.
+    snapshot.data.categories = snapshot.data.categories?.map((c) => (c.id === 'uid-1' ? { ...c, isSystem: true } : c));
+
+    await initStorage(db);
+    await updateCategory('an_uong', { name: 'Cơm nước' }, { now: T2 });
+    await updateCategory('khac', { name: 'Bản máy cũ' }, { now: T0 });
+    await restoreInto(db, snapshot);
+
+    expect((await getCategory('khac'))?.name).toBe('Linh tinh'); // file mới hơn
+    expect((await getCategory('an_uong'))?.name).toBe('Cơm nước'); // máy mới hơn, file là bản seed cũ → giữ máy
+    expect(await getCategory('uid-1')).toMatchObject({ name: 'Game', isSystem: false });
+    expect(await getCategory('khac')).toMatchObject({ isSystem: true, parentId: null, kind: 'EXPENSE' });
+  });
+
+  test('khôi phục hạn mức theo (month, category_id): chỉ ghi đè khi updatedAt mới hơn, giữ id trên máy', async () => {
+    await upsertCategoryBudget({ month: '2026-12', categoryId: 'an_uong', amount: 500_000 }, { now: T1, newId });
+    const local = await getCategoryBudget('2026-12', 'an_uong');
+    const base = {
+      id: 'file-1', month: '2026-12', categoryId: 'an_uong', amount: 700_000, rolloverPolicy: 'CARRY_LEFTOVER' as const,
+      alertAtPercent: 90, createdAt: OLD,
+    };
+    const send = async (updatedAt: string, extra: Partial<typeof base> = {}) => {
+      const snapshot = await exportSnapshot(NOW);
+      snapshot.data.categoryBudgets = [{ ...base, ...extra, updatedAt }];
+      await restoreInto(db, snapshot);
+    };
+
+    await send(OLD); // cũ hơn → giữ máy
+    expect(await getCategoryBudget('2026-12', 'an_uong')).toEqual(local);
+    await send(T2.toISOString()); // mới hơn → ghi đè, giữ id máy
+    expect(await getCategoryBudget('2026-12', 'an_uong')).toMatchObject({
+      id: local?.id, amount: 700_000, rolloverPolicy: 'CARRY_LEFTOVER', alertAtPercent: 90,
+    });
+    await send(T2.toISOString(), { month: '2027-01', id: local?.id as string }); // tháng mới, id trùng → cấp id mới
+    expect(await listCategoryBudgets('2027-01')).toHaveLength(1);
+    expect((await listCategoryBudgets('2027-01'))[0].id).not.toBe(local?.id);
+  });
+
+  test('file <= v8 (không có hai khoá mới) khôi phục vẫn hợp lệ và giữ nguyên danh mục/hạn mức trên máy', async () => {
+    await seedCategories();
+    const before = await exportSnapshot(NOW);
+    const legacy = toPayload(
+      { transactions: [], monthlyBudgets: [], settings: before.data.settings, appMeta: { firstOpenDate: '2026-11-01' } },
+      8,
+    );
+    const parsed = parseBackupJson(JSON.stringify(legacy), CURRENT_SCHEMA_VERSION, verify);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) await importSnapshotAtomic(parsed.payload, CURRENT_SCHEMA_VERSION, NOW, newId);
+    expect((await exportSnapshot(NOW)).data.categories).toEqual(before.data.categories);
+    expect((await exportSnapshot(NOW)).data.categoryBudgets).toEqual(before.data.categoryBudgets);
+  });
+
+  test('parse từ chối danh mục/hạn mức sai cấu trúc', () => {
+    const base = (extra: object) => ({
+      transactions: [], monthlyBudgets: [], appMeta: { firstOpenDate: '2026-11-01' },
+      settings: { reminderEnabled: false, reminderTime: '21:00' }, ...extra,
+    });
+    const category = {
+      id: 'c1', kind: 'EXPENSE', name: 'Game', normalizedName: 'game', iconKey: 'bolt', colorKey: 'primary', parentId: null,
+      sortOrder: 7, isSystem: false, hidden: false, createdAt: OLD, updatedAt: OLD,
+    };
+    const budgetRow = {
+      id: 'b1', month: '2026-12', categoryId: 'c1', amount: 5_000, rolloverPolicy: 'NONE', alertAtPercent: 70,
+      createdAt: OLD, updatedAt: OLD,
+    };
+    const parse = (data: object) =>
+      parseBackupJson(JSON.stringify({ app: 'vi-kheo', schemaVersion: 9, exportedAt: OLD, checksum: 'x', data }), 9);
+    expect(parse(base({ categories: [category], categoryBudgets: [budgetRow] })).ok).toBe(true);
+    for (const bad of [
+      { ...category, name: '' },
+      { ...category, name: 'a'.repeat(31) },
+      { ...category, kind: 'OTHER' },
+      { ...category, hidden: 1 },
+      { ...category, sortOrder: 1.5 },
+      { ...category, parentId: 5 },
+    ]) {
+      expect(parse(base({ categories: [bad] }))).toEqual({ ok: false, code: 'ERR_IMPORT_INVALID_FILE' });
+    }
+    for (const bad of [
+      { ...budgetRow, amount: 999 },
+      { ...budgetRow, amount: 100_000_000 },
+      { ...budgetRow, rolloverPolicy: 'ALL' },
+      { ...budgetRow, alertAtPercent: 49 },
+      { ...budgetRow, alertAtPercent: 101 },
+      { ...budgetRow, categoryId: '' },
+    ]) {
+      expect(parse(base({ categoryBudgets: [bad] }))).toEqual({ ok: false, code: 'ERR_IMPORT_INVALID_FILE' });
+    }
+  });
+
+  test('lỗi CHECK khi khôi phục hạn mức: rollback toàn bộ kể cả danh mục và giao dịch', async () => {
+    const snapshot = await exportSnapshot(NOW);
+    snapshot.data.transactions = [tx('boom', { amount: 12_345 })];
+    snapshot.data.categories = [
+      {
+        id: 'c-new', kind: 'EXPENSE', name: 'Mới', normalizedName: 'mới', iconKey: 'bolt', colorKey: 'primary', parentId: null,
+        sortOrder: 9, isSystem: false, hidden: false, createdAt: OLD, updatedAt: OLD,
+      },
+    ];
+    snapshot.data.categoryBudgets = [
+      { id: 'bad', month: '2026-12', categoryId: 'c-new', amount: 999, rolloverPolicy: 'NONE', alertAtPercent: 70, createdAt: OLD, updatedAt: OLD },
+    ];
+    const payload = toPayload(snapshot.data);
+    await expect(importSnapshotAtomic(payload, CURRENT_SCHEMA_VERSION, NOW, newId)).rejects.toThrow('CHECK constraint failed');
+    expect(await getTransaction('boom')).toBeNull();
+    expect(await getCategory('c-new')).toBeNull();
+  });
+
+  test('deleteAllData xoá danh mục tự tạo/hạn mức rồi seed lại 7 danh mục hệ thống; export lại không có khoá mới', async () => {
+    await seedCategories();
+    await mergeCategories('uid-2', 'an_uong', { now: T0, newId });
+    await deleteAllData();
+    expect((await listCategories({ includeHidden: true })).map((c) => c.id)).toEqual([
+      'an_uong', 'di_chuyen', 'nha_tro', 'hoc_tap', 'mua_sam', 'khac', 'thu_nhap',
+    ]);
+    const { data } = await exportSnapshot(NOW);
+    expect(data).not.toHaveProperty('categories');
+    expect(data).not.toHaveProperty('categoryBudgets');
+  });
+});

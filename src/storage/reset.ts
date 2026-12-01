@@ -1,4 +1,5 @@
 import { getDb } from './db';
+import { SEED_SYSTEM_CATEGORIES_SQL } from './migrations';
 
 /**
  * BR-129 & EC-13: xoá toàn bộ dữ liệu người dùng nguyên tử trong `withTransactionAsync`.
@@ -26,5 +27,10 @@ export async function deleteAllData(): Promise<void> {
     await db.runAsync('DELETE FROM split_expenses');
     await db.runAsync('DELETE FROM split_members');
     await db.runAsync('DELETE FROM split_groups');
+    // US23 + US14: xoá hạn mức, lịch sử gộp và mọi danh mục, rồi seed lại 7 danh mục hệ thống trong cùng transaction.
+    await db.runAsync('DELETE FROM category_budgets');
+    await db.runAsync('DELETE FROM category_merges');
+    await db.runAsync('DELETE FROM categories');
+    await db.execAsync(SEED_SYSTEM_CATEGORIES_SQL);
   });
 }

@@ -365,10 +365,11 @@ test.each(['getFirstAsync', 'getAllAsync'])('AC8: lỗi SQLite tại %s có Th�
   await ensureAppMeta('2026-11-01');
   await seed('Khoản đã ghi', 30_000);
   // US22a: HistoryScreen còn đọc listEntryDates (best-effort, SELECT DISTINCT date) để kéo minDate lùi; bỏ qua truy vấn đó.
+  // US23: và đọc danh mục (best-effort, FROM categories) để hiện tên/icon danh mục tự tạo; cũng bỏ qua.
   const original = db[method].bind(db);
   let failed = false;
   const read = jest.spyOn(db, method).mockImplementation(async (query, params) => {
-    if (!failed && !String(query).includes('SELECT DISTINCT date')) {
+    if (!failed && !String(query).includes('SELECT DISTINCT date') && !String(query).includes('FROM categories')) {
       failed = true;
       throw new Error('SQLITE_BUSY');
     }
@@ -443,7 +444,7 @@ test('Focus 1: truy vấn A đầu tiên đến trong lúc A mới đang tải v
   ];
   // US22a: bỏ qua listEntryDates (SELECT DISTINCT date) khi đếm thứ tự các truy vấn đọc ngày.
   jest.spyOn(db, 'getAllAsync').mockImplementation((query, params) => {
-    if (String(query).includes('SELECT DISTINCT date')) return read(query, params);
+    if (String(query).includes('SELECT DISTINCT date') || String(query).includes('FROM categories')) return read(query, params);
     const step = steps.shift();
     return step ? step(query, params) : read(query, params);
   });
