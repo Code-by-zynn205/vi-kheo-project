@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DailyAllowanceCard } from '@/components/DailyAllowanceCard';
@@ -12,6 +12,8 @@ import { TransactionItem } from '@/components/TransactionItem';
 import { useBootstrap } from '@/hooks/BootstrapContext';
 import { useToday } from '@/hooks/useToday';
 import { useTodayTransactions } from '@/hooks/useTodayTransactions';
+import { syncReminders } from '@/reminder/scheduler';
+import { restoreTransaction } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
 import { spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
@@ -20,6 +22,14 @@ import { formatMoney } from '@/utils/formatMoney';
 
 const FAB_HEIGHT = 56;
 const INVITE_MESSAGE = 'Muốn được nhắc ghi chép mỗi tối?';
+const UNDO_ERROR_MESSAGE = 'Không hoàn tác được. Thử lại.';
+
+interface SnackbarState {
+  key: number;
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}
 // Chừa chỗ dưới danh sách để nút nổi không che khoản chi cuối.
 const LIST_BOTTOM_PADDING = FAB_HEIGHT + spacing.lg * 2;
 
@@ -30,40 +40,102 @@ const LIST_BOTTOM_PADDING = FAB_HEIGHT + spacing.lg * 2;
  */
 export function HomeScreen() {
   const router = useRouter();
-  const { saved, budgetSaved, inviteReminder } = useLocalSearchParams<{
+  const { saved, budgetSaved, inviteReminder, edited, deletedId, deletedAmount } = useLocalSearchParams<{
     saved?: string;
     budgetSaved?: string;
     inviteReminder?: string;
+    edited?: string;
+    deletedId?: string;
+    deletedAmount?: string;
   }>();
   const bootstrap = useBootstrap();
   const today = useToday();
   const data = useTodayTransactions(today);
-  const [snackbar, setSnackbar] = useState<string | null>(null);
-  const [inviteOpen, setInviteOpen] = useState(false);
+  // Một thanh Snackbar duy nhất; `key` tăng dần để mỗi lần hiện mới (kể cả cùng nội dung) đếm lại đủ 8 giây.
+  const [snackbar, setSnackbar] = useState<SnackbarState | null>(null);
+  const snackbarCount = useRef(0);
+  const undoLock = useRef(false);
+  // Luôn gọi bản `reload` mới nhất khi hoàn tác xong (closure của Snackbar có thể sống qua nhiều lần render).
+  const reloadRef = useRef(data.reload);
+  reloadRef.current = data.reload;
+
+  const showSnackbar = useCallback((state: Omit<SnackbarState, 'key'>) => {
+    snackbarCount.current += 1;
+    setSnackbar({ ...state, key: snackbarCount.current });
+  }, []);
 
   // Quay về từ /add với inviteReminder=1 (sau khoản thứ 3, US05): lời mời bật nhắc thay cho "Đã lưu"; xoá cả hai tham số.
   useEffect(() => {
     if (inviteReminder === '1') {
-      setInviteOpen(true);
+      showSnackbar({
+        message: INVITE_MESSAGE,
+        actionLabel: 'Bật',
+        onAction: () => router.push({ pathname: '/settings', params: { askReminder: '1' } }),
+      });
       router.setParams({ saved: undefined, inviteReminder: undefined });
     }
-  }, [inviteReminder, router]);
+  }, [inviteReminder, router, showSnackbar]);
 
   // Quay về từ /add với saved=1: hiện "Đã lưu" một lần rồi xoá tham số.
   useEffect(() => {
     if (saved === '1' && inviteReminder !== '1') {
-      setSnackbar('Đã lưu');
+      showSnackbar({ message: 'Đã lưu' });
       router.setParams({ saved: undefined });
     }
-  }, [saved, inviteReminder, router]);
+  }, [saved, inviteReminder, router, showSnackbar]);
 
   // Quay về từ /budget (mở từ nút "Đặt ngân sách tháng") với budgetSaved=1: cùng cơ chế với saved=1.
   useEffect(() => {
     if (budgetSaved === '1') {
-      setSnackbar('Đã cập nhật ngân sách');
+      showSnackbar({ message: 'Đã cập nhật ngân sách' });
       router.setParams({ budgetSaved: undefined });
     }
-  }, [budgetSaved, router]);
+  }, [budgetSaved, router, showSnackbar]);
+
+  // Quay về từ /edit/[id] sau "Lưu thay đổi" (US06 AC2).
+  useEffect(() => {
+    if (edited === '1') {
+      showSnackbar({ message: 'Đã lưu thay đổi' });
+      router.setParams({ edited: undefined });
+    }
+  }, [edited, router, showSnackbar]);
+
+  // Quay về từ /edit/[id] sau "Xoá khoản này": "Hoàn tác" trong 8 giây (US06 AC6 – AC8).
+  useEffect(() => {
+    if (!deletedId || deletedAmount === undefined) return;
+    const id = deletedId;
+    const amount = Number(deletedAmount);
+    router.setParams({ deletedId: undefined, deletedAmount: undefined });
+    if (!Number.isFinite(amount)) return;
+
+    const undo = async () => {
+      if (undoLock.current) return;
+      undoLock.current = true;
+      try {
+        await restoreTransaction(id);
+      } catch {
+        undoLock.current = false;
+        showSnackbar({ message: UNDO_ERROR_MESSAGE });
+        return;
+      }
+      // Hoàn tác khoản duy nhất hôm nay thì bỏ nhắc 21:00 (Review Focus #4); best-effort.
+      try {
+        await syncReminders();
+      } catch {
+        // Bỏ qua: lịch sẽ được làm mới ở lần mở app sau.
+      }
+      undoLock.current = false;
+      reloadRef.current();
+    };
+
+    showSnackbar({
+      message: `Đã xoá khoản ${formatMoney(amount)}`,
+      actionLabel: 'Hoàn tác',
+      onAction: () => {
+        void undo();
+      },
+    });
+  }, [deletedId, deletedAmount, router, showSnackbar]);
 
   const openAdd = () => router.push('/add');
   const openBudget = () => router.push({ pathname: '/budget', params: { from: 'home' } });
@@ -107,7 +179,12 @@ export function HomeScreen() {
           <FlatList
             data={data.items}
             keyExtractor={(item) => item.id}
-            renderItem={({ item }) => <TransactionItem transaction={item} />}
+            renderItem={({ item }) => (
+              <TransactionItem
+                transaction={item}
+                onPress={() => router.push({ pathname: '/edit/[id]', params: { id: item.id } })}
+              />
+            )}
             ItemSeparatorComponent={Separator}
             ListHeaderComponent={
               <>
@@ -128,14 +205,12 @@ export function HomeScreen() {
       ) : null}
 
       <Snackbar
-        message={inviteOpen ? INVITE_MESSAGE : (snackbar ?? '')}
-        visible={inviteOpen || snackbar !== null}
-        actionLabel={inviteOpen ? 'Bật' : undefined}
-        onAction={inviteOpen ? () => router.push({ pathname: '/settings', params: { askReminder: '1' } }) : undefined}
-        onDismiss={() => {
-          setInviteOpen(false);
-          setSnackbar(null);
-        }}
+        key={snackbar?.key ?? 'idle'}
+        message={snackbar?.message ?? ''}
+        visible={snackbar !== null}
+        actionLabel={snackbar?.actionLabel}
+        onAction={snackbar?.onAction}
+        onDismiss={() => setSnackbar((current) => (current && current.key === snackbar?.key ? null : current))}
         offset={FAB_HEIGHT + spacing.lg * 2}
       />
     </SafeAreaView>
