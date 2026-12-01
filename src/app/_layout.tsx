@@ -29,8 +29,10 @@ export default function RootLayout() {
   useEffect(() => {
     if (bootstrap.status !== 'ready') return;
     void syncReminders().catch(() => {});
-    return subscribeReminderTap(() => {
-      routerRef.current.push('/add');
+    return subscribeReminderTap((target) => {
+      // Thông báo vay mượn mở /debts, định kỳ mở /recurring; thiếu target giữ nguyên /add (tương thích US05/US09a).
+      const route = target === '/debts' || target === '/recurring' || target === '/add' ? target : '/add';
+      routerRef.current.push(route);
     });
   }, [bootstrap.status]);
 

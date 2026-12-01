@@ -55,9 +55,9 @@ export function DebtDetailScreen() {
   const requestId = useRef(0);
   const busyRef = useRef(false);
 
-  const load = useCallback(() => {
+  const load = useCallback((): Promise<void> => {
     const request = ++requestId.current;
-    void (async () => {
+    return (async () => {
       try {
         const debt = await getDebt(debtId);
         if (request !== requestId.current) return;
@@ -83,7 +83,13 @@ export function DebtDetailScreen() {
   );
 
   const onPay = async (amount: number) => {
-    await addDebtPayment({ debtId, amount, date: today });
+    try {
+      await addDebtPayment({ debtId, amount, date: today });
+    } catch (e) {
+      // Dữ liệu có thể đã đổi (vd. lần trả khác ghi trước): tải lại để sheet hiện đúng số còn lại, rồi báo lỗi cho sheet.
+      await load();
+      throw e;
+    }
     refreshReminders();
     setPaymentOpen(false);
     load();

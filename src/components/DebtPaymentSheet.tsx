@@ -56,6 +56,8 @@ interface DebtPaymentSheetProps {
 export function DebtPaymentSheet({ visible, remainingAmount, onSubmit, onClose }: DebtPaymentSheetProps) {
   const { amount, error: amountError, onKey, onClear, reset } = useDebtAmount();
   const [submitError, setSubmitError] = useState<string | undefined>();
+  // Lỗi vượt số còn lại do dữ liệu đổi đồng thời: khoá Lưu cho tới khi người dùng đổi số tiền (BR-71).
+  const [overpayLocked, setOverpayLocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const mounted = useRef(true);
@@ -72,6 +74,7 @@ export function DebtPaymentSheet({ visible, remainingAmount, onSubmit, onClose }
     if (!visible) return;
     reset(0);
     setSubmitError(undefined);
+    setOverpayLocked(false);
     busyRef.current = false;
     setBusy(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,12 +82,20 @@ export function DebtPaymentSheet({ visible, remainingAmount, onSubmit, onClose }
 
   const validation = validateDebtPayment(amount, remainingAmount);
   const overpayText = !validation.ok && validation.code === 'ERR_DEBT_OVERPAY' ? validation.message : undefined;
-  const canConfirm = validation.ok && !busy;
+  const canConfirm = validation.ok && !busy && !overpayLocked;
 
   const handleKey = (key: AmountKey) => {
     if (busyRef.current) return;
     setSubmitError(undefined);
+    setOverpayLocked(false);
     onKey(key);
+  };
+
+  const handleClear = () => {
+    if (busyRef.current) return;
+    setSubmitError(undefined);
+    setOverpayLocked(false);
+    onClear();
   };
 
   const confirm = async () => {
@@ -101,7 +112,9 @@ export function DebtPaymentSheet({ visible, remainingAmount, onSubmit, onClose }
       if (!mounted.current) return;
       setBusy(false);
       const failure = e as { code?: string; detail?: string } | null;
-      setSubmitError(failure?.code === 'ERR_DEBT_OVERPAY' && failure.detail ? failure.detail : SAVE_ERROR_TEXT);
+      const overpay = failure?.code === 'ERR_DEBT_OVERPAY';
+      setOverpayLocked(overpay);
+      setSubmitError(overpay && failure?.detail ? failure.detail : SAVE_ERROR_TEXT);
     }
   };
 
@@ -114,7 +127,7 @@ export function DebtPaymentSheet({ visible, remainingAmount, onSubmit, onClose }
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <Text style={styles.remaining}>{`Còn lại: ${formatMoney(remainingAmount)}`}</Text>
             <AmountInput amount={amount} tone="income" error={overpayText ?? amountError ?? submitError} focused />
-            <NumericKeypad onKey={handleKey} onClear={() => !busyRef.current && onClear()} disabled={busy} />
+            <NumericKeypad onKey={handleKey} onClear={handleClear} disabled={busy} />
             <Button label="Lưu" onPress={() => void confirm()} disabled={!canConfirm} />
           </ScrollView>
         </View>
