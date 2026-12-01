@@ -1,0 +1,16 @@
+import { getDb } from './db';
+
+/**
+ * BR-129 & EC-13: xoá toàn bộ dữ liệu người dùng nguyên tử trong `withTransactionAsync`.
+ * Nếu bất kỳ bước nào lỗi, SQLite rollback toàn bộ và dữ liệu cũ còn nguyên vẹn.
+ */
+export async function deleteAllData(): Promise<void> {
+  const db = getDb();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM transactions');
+    await db.runAsync('DELETE FROM monthly_budgets');
+    await db.runAsync('DELETE FROM settings');
+    await db.runAsync('INSERT INTO settings (id) VALUES (1)');
+    await db.runAsync('DELETE FROM app_meta');
+  });
+}
