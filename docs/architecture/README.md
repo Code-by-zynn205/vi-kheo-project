@@ -18,5 +18,6 @@ Tạo bằng skill `tech-decision`. Chưa có ADR nền tảng `Đã chấp nh�
 | [ADR-03](ADR-03-trial-distribution.md) | Phát hành bản dùng thử bằng cách nào? – đề xuất EAS Build ra APK, một khoá ký do EAS giữ | Đề xuất – chờ Developers duyệt | 26/11/2026 |
 | [ADR-04](ADR-04-reminder-notifications.md) | Nhắc ghi chép 21:00 làm bằng cách nào? – đề xuất `expo-notifications`, lịch cuộn 7 ngày | Đề xuất – chờ Developers duyệt | 26/11/2026 |
 | [ADR-05](ADR-05-backup-export.md) | Sao lưu & khôi phục dữ liệu offline trên Android làm bằng cách nào? – đề xuất `expo-file-system` + `expo-sharing` + `expo-document-picker` | Đề xuất (R2 / US10) | 01/12/2026 |
+| [ADR-06](ADR-06-r3-cloud-sync-framework.md) | Khung kiến trúc Backend, Xác thực & Đồng bộ Offline-First cho lớp R3 (`US17a–d`, `US18a–d`) | Đề xuất sơ bộ (chờ xong R2 & Q14) | 01/12/2026 |
 
 Thiết kế kỹ thuật: [technical-design.md](technical-design.md) – Đang làm.

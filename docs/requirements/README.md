@@ -32,11 +32,22 @@ Mỗi User Story trước khi code phải có PRD (`AGENTS.md` quy tắc 1). B�
 | 15 | US09b – Dành sẵn khoản cố định trong hạn mức ngày | [US09b-reserve-fixed-costs.md](US09b-reserve-fixed-costs.md) | 5 | Chờ duyệt (Q9, 10.2) | [Nháp](../plans/2026-12-01-US09b-reserve-fixed-costs.md) |
 | 16 | US25 – Báo cáo nâng cao (chi tiết danh mục, chọn kỳ, thu–chi) | [US25-advanced-reports.md](US25-advanced-reports.md) | 5 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US25-advanced-reports.md) |
 
-## 3. Sprint 6 – 11 (R2.2, R2.3 & R3 – viết đặc tả `.md` + PRD trước từng Sprint)
+## 3. Sprint 6 – 8b (R2.2 & R2.3 – đã đủ đặc tả màn hình, PRD, Spec & Plan ngày 01/12)
 
-Chi tiết phạm vi, phụ thuộc, nhóm khung Figma (`M2+`, `M8`, `M10`–`M17`) và điều kiện mở khoá nằm trong [06-journey-features.md](../discovery/06-journey-features.md) mục 4.2, [00-master-plan.md](../plans/00-master-plan.md) mục 2a & 4a và [sprint-6-to-11-roadmap.md](../sprints/sprint-6-to-11-roadmap.md):
+| # | User Story | PRD | Sprint | Trạng thái | Plan |
+| :-: | :--- | :--- | :-: | :--- | :--- |
+| 17 | US11 – Mục tiêu tiết kiệm | [US11-savings-goals.md](US11-savings-goals.md) | 6 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US11-savings-goals.md) |
+| 18 | US22a – Ghi quá khứ ≤ 60 ngày, loại báo cáo & thu tháng sau | [US22a-past-date-entry.md](US22a-past-date-entry.md) | 6 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US22a-past-date-entry.md) |
+| 19 | US22b – Chia một giao dịch vào nhiều danh mục | [US22b-split-categories.md](US22b-split-categories.md) | 6 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US22b-split-categories.md) |
+| 20 | US24 – Gắn nhãn `#tag`, tìm kiếm & lọc giao dịch | [US24-tags-search-filter.md](US24-tags-search-filter.md) | 6 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US24-tags-search-filter.md) |
+| 21 | US23 – Danh mục tự tạo 2 cấp, gộp danh mục & danh mục thu | [US23-custom-categories.md](US23-custom-categories.md) | 7 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US23-custom-categories.md) |
+| 22 | US14 – Hạn mức chi theo từng danh mục | [US14-category-budgets.md](US14-category-budgets.md) | 7 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US14-category-budgets.md) |
+| 23 | US26 – Đổi giờ nhắc, chế độ ngân sách tháng & Dark Mode | [US26-preferences-dark-mode.md](US26-preferences-dark-mode.md) | 7 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US26-preferences-dark-mode.md) |
+| 24 | US15 – Chia tiền nhóm phòng trọ & gợi ý thanh toán | [US15-split-group-expenses.md](US15-split-group-expenses.md) | 8a | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US15-split-group-expenses.md) |
+| 25 | US12 – Vay mượn bạn bè & nhắc đến hạn | [US12-friend-debts.md](US12-friend-debts.md) | 8a | Chờ duyệt (xác nhận PV N5) | [Nháp](../plans/2026-12-01-US12-friend-debts.md) |
+| 26 | US13a – Quản lý đa ví & số dư | [US13a-multi-wallets.md](US13a-multi-wallets.md) | 8b | Chờ duyệt (xác nhận PV) | [Nháp](../plans/2026-12-01-US13a-multi-wallets.md) |
+| 27 | US13b – Chuyển tiền giữa ví & đối chiếu số dư | [US13b-wallet-transfers.md](US13b-wallet-transfers.md) | 8b | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US13b-wallet-transfers.md) |
 
-- **Sprint 6 (R2.2):** `US11` Mục tiêu tiết kiệm · `US22a` Ghi quá khứ & loại báo cáo · `US22b` Chia nhiều danh mục · `US24` Nhãn & tìm kiếm
-- **Sprint 7 (R2.2b):** `US23` Danh mục tự tạo & danh mục thu · `US14` Hạn mức danh mục · `US26` Đổi giờ nhắc, `MONTHLY_ONLY` & Dark Mode
-- **Sprint 8a – 8b (R2.3):** `US15` Chia tiền phòng trọ · `US12` Vay mượn bạn bè · `US13a` Đa ví · `US13b` Chuyển tiền & đối chiếu số dư
-- **Sprint 9 – 11 (R3 – chặn bởi ADR-06 & Q14):** `US17a–d` (Đăng nhập, Đồng bộ, Sổ chung, Xoá tài khoản) · `US18a–d` (Web Admin 2FA/RBAC, Metrics/Feedback, Content/Config, Support/DataRequest)
+## 4. Sprint 9 – 11 (R3 – Cloud, Đồng bộ & Web Admin · chặn bởi ADR-06 & Q14)
+
+- **Sprint 9 – 11:** `US17a–d` (Đăng nhập, Đồng bộ, Sổ chung, Xoá tài khoản) · `US18a–d` (Web Admin 2FA/RBAC, Metrics/Feedback, Content/Config, Support/DataRequest) — xem khung kiến trúc [ADR-06](../architecture/ADR-06-r3-cloud-sync-framework.md) và [sprint-6-to-11-roadmap.md](../sprints/sprint-6-to-11-roadmap.md).

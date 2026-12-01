@@ -13,13 +13,16 @@ Thư mục này chứa file do skill superpowers sinh ra khi code một User Sto
 
 Trước plan đầu tiên phải có ADR nền tảng `Đã chấp nhận` và `docs/architecture/technical-design.md` (skill `tech-decision`).
 
-## Danh mục Spec & Plan hiện có (16 User Story: Sprint 2 – Sprint 5)
+## Danh mục Spec & Plan hiện có (27 User Story: phủ trọn R1 + R2 từ Sprint 2 – Sprint 8b)
 
 - **Sprint 2 (Done trên `main`):** `US01`, `US02`, `US03`, `US19`, `US07` (bộ `2026-11-26-US*.md`). Spec nền móng dùng chung: `specs/2026-11-26-US01-add-expense-design.md` phần A.
-- **Sprint 3 (Sẵn sàng code):** `US05`, `US06`, `US04` (bộ `2026-11-26-US*.md`).
-- **Sprint 4 (R1.5 + R2.1 — mới bổ sung 01/12/2026):** `US20`, `US08`, `US21`, `US16`, `US10` (bộ `2026-12-01-US*.md`).
-- **Sprint 5 (R2.1 — mới bổ sung 01/12/2026):** `US09a`, `US09b`, `US25` (bộ `2026-12-01-US*.md`).
-- **Sprint 6 – 11 (R2.2, R2.3, R3):** lập spec & plan theo đợt sau khi hoàn tất đặc tả màn hình `.md` và PRD của từng Sprint (xem [sprint-6-to-11-roadmap.md](../sprints/sprint-6-to-11-roadmap.md)).
+- **Sprint 3 (Đang triển khai):** `US05`, `US06`, `US04` (bộ `2026-11-26-US*.md`).
+- **Sprint 4 (R1.5 + R2.1):** `US20`, `US08`, `US21`, `US16`, `US10` (bộ `2026-12-01-US*.md`).
+- **Sprint 5 (R2.1):** `US09a`, `US09b`, `US25` (bộ `2026-12-01-US*.md`).
+- **Sprint 6 (R2.2):** `US11`, `US22a`, `US22b`, `US24` (bộ `2026-12-01-US*.md`).
+- **Sprint 7 (R2.2b):** `US23`, `US14`, `US26` (bộ `2026-12-01-US*.md`).
+- **Sprint 8a – 8b (R2.3):** `US15`, `US12`, `US13a`, `US13b` (bộ `2026-12-01-US*.md`).
+- **Sprint 9 – 11 (R3):** triển khai sau khi duyệt [ADR-06](../architecture/ADR-06-r3-cloud-sync-framework.md) và chốt pháp lý `Q14` (xem [sprint-6-to-11-roadmap.md](../sprints/sprint-6-to-11-roadmap.md)).
 
 Mỗi plan bắt buộc có:
 
