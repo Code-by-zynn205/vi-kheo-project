@@ -24,13 +24,13 @@ Mỗi User Story trước khi code phải có PRD (`AGENTS.md` quy tắc 1). B�
 | # | User Story | PRD | Sprint | Trạng thái | Plan |
 | :-: | :--- | :--- | :-: | :--- | :--- |
 | 9 | US20 – Quyền riêng tư, giới thiệu & xoá toàn bộ dữ liệu | [US20-privacy-data.md](US20-privacy-data.md) | 4 | Done (PR #17) | [Xong](../plans/2026-12-01-US20-privacy-data.md) |
-| 10 | US08 – Xem lịch sử theo ngày | [US08-daily-history.md](US08-daily-history.md) | 4 | Chờ review (chủ dự án duyệt Sprint 4 01/12) | [Chờ review](../plans/2026-12-01-US08-daily-history.md) |
-| 11 | US21 – Hoàn thiện biên R1 (Q17, Q18, `NewMonth`) & dọn xoá mềm 30 ngày | [US21-r1-polish-purge.md](US21-r1-polish-purge.md) | 4 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US21-r1-polish-purge.md) |
-| 12 | US16 – Chuỗi ngày ghi chép liên tục (Streak) | [US16-logging-streak.md](US16-logging-streak.md) | 4 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US16-logging-streak.md) |
-| 13 | US10 – Sao lưu & khôi phục dữ liệu (JSON/CSV) | [US10-backup-restore.md](US10-backup-restore.md) | 4 | Chờ duyệt (ADR-05) | [Nháp](../plans/2026-12-01-US10-backup-restore.md) |
-| 14 | US09a – Quy tắc giao dịch định kỳ & xác nhận phát sinh | [US09a-recurring-rules.md](US09a-recurring-rules.md) | 5 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US09a-recurring-rules.md) |
-| 15 | US09b – Dành sẵn khoản cố định trong hạn mức ngày | [US09b-reserve-fixed-costs.md](US09b-reserve-fixed-costs.md) | 5 | Chờ duyệt (Q9, 10.2) | [Nháp](../plans/2026-12-01-US09b-reserve-fixed-costs.md) |
-| 16 | US25 – Báo cáo nâng cao (chi tiết danh mục, chọn kỳ, thu–chi) | [US25-advanced-reports.md](US25-advanced-reports.md) | 5 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US25-advanced-reports.md) |
+| 10 | US08 – Xem lịch sử theo ngày | [US08-daily-history.md](US08-daily-history.md) | 4 | Done (PR #18) | [Xong](../plans/2026-12-01-US08-daily-history.md) |
+| 11 | US21 – Hoàn thiện biên R1 (Q17, Q18, `NewMonth`) & dọn xoá mềm 30 ngày | [US21-r1-polish-purge.md](US21-r1-polish-purge.md) | 4 | Done (PR #19) | [Xong](../plans/2026-12-01-US21-r1-polish-purge.md) |
+| 12 | US16 – Chuỗi ngày ghi chép liên tục (Streak) | [US16-logging-streak.md](US16-logging-streak.md) | 4 | Done (PR #19) | [Xong](../plans/2026-12-01-US16-logging-streak.md) |
+| 13 | US10 – Sao lưu & khôi phục dữ liệu (JSON/CSV) | [US10-backup-restore.md](US10-backup-restore.md) | 4 | Done (PR #21) | [Xong](../plans/2026-12-01-US10-backup-restore.md) |
+| 14 | US09a – Quy tắc giao dịch định kỳ & xác nhận phát sinh | [US09a-recurring-rules.md](US09a-recurring-rules.md) | 5 | Đang làm | [Đang làm](../plans/2026-12-01-US09a-recurring-rules.md) |
+| 15 | US09b – Dành sẵn khoản cố định trong hạn mức ngày | [US09b-reserve-fixed-costs.md](US09b-reserve-fixed-costs.md) | 5 | Đang làm | [Đang làm](../plans/2026-12-01-US09b-reserve-fixed-costs.md) |
+| 16 | US25 – Báo cáo nâng cao (chi tiết danh mục, chọn kỳ, thu–chi) | [US25-advanced-reports.md](US25-advanced-reports.md) | 5 | Done (PR #20) | [Xong](../plans/2026-12-01-US25-advanced-reports.md) |
 
 ## 3. Sprint 6 – 8b (R2.2 & R2.3 – đã đủ đặc tả màn hình, PRD, Spec & Plan ngày 01/12)
 
