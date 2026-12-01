@@ -1,41 +1,98 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { CATEGORIES } from '@/logic/categories';
-import { categoryColors, colors } from '@/theme/colors';
+import { buildCategoryTree, CATEGORIES } from '@/logic/categories';
+import { colors, resolveCategoryColor } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
-import type { CategoryId } from '@/types';
+import type { Category, CategoryId, CategoryKind } from '@/types';
 import { Icon, type IconName } from './Icon';
 
+const COLUMNS = 3;
+const MANAGE_LABEL = 'Tuỳ chỉnh';
+
 interface QuickCategoryChipProps {
-  value: CategoryId;
+  /** Danh mục đang chọn; `null` = chưa chọn (khoản thu không bắt buộc có danh mục - US23 AC7). */
+  value: CategoryId | null;
   onChange: (categoryId: CategoryId) => void;
+  /**
+   * US23: danh mục động (cha cấp 1 và con đang hiện của `kind`). Không truyền thì hiện 6 danh mục chi hệ thống
+   * như cũ.
+   */
+  categories?: readonly Category[];
+  /** Loại danh mục cần hiện khi truyền `categories`; mặc định chi. */
+  kind?: CategoryKind;
+  /** Có hàm này thì cuối lưới có nút "Tuỳ chỉnh" (>= 48 x 48) mở màn quản lý danh mục. */
+  onManagePress?: () => void;
+  /** Có hàm này thì bấm lại danh mục đang chọn sẽ bỏ chọn (khoản thu: danh mục là tuỳ chọn). */
+  onDeselect?: () => void;
 }
 
-/** Lưới 3 x 2 chip danh mục chi (design-system 4.3). */
-export function QuickCategoryChip({ value, onChange }: QuickCategoryChipProps) {
-  const rows = [CATEGORIES.slice(0, 3), CATEGORIES.slice(3, 6)];
+interface ChipItem {
+  id: CategoryId;
+  name: string;
+  iconKey: string;
+  colorKey: string;
+}
+
+function toItems(categories: readonly Category[] | undefined, kind: CategoryKind): ChipItem[] {
+  if (categories === undefined) {
+    return CATEGORIES.map((c) => ({ id: c.id, name: c.name, iconKey: c.iconKey, colorKey: c.id }));
+  }
+  // Danh mục cha rồi tới các con của nó; danh mục ẩn không hiện ở màn nhập.
+  return buildCategoryTree(categories, kind).flatMap(({ parent, children }) =>
+    [parent, ...children].map((c) => ({ id: c.id, name: c.name, iconKey: c.iconKey, colorKey: c.colorKey })),
+  );
+}
+
+/** Lưới chip danh mục (design-system 4.3): 3 cột, danh mục tự tạo (US23) và nút "Tuỳ chỉnh" ở cuối. */
+export function QuickCategoryChip({
+  value,
+  onChange,
+  categories,
+  kind = 'EXPENSE',
+  onManagePress,
+  onDeselect,
+}: QuickCategoryChipProps) {
+  const items = toItems(categories, kind);
+  const cells: (ChipItem | 'manage')[] = onManagePress ? [...items, 'manage'] : items;
+  const rows: (ChipItem | 'manage' | null)[][] = [];
+  for (let i = 0; i < cells.length; i += COLUMNS) {
+    const row: (ChipItem | 'manage' | null)[] = cells.slice(i, i + COLUMNS);
+    while (row.length < COLUMNS) row.push(null);
+    rows.push(row);
+  }
 
   return (
     <View style={styles.grid} accessibilityRole="radiogroup">
       {rows.map((row, rowIndex) => (
         <View key={rowIndex} style={styles.row}>
-          {row.map((category) => {
-            const selected = category.id === value;
+          {row.map((cell, cellIndex) => {
+            if (cell === null) return <View key={`empty-${cellIndex}`} style={styles.spacer} />;
+            if (cell === 'manage') {
+              return (
+                <Pressable
+                  key="manage"
+                  onPress={onManagePress}
+                  accessibilityRole="button"
+                  accessibilityLabel={MANAGE_LABEL}
+                  style={[styles.chip, styles.chipIdle, styles.manageChip]}
+                >
+                  <Text style={styles.manageText}>{MANAGE_LABEL}</Text>
+                </Pressable>
+              );
+            }
+            const selected = cell.id === value;
             return (
               <Pressable
-                key={category.id}
-                onPress={() => onChange(category.id)}
+                key={cell.id}
+                onPress={() => (selected && onDeselect ? onDeselect() : onChange(cell.id))}
                 accessibilityRole="radio"
-                accessibilityLabel={category.name}
+                accessibilityLabel={cell.name}
                 accessibilityState={{ selected, checked: selected }}
                 style={[styles.chip, selected ? styles.chipSelected : styles.chipIdle]}
               >
-                <Icon name={category.iconKey as IconName} color={categoryColors[category.id]} />
-                <Text
-                  numberOfLines={2}
-                  style={[styles.name, selected && styles.nameSelected]}
-                >
-                  {category.name}
+                <Icon name={cell.iconKey as IconName} color={resolveCategoryColor(cell.colorKey)} />
+                <Text numberOfLines={2} style={[styles.name, selected && styles.nameSelected]}>
+                  {cell.name}
                 </Text>
               </Pressable>
             );
@@ -49,6 +106,7 @@ export function QuickCategoryChip({ value, onChange }: QuickCategoryChipProps) {
 const styles = StyleSheet.create({
   grid: { gap: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.sm },
+  spacer: { flex: 1 },
   chip: {
     flex: 1,
     minHeight: 72,
@@ -62,6 +120,8 @@ const styles = StyleSheet.create({
   },
   chipIdle: { backgroundColor: colors.bgCard, borderColor: colors.border },
   chipSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary, borderWidth: 2 },
+  manageChip: { borderStyle: 'dashed' },
+  manageText: { ...typography.caption, color: colors.primary, fontWeight: '600', textAlign: 'center' },
   name: { ...typography.caption, color: colors.textPrimary, textAlign: 'center' },
   nameSelected: { color: colors.primary, fontWeight: '600' },
 });

@@ -21,6 +21,7 @@ import { MAX_PAST_DAYS, nextMonthOf, validateEntryDate } from '@/logic/entryOpti
 import { shouldInviteReminder } from '@/logic/reminderSchedule';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { syncReminders } from '@/reminder/scheduler';
+import { listCategories } from '@/storage/categories';
 import { getSettings, updateSettings } from '@/storage/settings';
 import { saveTransactionWithSplits } from '@/storage/splits';
 import { setTransactionTags } from '@/storage/tags';
@@ -28,7 +29,7 @@ import { countAllTransactions, saveTransaction } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
-import type { CategoryId, TransactionSplitInput, TransactionType } from '@/types';
+import type { Category, CategoryId, TransactionSplitInput, TransactionType } from '@/types';
 import { addDays, formatFullDate, toLocalDate } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
 
@@ -71,6 +72,10 @@ export function AddExpenseScreen() {
   // US22b: các phần chia danh mục; `null` = không chia (một danh mục như cũ).
   const [splits, setSplits] = useState<TransactionSplitInput[] | null>(null);
   const [splitOpen, setSplitOpen] = useState(false);
+  // US23: danh mục đang hiện (cha + con, chi + thu). Chưa đọc được thì dùng 6 danh mục chi hệ thống như cũ.
+  const [categories, setCategories] = useState<Category[] | undefined>(undefined);
+  // US23 AC7: danh mục của khoản thu là tuỳ chọn; để trống thì lưu như trước (không danh mục).
+  const [incomeCategoryId, setIncomeCategoryId] = useState<CategoryId | null>(null);
 
   // Khoá đồng bộ chống bấm Lưu hai lần trước khi state kịp cập nhật (EC-11).
   const savingRef = useRef(false);
@@ -79,6 +84,22 @@ export function AddExpenseScreen() {
   const amountErrorTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => () => clearTimeout(amountErrorTimer.current), []);
+
+  // Best-effort: lỗi đọc (hoặc chưa có bảng) thì giữ 6 danh mục hệ thống, không chặn việc ghi khoản.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const list = await listCategories();
+        if (!cancelled && Array.isArray(list) && list.length > 0) setCategories(list);
+      } catch {
+        // Giữ danh mục mặc định.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // AC1: ô số tiền là ô nhập hiện tại ngay khi mở. Đặt focus truy cập cho ô này; không mở bàn phím hệ thống
   // (số tiền nhập bằng NumericKeypad hiện sẵn).
@@ -123,6 +144,8 @@ export function AddExpenseScreen() {
   };
 
   const isExpense = mode === 'EXPENSE';
+  // Chỉ hiện chọn danh mục thu khi có từ 2 danh mục thu trở lên (còn mỗi "Thu nhập" thì giữ màn thu như cũ).
+  const incomeOptionCount = categories?.filter((c) => c.kind === 'INCOME' && !c.hidden).length ?? 0;
   const today = toLocalDate(new Date());
   // US22b AC4: đã chia nhưng số tiền cha đổi làm lệch tổng thì cảnh báo và khoá nút Lưu.
   const activeSplits = isExpense ? splits : null;
@@ -178,7 +201,10 @@ export function AddExpenseScreen() {
         ...(!isExpense && nextMonthIncome ? { budgetMonth: nextMonthOf(entryDate ?? toLocalDate(now)) } : {}),
         ...(activeSplits !== null ? { hasSplits: true } : {}),
       };
-      const transaction = createTransaction(input, now);
+      const created = createTransaction(input, now);
+      // US23 AC7: khoản thu giữ danh mục thu người dùng đã chọn (không chọn thì vẫn không có danh mục).
+      const transaction =
+        !isExpense && incomeCategoryId !== null ? { ...created, categoryId: incomeCategoryId } : created;
       if (activeSplits !== null) {
         await saveTransactionWithSplits(transaction, activeSplits);
       } else {
@@ -264,7 +290,27 @@ export function AddExpenseScreen() {
             disabled={saving}
           />
         ) : null}
-        {isExpense && splits === null ? <QuickCategoryChip value={categoryId} onChange={setCategoryId} /> : null}
+        {isExpense && splits === null ? (
+          <QuickCategoryChip
+            value={categoryId}
+            onChange={setCategoryId}
+            categories={categories}
+            onManagePress={() => router.push('/categories')}
+          />
+        ) : null}
+        {!isExpense && incomeOptionCount >= 2 ? (
+          <View style={styles.incomeCategory}>
+            <Text style={styles.caption}>Danh mục thu (không bắt buộc)</Text>
+            <QuickCategoryChip
+              value={incomeCategoryId}
+              onChange={setIncomeCategoryId}
+              onDeselect={() => setIncomeCategoryId(null)}
+              categories={categories}
+              kind="INCOME"
+              onManagePress={() => router.push('/categories')}
+            />
+          </View>
+        ) : null}
         <NoteInput
           placeholder={isExpense ? 'Ghi chú nhanh (không bắt buộc)…' : 'Ví dụ: lương làm thêm, nhà gửi'}
           value={note}
@@ -389,6 +435,7 @@ const styles = StyleSheet.create({
   },
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: spacing.page, paddingBottom: spacing.lg, gap: spacing.lg },
+  incomeCategory: { gap: spacing.sm },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   caption: { ...typography.caption, color: colors.textSecondary },
   errorText: { ...typography.caption, color: colors.dangerText },

@@ -1,7 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { CategoryReportRow } from '@/logic/reportByCategory';
-import { categoryColors, colors } from '@/theme/colors';
+import { colors, resolveCategoryColor } from '@/theme/colors';
+import type { CategoryId } from '@/types';
 import { typography } from '@/theme/typography';
 import { formatMoney } from '@/utils/formatMoney';
 
@@ -9,6 +10,8 @@ export interface DonutChartProps {
   rows: readonly CategoryReportRow[];
   total: number;
   size?: number;
+  /** US23: màu cung theo danh mục (danh mục tự tạo có màu riêng); mặc định theo mã danh mục hệ thống. */
+  colorOf?: (categoryId: CategoryId) => string;
 }
 
 const DEFAULT_SIZE = 200;
@@ -19,7 +22,7 @@ const STROKE_WIDTH = 28;
  * (dash = độ dài cung) nên 1 danh mục 100% là vòng khép kín, không dính lỗi arc 360°.
  * Tỷ lệ lấy từ `amount / total` thật, không dùng `percent` đã làm tròn.
  */
-export function DonutChart({ rows, total, size = DEFAULT_SIZE }: DonutChartProps) {
+export function DonutChart({ rows, total, size = DEFAULT_SIZE, colorOf = resolveCategoryColor }: DonutChartProps) {
   const center = size / 2;
   const radius = (size - STROKE_WIDTH) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -48,7 +51,7 @@ export function DonutChart({ rows, total, size = DEFAULT_SIZE }: DonutChartProps
             cx={center}
             cy={center}
             r={radius}
-            stroke={categoryColors[arcs[0].row.categoryId]}
+            stroke={colorOf(arcs[0].row.categoryId)}
             strokeWidth={STROKE_WIDTH}
             fill="none"
           />
@@ -59,7 +62,7 @@ export function DonutChart({ rows, total, size = DEFAULT_SIZE }: DonutChartProps
               cx={center}
               cy={center}
               r={radius}
-              stroke={categoryColors[row.categoryId]}
+              stroke={colorOf(row.categoryId)}
               strokeWidth={STROKE_WIDTH}
               fill="none"
               strokeDasharray={`${length} ${circumference}`}
