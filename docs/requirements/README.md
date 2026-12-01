@@ -23,8 +23,8 @@ Mỗi User Story trước khi code phải có PRD (`AGENTS.md` quy tắc 1). B�
 
 | # | User Story | PRD | Sprint | Trạng thái | Plan |
 | :-: | :--- | :--- | :-: | :--- | :--- |
-| 9 | US20 – Quyền riêng tư, giới thiệu & xoá toàn bộ dữ liệu | [US20-privacy-data.md](US20-privacy-data.md) | 4 | Chờ review (chủ dự án duyệt Sprint 4 01/12) | [Chờ review](../plans/2026-12-01-US20-privacy-data.md) |
-| 10 | US08 – Xem lịch sử theo ngày | [US08-daily-history.md](US08-daily-history.md) | 4 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US08-daily-history.md) |
+| 9 | US20 – Quyền riêng tư, giới thiệu & xoá toàn bộ dữ liệu | [US20-privacy-data.md](US20-privacy-data.md) | 4 | Done (PR #17) | [Xong](../plans/2026-12-01-US20-privacy-data.md) |
+| 10 | US08 – Xem lịch sử theo ngày | [US08-daily-history.md](US08-daily-history.md) | 4 | Chờ duyệt (chủ dự án duyệt Sprint 4 01/12) | [Đang làm](../plans/2026-12-01-US08-daily-history.md) |
 | 11 | US21 – Hoàn thiện biên R1 (Q17, Q18, `NewMonth`) & dọn xoá mềm 30 ngày | [US21-r1-polish-purge.md](US21-r1-polish-purge.md) | 4 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US21-r1-polish-purge.md) |
 | 12 | US16 – Chuỗi ngày ghi chép liên tục (Streak) | [US16-logging-streak.md](US16-logging-streak.md) | 4 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US16-logging-streak.md) |
 | 13 | US10 – Sao lưu & khôi phục dữ liệu (JSON/CSV) | [US10-backup-restore.md](US10-backup-restore.md) | 4 | Chờ duyệt (ADR-05) | [Nháp](../plans/2026-12-01-US10-backup-restore.md) |

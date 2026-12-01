@@ -1,28 +1,28 @@
-# SPEC — US20: Quyền riêng tư, giới thiệu và xoá toàn bộ dữ liệu
+# SPEC — US08: Xem lịch sử giao dịch theo ngày
 
-> **Branch mục tiêu:** `feature/US20-privacy-data` (tách từ `main` @ `a63edc5`)  
+> **Branch mục tiêu:** `feature/US08-daily-history` (tách từ `main` @ `b65a95d`)  
 > **Sprint:** Sprint 4 (R1.5) · **Story Point:** 2 · **Ưu tiên:** Should  
-> **Phụ trách:** `Coordinator & PR Lead` (SPEC & PR) · `BE & Ops Builder` (`isDeleteConfirmValid`, `deleteAllData` nguyên tử) · `FE Builder` (`TextField`, `Button` danger, `Icon` warning, `PrivacyScreen`, `AboutScreen`, `DeleteAllDataScreen`, `SettingsScreen` & `_layout` reset) · `QA & Reviewer` (Cross-review & Automated QA)  
+> **Phụ trách:** `Coordinator & PR Lead` (SPEC & PR) · `BE & Ops Builder` (`historyDay.ts` + tests H1–H4 & calendar grid) · `FE Builder` (`DateNavigator`, `CalendarSheet`, `useHistoryDay`, `HistoryScreen`, `EditTransactionSheet` return param, `HomeScreen` link, `_layout`) · `QA & Reviewer` (Cross-review & Automated QA)  
 > **Tài liệu nguồn:**
-> - `docs/requirements/US20-privacy-data.md` (AC1–AC7, BR-120, BR-129, EC-10, EC-13, Q20)
-> - `docs/design/screens/SettingsScreen.md`, `PrivacyScreen.md`, `AboutScreen.md`, `DeleteAllDataScreen.md`
-> - `docs/plans/2026-12-01-US20-privacy-data.md` & `docs/plans/specs/2026-12-01-US20-privacy-data-design.md`
-> - `docs/discovery/01-project-intake.md` (Giảng viên: `Nguyễn Thanh Yên Tùng`, Nhóm: `Messi – 10 thành viên`)
+> - `docs/requirements/US08-daily-history.md` (AC1–AC8, H1–H4, BR-03, BR-04, BR-05, BR-91)
+> - `docs/design/screens/HistoryScreen.md` & `docs/design/screens/HomeScreen.md` (mục 1.4)
+> - `docs/plans/2026-12-01-US08-daily-history.md` & `docs/plans/specs/2026-12-01-US08-daily-history-design.md`
 
 ---
 
 ## 1. Mục tiêu & Phạm vi
 
-Hoàn thiện mục **"Khác"** trên `SettingsScreen` với đầy đủ 4 dòng (`"Thông tin dùng thử"`, `"Quyền riêng tư"`, `"Giới thiệu"`, `"Xoá toàn bộ dữ liệu"` tone danger) và dựng 3 màn hình còn lại của nhóm Cài đặt:
-1. **`PrivacyScreen` (`/privacy`):** 4 thẻ tĩnh giải thích dữ liệu chỉ lưu trên máy, không thu dữ liệu cá nhân, quy tắc dùng thử và gỡ app.
-2. **`AboutScreen` (`/about`):** Logo 72×72, tên `"Ví Khéo"`, phiên bản động từ `expo-constants` (`"Phiên bản <version>"`), thẻ mô tả app và thẻ thông tin nhóm / môn học / giảng viên.
-3. **`DeleteAllDataScreen` (`/delete-all-data`):** Khung cảnh báo, ô nhập `TextField` yêu cầu gõ chính xác `"XOÁ"` hoặc `"XOA"` chữ hoa (bỏ khoảng trắng đầu/cuối — Q20, BR-129), nút `Button` variant `'danger'` xoá nguyên tử toàn bộ dữ liệu SQLite (`withTransactionAsync`, EC-13), huỷ toàn bộ lịch thông báo (`syncReminders()`, US05), không có Snackbar Hoàn tác, đặt lại bootstrap & điều hướng về luồng mở app lần đầu (`SplashScreen` → `OnboardingScreen`, BR-120) sao cho bấm Back Android không quay lại màn cũ.
+Bổ sung liên kết `"Xem các ngày trước"` trên `HomeScreen` để mở `HistoryScreen` (`/history`):
+- Mặc định mở ở **hôm qua** (`addDays(today, -1)`), hoặc **hôm nay** nếu `firstOpenDate >= today` (không lùi trước ngày bắt đầu dùng app).
+- Duyệt từng ngày bằng `DateNavigator` (`<  Thứ Năm, 19/11  >` hoặc `<  Hôm nay  >` khi bằng `today`), vô hiệu mũi tên `<` tại `firstOpenDate` và mũi tên `>` tại `today`.
+- Chạm vào chữ ngày ở giữa `DateNavigator` mở `CalendarSheet` (modal tự dựng bằng `View`/`Pressable`, lưới 7 cột T2–CN theo BR-05, không thêm thư viện lịch bên thứ ba); chỉ chọn được ngày trong `[firstOpenDate, today]`.
+- Hiển thị dòng tổng ngày `"Chi −215.000đ · Thu +0đ"` (khi chi = 0 là `"Chi 0đ"`, thu luôn có dấu `+` như `"+0đ"` / `"+1.200.000đ"`) và danh sách `TransactionItem` mới nhất trên cùng.
+- Chạm một `TransactionItem` mở `EditTransactionSheet` (`/edit/[id]?from=history`) để sửa hoặc xoá + Hoàn tác 8 giây ngay trên `HistoryScreen` và tự cập nhật lại tổng ngày & danh sách.
 
 ### Ngoài phạm vi (CẤM thêm)
-- Không xoá một phần theo tháng hay danh mục.
-- Không tự sao lưu trước khi xoá (sao lưu thuộc US10 Sprint 4).
-- Không thêm link web, đánh giá app hay chia sẻ app trên `AboutScreen`.
-- Không thêm văn bản pháp lý R3.
+- Không tìm kiếm theo chữ, không lọc theo danh mục / nhãn (thuộc US24 Sprint 6).
+- Không xem tổng hợp theo tuần/tháng (đã có `ReportScreen` US04).
+- Không thêm thư viện lịch bên thứ ba.
 
 ---
 
@@ -30,154 +30,158 @@ Hoàn thiện mục **"Khác"** trên `SettingsScreen` với đầy đủ 4 dòn
 
 | Bot | Nhánh | Owned Paths |
 | :--- | :--- | :--- |
-| `BE & Ops Builder` | `feat/be-us20` | `src/logic/deleteConfirm.ts` (mới), `src/storage/reset.ts` (mới), `__tests__/deleteConfirm-test.ts` (mới), `__tests__/storage-reset-test.ts` (mới) |
-| `FE Builder` | `feat/fe-us20` | `src/components/TextField.tsx` (mới), `src/components/Button.tsx`, `src/components/Icon.tsx`, `src/screens/PrivacyScreen.tsx` (mới), `src/screens/AboutScreen.tsx` (mới), `src/screens/DeleteAllDataScreen.tsx` (mới), `src/screens/SettingsScreen.tsx`, `src/app/privacy.tsx` (mới), `src/app/about.tsx` (mới), `src/app/delete-all-data.tsx` (mới), `src/app/_layout.tsx` |
-| `QA & Reviewer` | `test/us20` | `__tests__/us20-screen-qa-test.jsx` (mới), và cập nhật mock ở các file `__tests__/*.jsx` cũ nếu cần |
+| `BE & Ops Builder` | `feat/be-us08` | `src/logic/historyDay.ts` (mới), `__tests__/historyDay-test.ts` (mới) |
+| `FE Builder` | `feat/fe-us08` | `src/components/DateNavigator.tsx` (mới), `src/components/CalendarSheet.tsx` (mới), `src/hooks/useHistoryDay.ts` (mới), `src/screens/HistoryScreen.tsx` (mới), `src/app/history.tsx` (mới), `src/screens/HomeScreen.tsx`, `src/screens/EditTransactionSheet.tsx` (hỗ trợ param tuỳ chọn `from='history'`), `src/app/_layout.tsx` |
+| `QA & Reviewer` | `test/us08` | `__tests__/us08-screen-qa-test.jsx` (mới), và cập nhật mock/assertion ở các file `__tests__/*.jsx` cũ nếu cần |
 
-**Cấm:** Không chỉnh sửa `package.json`, `app.json`, `src/theme/**`, `src/storage/migrations.ts`, `src/reminder/**`. Không thêm thư viện mới.
+**Cấm:** Không chỉnh sửa `package.json`, `app.json`, `src/theme/**`, `src/storage/**`, `src/reminder/**`. Không thêm thư viện mới.
 
 ---
 
 ## 3. Hợp đồng kỹ thuật chi tiết
 
-### 3.1 BE & Ops Contracts (`feat/be-us20`)
+### 3.1 BE & Ops Contracts (`feat/be-us08`)
 
-#### A. `src/logic/deleteConfirm.ts` (mới)
+#### A. `src/logic/historyDay.ts` (mới — hàm thuần, không tự đọc giờ máy)
 ```ts
-/**
- * BR-129 & Q20: chỉ hợp lệ khi chuỗi sau khi bỏ khoảng trắng đầu/cuối
- * bằng đúng 'XOÁ' (chữ hoa, có dấu ở Á) hoặc 'XOA' (chữ hoa, không dấu).
- * Không nhận chữ thường ('xoa', 'xoá') hoặc đặt dấu sai vị trí ('XÓA').
- */
-export function isDeleteConfirmValid(input: string): boolean;
-```
-- Chuẩn hoá NFC (`input.trim().normalize('NFC')`) trước khi so sánh `=== 'XOÁ' || === 'XOA'` để bàn phím tiếng Việt dùng tổ hợp dấu NFD (`XOA\u0301`) vẫn khớp chính xác `'XOÁ'`, trong khi `'XÓA'` (dấu ở O), `'xoa'`, `'xoá'`, `'XO'`, `''` đều trả `false`!
+import type { Transaction } from '@/types';
 
-#### B. `src/storage/reset.ts` (mới)
-```ts
-/**
- * BR-129 & EC-13: xoá toàn bộ dữ liệu người dùng nguyên tử trong `withTransactionAsync`.
- * Nếu bất kỳ bước nào lỗi, SQLite rollback toàn bộ và dữ liệu cũ còn nguyên vẹn.
- */
-export async function deleteAllData(): Promise<void>;
-```
-Các thao tác bên trong `await getDb().withTransactionAsync(async () => { ... })`:
-1. `DELETE FROM transactions`
-2. `DELETE FROM monthly_budgets`
-3. `DELETE FROM settings` và `INSERT INTO settings (id) VALUES (1)` (đặt lại toàn bộ cột về mặc định của schema: `reminder_enabled = 0`, `reminder_time = '21:00'`, `week_starts_on = 'MONDAY'`, `onboarding_done_at = NULL`, `reminder_invite_shown_at = NULL`)
-4. `DELETE FROM app_meta` (để lần khởi chạy / `ensureAppMeta` kế tiếp sinh `installId` mới và `firstOpenDate` mới theo BR-129).
+export interface DaySummary {
+  totalExpense: number; // số nguyên VND >= 0
+  totalIncome: number;  // số nguyên VND >= 0
+}
 
-#### C. Bộ test BE bắt buộc (TDD)
-1. `__tests__/deleteConfirm-test.ts`:
-   - **D1 (AC4):** `''`, `'   '`, `'xoa'`, `'xoá'`, `'XO'`, `'XÓA'`, `'XOÁ thêm'` → `false`.
-   - **D2 (AC5):** `'XOÁ'`, `'  XOÁ  '`, `'XOA'`, `'  XOA  '`, và dạng NFD `'XOA\u0301'` → `true`.
-2. `__tests__/storage-reset-test.ts` (dùng SQLite thật `sql.js`):
-   - **D3 (AC6):** Seed 5 giao dịch (gồm cả thu, chi, xoá mềm), 2 ngân sách tháng, `settings` đã bật nhắc + `onboardingDoneAt` khác null + `reminderInviteShownAt` khác null, và `app_meta` có `installId`/`firstOpenDate`. Gọi `deleteAllData()` → bảng `transactions` và `monthly_budgets` có 0 dòng; `getSettings()` trả về mặc định (`reminderEnabled === false`, `onboardingDoneAt === null`, `reminderInviteShownAt === null`, `reminderTime === '21:00'`, `weekStartsOn === 'MONDAY'`); bảng `app_meta` có 0 dòng; sau đó gọi `ensureAppMeta(today)` sinh ra `installId` mới khác `installId` cũ.
-   - **D4 (AC7, Review Focus #1):** Tạo SQLite trigger `BEFORE DELETE ON app_meta` gọi `SELECT RAISE(ABORT, 'simulated failure')` để ép lỗi ở bước cuối của `deleteAllData()` → `deleteAllData()` reject VÀ rollback toàn bộ: 5 giao dịch, 2 ngân sách, `settings` và `app_meta` cũ còn nguyên 100%!
+export interface CalendarCell {
+  date: string | null; // 'YYYY-MM-DD' hoặc null cho ô trống đầu/cuối lưới
+  day: number | null;  // 1..31 hoặc null
+  disabled: boolean;   // true nếu ô trống hoặc date < minDate hoặc date > maxDate
+}
+
+/** Mặc định mở ở hôm qua; nếu firstOpenDate >= today thì giữ ở today (AC1, AC2, Review Focus #3). */
+export function initialHistoryDate(today: string, firstOpenDate: string): string;
+
+/** Kẹp date vào đoạn [minDate, maxDate] (khi minDate > maxDate thì trả maxDate). */
+export function clampHistoryDate(date: string, minDate: string, maxDate: string): string;
+
+export function canStepPrev(current: string, minDate: string): boolean;
+export function canStepNext(current: string, maxDate: string): boolean;
+
+/** Tiến/lùi delta ngày (-1 hoặc +1) và luôn kẹp trong [minDate, maxDate] (Review Focus #2). */
+export function stepHistoryDate(current: string, delta: number, minDate: string, maxDate: string): string;
+
+/** Tổng chi và tổng thu chưa xoá của danh sách giao dịch trong ngày (H4, AC5). */
+export function summarizeDay(transactions: readonly Transaction[]): DaySummary;
+
+/** Định dạng "Chi −215.000đ · Thu +0đ" (chi = 0 -> "Chi 0đ"; thu luôn dấu '+' -> "+0đ" / "+1.200.000đ"). */
+export function formatDaySummary(summary: DaySummary): string;
+
+/**
+ * Lưới lịch 1 tháng ('YYYY-MM') theo tuần bắt đầu Thứ Hai (BR-05):
+ * trả về mảng các tuần (mỗi tuần đúng 7 CalendarCell từ T2 đến CN).
+ * Các ngày < minDate hoặc > maxDate có disabled = true (Review Focus #2).
+ */
+export function monthCalendarGrid(month: string, minDate: string, maxDate: string): CalendarCell[][];
+
+/** Có thể chuyển sang tháng trước / tháng sau trong CalendarSheet hay không. */
+export function canStepPrevMonth(month: string, minDate: string): boolean;
+export function canStepNextMonth(month: string, maxDate: string): boolean;
+```
+
+**Chi tiết biên bắt buộc:**
+- `initialHistoryDate('2026-11-20', '2026-11-01')` → `'2026-11-19'`.
+- `initialHistoryDate('2026-11-20', '2026-11-20')` → `'2026-11-20'` (AC2, Review Focus #3).
+- `initialHistoryDate('2026-11-20', '2026-11-25')` → `'2026-11-20'` (phòng khi đồng hồ máy bị lùi).
+- `summarizeDay(items)` chỉ cộng bản ghi `deletedAt === null`; `EXPENSE` cộng vào `totalExpense`, `INCOME` cộng vào `totalIncome`.
+- `formatDaySummary({ totalExpense: 215000, totalIncome: 0 })` → `'Chi −215.000đ · Thu +0đ'`.
+- `formatDaySummary({ totalExpense: 0, totalIncome: 1200000 })` → `'Chi 0đ · Thu +1.200.000đ'`.
+- `formatDaySummary({ totalExpense: 0, totalIncome: 0 })` → `'Chi 0đ · Thu +0đ'`.
+- `monthCalendarGrid`:
+  - Tuần bắt đầu Thứ Hai (`(weekday + 6) % 7` ô `null` đầu tuần 1, đệm `null` cuối tuần cuối cho đủ bội số 7).
+  - Xử lý đúng tháng 28, 29 (năm nhuận `2028-02`), 30, 31 ngày.
+  - Ngày `date < minDate` hoặc `date > maxDate` đều có `disabled = true`.
+- `canStepPrevMonth(month, minDate)`: `month > monthOf(minDate)`; `canStepNextMonth(month, maxDate)`: `month < monthOf(maxDate)`.
+
+#### B. Bộ test BE bắt buộc (`__tests__/historyDay-test.ts`)
+- **H1** (AC1), **H2** (AC2, Review Focus #3), phòng vệ `firstOpenDate > today`.
+- **H3** (AC3, Review Focus #2): `canStepPrev`, `canStepNext`, `stepHistoryDate` tại biên `minDate` / `maxDate` và ở giữa, kể cả qua biên tháng/năm.
+- **H4** (AC5): `summarizeDay` và `formatDaySummary` cho 4 tổ hợp (chỉ chi, chỉ thu, cả chi & thu, rỗng + bỏ khoản đã xoá mềm).
+- `monthCalendarGrid`: kiểm tra tuần bắt đầu Thứ Hai (BR-05) với tháng bắt đầu bằng Chủ Nhật (6 ô rỗng đầu, vd `2026-11`), tháng bắt đầu Thứ Hai (0 ô rỗng đầu, vd `2026-06`), tháng 2 nhuận (`2028-02` có 29 ngày) & thường (`2026-02` có 28 ngày), và cờ `disabled` ngoài `[minDate, maxDate]`.
+- `canStepPrevMonth` / `canStepNextMonth`.
 
 ---
 
-### 3.2 FE Contracts (`feat/fe-us20`)
+### 3.2 FE Contracts (`feat/fe-us08`)
 
-#### A. `src/components/Button.tsx` & `src/components/Icon.tsx`
-- `Button.tsx`: mở rộng `ButtonVariant = 'primary' | 'secondary' | 'text' | 'dangerText' | 'danger'`.
-  - Khi `variant === 'danger'`: nền `colors.danger` (khi `disabled`: `colors.border`), chữ `colors.onPrimary` (khi `disabled`: `colors.textSecondary`). Giữ nguyên 100% các variant cũ.
-- `Icon.tsx`: thêm `'warning'` vào `IconName` (tam giác / vòng tròn + dấu chấm than vẽ bằng `line`/`ring`/`dot` 24×24 như các icon khác, không emoji, không thư viện mới).
+#### A. `src/components/DateNavigator.tsx` (mới)
+- Props: `label: string`, `canPrev: boolean`, `canNext: boolean`, `onPrev: () => void`, `onNext: () => void`, `onOpenCalendar: () => void`.
+- Hai nút mũi tên `<` (`chevronLeft`) và `>` (`chevronRight`) có vùng bấm ≥ `48 × 48` (`spacing.touch`), `disabled={!canPrev}` / `disabled={!canNext}`, làm mờ khi vô hiệu bằng token theme (không hex cứng), `accessibilityLabel="Ngày trước"` / `"Ngày sau"`.
+- Nhãn ngày ở giữa là `Pressable` (`minHeight: spacing.touch`, `accessibilityRole="button"`, `accessibilityLabel={`Chọn ngày, đang xem ${label}`}`) gọi `onOpenCalendar`.
 
-#### B. `src/components/TextField.tsx` (mới, `design-system` §4.3)
-```ts
-export interface TextFieldProps {
-  label: string;
-  value: string;
-  onChangeText: (text: string) => void;
-  placeholder?: string;
-  helperText?: string;
-  error?: string;
-  editable?: boolean;
-  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
-  autoCorrect?: boolean;
-  testID?: string;
-}
-```
-- Nhãn trên (`typography.body`, `colors.textPrimary`), ô `TextInput` có `minHeight: spacing.touch` (48px), viền `colors.border` (khi focus: `colors.primary`; khi có `error`: `colors.danger`), nền `colors.bgCard`, chữ `colors.textPrimary`, placeholder `colors.textSecondary`.
-- Dòng phụ dưới: ưu tiên `error` (`colors.dangerText`) hoặc `helperText` (`colors.textSecondary`), kiểu `typography.caption`.
-- 0 màu hex cứng, 0 emoji.
+#### B. `src/components/CalendarSheet.tsx` (mới)
+- Props: `visible: boolean`, `selectedDate: string`, `minDate: string`, `maxDate: string`, `onSelectDate: (date: string) => void`, `onClose: () => void`.
+- Dùng `Modal` (`transparent`, `animationType="slide"`, `onRequestClose={onClose}`) với nền mờ `colors.scrim` và sheet bo góc trên `radius.sheet`, 100% token `src/theme/`, 0 màu hex cứng, 0 emoji.
+- Thanh chọn tháng bên trong lịch: mũi tên tháng trước (`disabled={!canStepPrevMonth}`), nhãn `"Tháng mm/yyyy"` (`formatMonthYear`), mũi tên tháng sau (`disabled={!canStepNextMonth}`). Khi mở lịch (`visible` chuyển sang `true`), hiển thị đúng tháng của `selectedDate`.
+- Hàng tiêu đề 7 cột cố định theo BR-05: `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `CN`.
+- Lưới ngày từ `monthCalendarGrid(displayMonth, minDate, maxDate)`:
+  - Ô hợp lệ có vùng bấm tối thiểu cao `44–48px` vừa 7 cột trên màn 360px không tràn ngang.
+  - Ngày đang chọn tô nền `colors.primary`, chữ `colors.onPrimary`.
+  - Ngày `disabled` (ngoài `[minDate, maxDate]`) không bấm được (`disabled={cell.disabled}`), chữ mờ.
+  - Bấm ngày hợp lệ gọi `onSelectDate(cell.date)` và đóng lịch.
 
-#### C. `src/screens/SettingsScreen.tsx` (AC1)
-- Trong mục **"Khác"** (hiện đã có `"Thông tin dùng thử"`), bổ sung đủ 3 `ListRow` còn lại đúng thứ tự:
-  1. `"Thông tin dùng thử"` → `router.push('/trial-info')`
-  2. `"Quyền riêng tư"` → `router.push('/privacy')`
-  3. `"Giới thiệu"` → `router.push('/about')`
-  4. `"Xoá toàn bộ dữ liệu"` (`tone="danger"`) → `router.push('/delete-all-data')`
-- Giữ nguyên 100% mục Ngân sách (US02) và Nhắc nhở (US05).
+#### C. `src/hooks/useHistoryDay.ts` (mới)
+- Nhận `(date: string | null)`:
+  - Khi `date === null`: trả `{ status: 'loading', reload }`.
+  - Gọi `listTransactions(date, date)` và tính `summary = summarizeDay(items)` khi `date` thay đổi hoặc khi màn focus (`useFocusEffect`) hoặc khi gọi `reload()`.
+  - **Review Focus #1 (chống race A → B → A):** Dùng `requestIdRef` tăng dần và reset `loaded = null` ngay khi `date` đổi, gắn thẻ `loadedDate` vào state để không bao giờ hiển thị dữ liệu của ngày cũ khi bấm `<` / `>` liên tục!
+  - Khi đọc SQLite lỗi: trả `{ status: 'error', reload }`.
 
-#### D. `src/screens/PrivacyScreen.tsx` & `src/app/privacy.tsx` (AC2)
-- `TopBar` back-title: `"Quyền riêng tư"`, nút quay lại gọi `router.back()`.
-- `ScrollView` chứa đúng 4 thẻ tĩnh với chữ **nguyên văn** từ `PrivacyScreen.md` mục 4:
-  1. `"Dữ liệu lưu ở đâu"` · `"Mọi khoản chi, khoản thu, ngân sách chỉ lưu trên điện thoại này. Ví Khéo không có máy chủ, không gửi dữ liệu đi đâu."`
-  2. `"Ví Khéo không thu"` · `"Họ tên, số điện thoại, email, vị trí, danh bạ. Không có quảng cáo."`
-  3. `"Khi bạn tham gia dùng thử"` · `"Nhóm chỉ hỏi số ngày bạn có ghi chép, xem ở màn Thông tin dùng thử. Không hỏi số tiền hay nội dung khoản chi."`
-  4. `"Gỡ app"` · `"Gỡ app sẽ xoá toàn bộ dữ liệu và không khôi phục được."`
+#### D. `src/screens/EditTransactionSheet.tsx` (mở rộng ngược tương thích)
+- Đọc thêm param tuỳ chọn `from?: string` từ `useLocalSearchParams<{ id?: string; from?: string }>()`.
+- Xác định đường về: `const returnPath = from === 'history' ? '/history' : '/';`
+- Khi lưu thành công: `router.dismissTo({ pathname: returnPath, params: { edited: '1' } })`.
+- Khi xoá thành công: `router.dismissTo({ pathname: returnPath, params: { deletedId: tx.id, deletedAmount: String(tx.amount) } })`.
+- Giữ nguyên 100% hành vi US06 khi mở từ `HomeScreen` (không truyền `from` → về `'/'`).
 
-#### E. `src/screens/AboutScreen.tsx` & `src/app/about.tsx` (AC3)
-- `TopBar` back-title: `"Giới thiệu"`, nút quay lại gọi `router.back()`.
-- Khối đầu trang:
-  - Logo 72×72 nền `colors.primary`, bo góc `radius.card`, chứa `<Icon name="wallet" size={36} color={colors.onPrimary} />`.
-  - Tên `"Ví Khéo"` (`typography.screenTitle`, `colors.textPrimary`).
-  - Phiên bản động từ `Constants.expoConfig?.version ?? '1.0.0'`: `` `Phiên bản ${version}` `` (`typography.caption`, `colors.textSecondary`).
-- Thẻ mô tả: `"App quản lý chi tiêu tối giản cho sinh viên: ghi một khoản chi trong dưới 5 giây và luôn biết hôm nay còn được tiêu bao nhiêu."`
-- Thẻ thông tin dạng hàng nhãn – giá trị:
-  - `"Nhóm"` · `"Messi – 10 thành viên"`
-  - `"Môn học"` · `"Quản lý dự án Agile/Scrum"`
-  - `"Giảng viên"` · `"Nguyễn Thanh Yên Tùng"`
+#### E. `src/screens/HistoryScreen.tsx` & `src/app/history.tsx` (AC1–AC8)
+- `TopBar` back-title `"Lịch sử"` (`onBack={() => router.back()}`).
+- Khởi tạo `firstOpenDate` từ `ensureAppMeta(today)` (hoặc `getAppMeta` / `ensureAppMeta(today)` — `ensureAppMeta(today)` luôn đảm bảo trả về `AppMeta` có `firstOpenDate` hợp lệ):
+  - `minDate = firstOpenDate <= today ? firstOpenDate : today`, `maxDate = today`.
+  - Ngày khởi tạo: `selectedDate = initialHistoryDate(today, firstOpenDate)`.
+  - Nếu lỗi đọc `ensureAppMeta`: hiện `EmptyState` lỗi + nút `"Thử lại"`.
+- Nhãn ngày trên `DateNavigator`: nếu `selectedDate === today` thì `"Hôm nay"`, ngược lại `formatDayHeader(selectedDate)` (ví dụ `"Thứ Năm, 19/11"`).
+- Dòng tổng ngày: `formatDaySummary(data.summary)` (ví dụ `"Chi −215.000đ · Thu +0đ"`).
+- Danh sách `TransactionItem`: bấm vào khoản gọi `router.push({ pathname: '/edit/[id]', params: { id: item.id, from: 'history' } })`.
+- Khi ngày không có khoản nào (`items.length === 0`, AC6): `EmptyState` `message="Ngày này không có khoản nào"` (**không có nút hành động**).
+- Khi lỗi đọc SQLite (AC8): `EmptyState` `message="Không tải được dữ liệu. Thử lại."` + `actionLabel="Thử lại"` gọi `reload`.
+- Xử lý params quay về từ `EditTransactionSheet` (`edited`, `deletedId`, `deletedAmount`) với đúng cơ chế `Snackbar` thống nhất có `key` tăng dần + `undoingIds` `Set<string>` + nút `"Thử lại"` gắn `id` khi `restoreTransaction` lỗi + guard `snackbarCount === expectedKey` giống hệt `HomeScreen` (US06), kèm best-effort `syncReminders()` và gọi `data.reload()` sau khi Hoàn tác!
 
-#### F. `src/screens/DeleteAllDataScreen.tsx`, `src/app/delete-all-data.tsx` & `src/app/_layout.tsx` (AC4–AC7)
-- `TopBar` back-title: `"Xoá toàn bộ dữ liệu"`, nút quay lại gọi `router.back()` (khoá khi đang xoá `deleting`).
-- Khung cảnh báo: nền `colors.warningLight`, viền 1px `colors.danger`, bo góc `radius.card`:
-  - `<Icon name="warning" color={colors.dangerText} />` + câu đậm `"Thao tác này không hoàn tác được"` (`colors.dangerText`).
-  - Mô tả: `"Mọi khoản chi, khoản thu, ngân sách và cài đặt sẽ bị xoá khỏi điện thoại này."` (`colors.textPrimary`).
-- `<TextField>` với:
-  - `label="Gõ XOÁ để xác nhận"`
-  - `helperText="Gõ chính xác, có dấu"`
-  - `autoCapitalize="characters"`, `autoCorrect={false}`, `editable={!deleting}`
-- `<Button>` với:
-  - `label="Xoá toàn bộ dữ liệu"`
-  - `variant="danger"`
-  - `disabled={!isDeleteConfirmValid(confirmText) || deleting}`
-- Xử lý bấm `"Xoá toàn bộ dữ liệu"`:
-  1. Khoá đồng bộ bằng `deletingRef` chống bấm 2 lần cùng tick (Review Focus #2).
-  2. `await deleteAllData()`.
-     - Nếu ném lỗi (AC7): mở khoá `deletingRef`, giữ nguyên màn hình, hiện `Snackbar` `"Chưa xoá được dữ liệu. Thử lại."`.
-  3. Best-effort huỷ toàn bộ lịch thông báo (US05): `try { await syncReminders(); } catch {}`.
-  4. Xoá sạch stack & reset bootstrap về luồng mở app lần đầu (Review Focus #3, BR-120):
-     - Gọi `router.dismissAll?.()` (nếu có) và `router.replace('/onboarding')`, rồi gọi `bootstrap.retry()` (từ `useBootstrap()`).
-     - **KHÔNG** hiển thị bất kỳ Snackbar Hoàn tác nào!
-- Trong `src/app/_layout.tsx`:
-  - Đăng ký 3 route Stack mới: `<Stack.Screen name="privacy" />`, `<Stack.Screen name="about" />`, `<Stack.Screen name="delete-all-data" />`.
-  - **Quan trọng:** Reset `redirectedRef.current = false` mỗi khi `bootstrap.status === 'loading'` để sau `deleteAllData()` + `bootstrap.retry()`, `_layout.tsx` luôn chuyển sang `/onboarding` kể cả khi người dùng đã từng đi qua onboarding trong cùng phiên!
+#### F. `src/screens/HomeScreen.tsx` & `src/app/_layout.tsx`
+- `HomeScreen.tsx`: thêm liên kết `"Xem các ngày trước"` (`Pressable`, `minHeight: spacing.touch` = 48px, chữ `colors.primary`, `accessibilityRole="button"`, gọi `router.push('/history')`) hiển thị ngay dưới mục `"Chi tiêu hôm nay"` ở **cả hai trường hợp** hôm nay có giao dịch (`ListFooterComponent`) và hôm nay trống (dưới `EmptyState`).
+- `src/app/_layout.tsx`: đăng ký `<Stack.Screen name="history" />`.
 
 ---
 
 ## 4. Review Focus (Bắt buộc kiểm chứng bởi BE, FE và QA)
 
-1. **Review Focus #1 (Rollback nguyên tử EC-13):** Trigger lỗi ở bước cuối của `deleteAllData()` → rollback 100%, giao dịch / ngân sách / cài đặt / `app_meta` cũ còn nguyên.
-2. **Review Focus #2 (Khoá bấm đúp):** Bấm nhanh `"Xoá toàn bộ dữ liệu"` 2 lần cùng tick chỉ gọi `deleteAllData()` đúng 1 lần; khi đang xoá không thể quay lại hay sửa ô nhập.
-3. **Review Focus #3 (Reset stack & không hoàn tác):** Sau khi xoá thành công: huỷ lịch thông báo best-effort (lỗi scheduler không chặn reset), không có Snackbar Hoàn tác, reset `redirectedRef` + `bootstrap.retry()` + `router.replace('/onboarding')` để Back không quay lại `SettingsScreen`.
-4. **Review Focus #4 (Xác nhận chuỗi BR-129 & Q20):** `"xoa"`, `"xoá"`, `"XO"`, `"XÓA"` vẫn khoá nút; chỉ `"XOÁ"` (kể cả NFD) và `"XOA"` chữ hoa (bỏ khoảng trắng đầu/cuối) mới bật nút.
+1. **Review Focus #1 (Chống stale A → B → A):** Bấm `<` / `>` nhanh khi query ngày cũ chậm hơn ngày mới → không hiển thị dữ liệu cũ.
+2. **Review Focus #2 (Biên ngày chặt):** Không bao giờ chọn được ngày `> today` hoặc `< firstOpenDate` trên cả `DateNavigator` lẫn `CalendarSheet`.
+3. **Review Focus #3 (`firstOpenDate === today`):** Mở `HistoryScreen` ở `"Hôm nay"`, cả `<` và `>` đều `disabled`, không lùi sang hôm qua.
+4. **Review Focus #4 (Sửa / xoá / Hoàn tác từ Lịch sử):** Bấm giao dịch từ `HistoryScreen` → mở `/edit/[id]?from=history` → sửa hoặc xoá quay lại đúng `/history` (không nhảy về Home), hiện Snackbar `"Đã lưu thay đổi"` hoặc `"Đã xoá khoản ..."` + `"Hoàn tác"` 8s (kèm retry nếu `restoreTransaction` lỗi), và cập nhật đúng tổng ngày & danh sách.
 
 ---
 
-## 5. Ma trận Tiêu chí Chấp nhận (AC1–AC7)
+## 5. Ma trận Tiêu chí Chấp nhận (AC1–AC8)
 
 | AC | Mô tả ngắn | Lớp kiểm chứng |
 | :--- | :--- | :--- |
-| AC1 | `SettingsScreen` mục "Khác" có đủ 4 dòng: Thông tin dùng thử, Quyền riêng tư, Giới thiệu, Xoá toàn bộ dữ liệu (tone danger) | QA (`us20-screen-qa-test`) |
-| AC2 | `PrivacyScreen` có đúng 4 thẻ tĩnh nguyên văn `PrivacyScreen.md`, quay lại `SettingsScreen` | QA (`us20-screen-qa-test`) |
-| AC3 | `AboutScreen` có logo, "Ví Khéo", phiên bản động từ `expo-constants`, mô tả, Nhóm / Môn học / Giảng viên | QA (`us20-screen-qa-test`) |
-| AC4 | `DeleteAllDataScreen` khoá nút khi rỗng / `"xoa"` / `"XO"` / `"XÓA"` | BE (`deleteConfirm-test`) + QA |
-| AC5 | Bật nút variant danger khi gõ `"XOÁ"` hoặc `"XOA"` (chữ hoa, trim) | BE (`deleteConfirm-test`) + QA |
-| AC6 | Xoá nguyên tử mọi bảng + reset settings/app_meta + huỷ lịch nhắc + không có Hoàn tác + reset về `/onboarding` | BE (`storage-reset-test`) + QA |
-| AC7 | Lỗi DB giữa chừng → rollback toàn bộ, giữ dữ liệu cũ, hiện Snackbar `"Chưa xoá được dữ liệu. Thử lại."` và mở khoá nút | BE (`storage-reset-test`) + QA |
+| AC1 | Từ Home bấm `"Xem các ngày trước"` → `HistoryScreen` mặc định ở hôm qua, có `DateNavigator`, dòng tổng, danh sách mới nhất trên cùng | BE (`H1`) + QA (`us08-screen-qa-test`) |
+| AC2 | `firstOpenDate === today` → mặc định `"Hôm nay"`, cả `<` và `>` đều vô hiệu | BE (`H2`) + QA |
+| AC3 | Bấm `<` / `>` lùi/tiến 1 ngày; tại `today` nút `>` vô hiệu & hiện `"Hôm nay"`; tại `firstOpenDate` nút `<` vô hiệu | BE (`H3`) + QA |
+| AC4 | Bấm chữ ngày mở `CalendarSheet`; ngày ngoài `[firstOpenDate, today]` bị vô hiệu; chọn ngày hợp lệ đóng lịch và tải dữ liệu ngày đó | BE (`monthCalendarGrid`) + QA |
+| AC5 | Dòng tổng hiện đúng `"Chi −215.000đ · Thu +0đ"` / `"Chi 0đ · Thu +1.200.000đ"` | BE (`H4`) + QA |
+| AC6 | Ngày trống hiện `EmptyState` `"Ngày này không có khoản nào"` không có nút hành động | QA |
+| AC7 | Bấm khoản mở `EditTransactionSheet` (`from='history'`); sửa/xoá + Hoàn tác 8s cập nhật ngay danh sách & tổng ngày trên `HistoryScreen` | QA |
+| AC8 | Lỗi đọc SQLite hiện `EmptyState` lỗi + nút `"Thử lại"` tải lại thành công | QA |
 
 ---
 
