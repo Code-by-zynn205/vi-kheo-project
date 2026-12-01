@@ -38,6 +38,8 @@ const AMOUNT_ERROR_TEXT = `Số tiền tối đa ${formatMoney(MAX_AMOUNT)}`;
 const SAVE_ERROR_TEXT = 'Chưa lưu được. Thử lại.';
 const DELETE_ERROR_TEXT = 'Chưa xoá được. Thử lại.';
 
+type ReturnPath = '/' | '/history' | 'back';
+
 type LoadState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; tx: Transaction };
 
 /**
@@ -47,8 +49,9 @@ type LoadState = { status: 'loading' } | { status: 'error' } | { status: 'ready'
 export function EditTransactionSheet() {
   const router = useRouter();
   const { id, from } = useLocalSearchParams<{ id?: string; from?: string }>();
-  // Mở từ Lịch sử (US08) thì lưu/xoá xong quay về /history; mặc định về Home (US06).
-  const returnPath = from === 'history' ? '/history' : '/';
+  // Mở từ Lịch sử (US08) thì lưu/xoá xong quay về /history; mở từ chi tiết danh mục (US25) thì `router.back()`;
+  // mặc định về Home (US06).
+  const returnPath: ReturnPath = from === 'history' ? '/history' : from === 'report-detail' ? 'back' : '/';
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [reloadKey, setReloadKey] = useState(0);
   // Chỉ đóng tự động đúng một lần dù effect chạy lại (Review Focus #3).
@@ -105,7 +108,7 @@ export function EditTransactionSheet() {
   );
 }
 
-function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: '/' | '/history' }) {
+function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath }) {
   const router = useRouter();
   const isExpense = tx.type === 'EXPENSE';
   const originalCategory: CategoryId | null = isExpense ? (tx.categoryId ?? DEFAULT_EXPENSE_CATEGORY) : null;
@@ -205,7 +208,8 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: '/' | '/his
 
     setLeaving(true);
     disablePrevention();
-    router.dismissTo({ pathname: returnPath, params: { edited: '1' } });
+    if (returnPath === 'back') router.back();
+    else router.dismissTo({ pathname: returnPath, params: { edited: '1' } });
   };
 
   const onDelete = async () => {
@@ -233,7 +237,8 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: '/' | '/his
     // Số tiền lấy từ bản ghi đã lưu (Review Focus #2), không phải bản nháp.
     setLeaving(true);
     disablePrevention();
-    router.dismissTo({ pathname: returnPath, params: { deletedId: tx.id, deletedAmount: String(tx.amount) } });
+    if (returnPath === 'back') router.back();
+    else router.dismissTo({ pathname: returnPath, params: { deletedId: tx.id, deletedAmount: String(tx.amount) } });
   };
 
   return (
