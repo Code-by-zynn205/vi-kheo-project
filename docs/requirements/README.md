@@ -17,13 +17,13 @@ Mỗi User Story trước khi code phải có PRD (`AGENTS.md` quy tắc 1). B�
 | 5 | US07 – Ghi khoản thu (+ EAS APK) | [US07-add-income.md](US07-add-income.md) | 2 | Done (PR #11) | [Xong](../plans/2026-11-26-US07-add-income.md) |
 | 6 | US05 – Nhắc ghi chép mỗi tối | [US05-evening-reminder.md](US05-evening-reminder.md) | 3 | Done (PR #14) | [Xong](../plans/2026-11-26-US05-evening-reminder.md) |
 | 7 | US06 – Sửa / xoá giao dịch | [US06-edit-delete-transaction.md](US06-edit-delete-transaction.md) | 3 | Done (PR #15) | [Xong](../plans/2026-11-26-US06-edit-delete-transaction.md) |
-| 8 | US04 – Báo cáo theo danh mục | [US04-category-report.md](US04-category-report.md) | 3 | Chờ review (chủ dự án duyệt Sprint 3 01/12) | [Chờ review](../plans/2026-11-26-US04-category-report.md) |
+| 8 | US04 – Báo cáo theo danh mục | [US04-category-report.md](US04-category-report.md) | 3 | Done (PR #16) | [Xong](../plans/2026-11-26-US04-category-report.md) |
 
 ## 2. Sprint 4 – 5 (Hoàn tất R1 & Mở rộng R2.1 – đã có PRD & Plan)
 
 | # | User Story | PRD | Sprint | Trạng thái | Plan |
 | :-: | :--- | :--- | :-: | :--- | :--- |
-| 9 | US20 – Quyền riêng tư, giới thiệu & xoá toàn bộ dữ liệu | [US20-privacy-data.md](US20-privacy-data.md) | 4 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US20-privacy-data.md) |
+| 9 | US20 – Quyền riêng tư, giới thiệu & xoá toàn bộ dữ liệu | [US20-privacy-data.md](US20-privacy-data.md) | 4 | Chờ duyệt (chủ dự án duyệt Sprint 4 01/12) | [Đang làm](../plans/2026-12-01-US20-privacy-data.md) |
 | 10 | US08 – Xem lịch sử theo ngày | [US08-daily-history.md](US08-daily-history.md) | 4 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US08-daily-history.md) |
 | 11 | US21 – Hoàn thiện biên R1 (Q17, Q18, `NewMonth`) & dọn xoá mềm 30 ngày | [US21-r1-polish-purge.md](US21-r1-polish-purge.md) | 4 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US21-r1-polish-purge.md) |
 | 12 | US16 – Chuỗi ngày ghi chép liên tục (Streak) | [US16-logging-streak.md](US16-logging-streak.md) | 4 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US16-logging-streak.md) |
