@@ -55,6 +55,10 @@ export default function RootLayout() {
         <Stack.Screen name="delete-all-data" />
         <Stack.Screen name="recurring/index" />
         <Stack.Screen name="recurring/form" />
+        <Stack.Screen name="groups/index" />
+        <Stack.Screen name="groups/form" />
+        <Stack.Screen name="groups/[id]" />
+        <Stack.Screen name="groups/settle" />
       </Stack>
     </BootstrapContext.Provider>
   );
