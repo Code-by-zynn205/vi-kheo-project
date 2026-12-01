@@ -1,4 +1,6 @@
 import { ensureAppMeta } from '@/storage/appMeta';
+import { createCategory, listCategories, mergeCategories, setCategoryHidden, updateCategory } from '@/storage/categories';
+import { upsertCategoryBudget } from '@/storage/categoryBudgets';
 import { initStorage } from '@/storage/db';
 import { deleteAllData } from '@/storage/reset';
 import { getSettings, updateSettings } from '@/storage/settings';
@@ -309,4 +311,51 @@ test('US12: lỗi khi xoá bảng khoản vay rollback toàn bộ, kể cả gia
   expect(await count('debt_payments')).toBe(1);
   expect(await count('transactions')).toBe(5);
   expect(await count('monthly_budgets')).toBe(2);
+});
+
+test('US23 + US14: xoá toàn bộ dữ liệu xoá danh mục tự tạo, lịch sử gộp, hạn mức và seed lại 7 danh mục hệ thống', async () => {
+  const ids = ['c-1', 'c-2', 'm-1', 'b-1', 'b-2'];
+  const newId = () => ids.shift() as string;
+  const now = new Date('2026-11-30T10:00:00.000Z');
+  const custom = await createCategory({ kind: 'EXPENSE', name: 'Game', iconKey: 'bolt', colorKey: 'primary' }, { now, newId });
+  const other = await createCategory({ kind: 'EXPENSE', name: 'Phim', iconKey: 'target', colorKey: 'success' }, { now, newId });
+  await updateCategory('khac', { name: 'Linh tinh' }, { now });
+  await setCategoryHidden('an_uong', true, { now });
+  await upsertCategoryBudget({ month: '2026-11', categoryId: custom.id, amount: 50_000 }, { now, newId });
+  await upsertCategoryBudget({ month: '2026-11', categoryId: 'di_chuyen', amount: 70_000 }, { now, newId });
+  await mergeCategories(custom.id, other.id, { now, newId });
+  expect(await count('categories')).toBe(9);
+  expect(await count('category_merges')).toBe(1);
+  expect(await count('category_budgets')).toBe(2);
+
+  await deleteAllData();
+
+  expect(await count('category_merges')).toBe(0);
+  expect(await count('category_budgets')).toBe(0);
+  const categories = await listCategories({ includeHidden: true });
+  expect(categories.map((c) => [c.id, c.name, c.isSystem, c.hidden, c.sortOrder])).toEqual([
+    ['an_uong', 'Ăn uống', true, false, 1],
+    ['di_chuyen', 'Di chuyển', true, false, 2],
+    ['nha_tro', 'Nhà trọ & Điện nước', true, false, 3],
+    ['hoc_tap', 'Học tập & Tài liệu', true, false, 4],
+    ['mua_sam', 'Mua sắm & Sinh hoạt', true, false, 5],
+    ['khac', 'Khác', true, false, 6],
+    ['thu_nhap', 'Thu nhập', true, false, 1],
+  ]);
+});
+
+test('US23 + US14: lỗi giữa chừng rollback cả danh mục, hạn mức và lịch sử gộp (cùng một withTransactionAsync)', async () => {
+  const now = new Date('2026-11-30T10:00:00.000Z');
+  const custom = await createCategory({ kind: 'EXPENSE', name: 'Game', iconKey: 'bolt', colorKey: 'primary' }, { now, newId: () => 'c-1' });
+  await upsertCategoryBudget({ month: '2026-11', categoryId: custom.id, amount: 50_000 }, { now, newId: () => 'b-1' });
+  await db.execAsync(`
+    CREATE TRIGGER fail_categories_delete BEFORE DELETE ON categories
+    BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;
+  `);
+
+  await expect(deleteAllData()).rejects.toThrow('simulated failure');
+
+  expect(await count('categories')).toBe(8);
+  expect(await count('category_budgets')).toBe(1);
+  expect(await count('transactions')).toBe(5);
 });

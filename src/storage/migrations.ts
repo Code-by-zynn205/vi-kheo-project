@@ -230,8 +230,74 @@ const migrateV7ToV8 = `
   PRAGMA user_version = 8;
 `;
 
-// US12 (E14, E15): vay mượn bạn bè. Chỉ thêm bảng/chỉ mục, giữ nguyên dữ liệu v1–v8.
+/**
+ * US23 (BR-40): 6 danh mục chi + `thu_nhap` là danh mục hệ thống, không xoá được.
+ * Dùng chung cho migration v9 và `deleteAllData` (đặt lại về trạng thái ban đầu). `INSERT OR IGNORE` nên chạy lại an toàn.
+ */
+export const SEED_SYSTEM_CATEGORIES_SQL = `
+  INSERT OR IGNORE INTO categories
+    (id, kind, name, normalized_name, icon_key, color_key, parent_id, sort_order, is_system, hidden, created_at, updated_at)
+  VALUES
+    ('an_uong', 'EXPENSE', 'Ăn uống', 'ăn uống', 'an_uong', 'an_uong', NULL, 1, 1, 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'),
+    ('di_chuyen', 'EXPENSE', 'Di chuyển', 'di chuyển', 'di_chuyen', 'di_chuyen', NULL, 2, 1, 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'),
+    ('nha_tro', 'EXPENSE', 'Nhà trọ & Điện nước', 'nhà trọ & điện nước', 'nha_tro', 'nha_tro', NULL, 3, 1, 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'),
+    ('hoc_tap', 'EXPENSE', 'Học tập & Tài liệu', 'học tập & tài liệu', 'hoc_tap', 'hoc_tap', NULL, 4, 1, 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'),
+    ('mua_sam', 'EXPENSE', 'Mua sắm & Sinh hoạt', 'mua sắm & sinh hoạt', 'mua_sam', 'mua_sam', NULL, 5, 1, 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'),
+    ('khac', 'EXPENSE', 'Khác', 'khác', 'khac', 'khac', NULL, 6, 1, 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'),
+    ('thu_nhap', 'INCOME', 'Thu nhập', 'thu nhập', 'wallet', 'success', NULL, 1, 1, 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+`;
+
+// US23 + US14 (E04 R2.2): danh mục tự tạo 2 cấp, gộp 24 giờ, hạn mức từng danh mục. Chỉ thêm bảng/chỉ mục, giữ nguyên dữ liệu v1–v8.
 const migrateV8ToV9 = `
+  CREATE TABLE IF NOT EXISTS categories (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('EXPENSE', 'INCOME')),
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 30),
+    normalized_name TEXT NOT NULL,
+    icon_key TEXT NOT NULL,
+    color_key TEXT NOT NULL,
+    parent_id TEXT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_system INTEGER NOT NULL DEFAULT 0,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS category_merges (
+    id TEXT PRIMARY KEY,
+    source_category_id TEXT NOT NULL,
+    target_category_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('EXPENSE', 'INCOME')),
+    snapshot_json TEXT NOT NULL,
+    merged_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    undone_at TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS category_budgets (
+    id TEXT PRIMARY KEY,
+    month TEXT NOT NULL,
+    category_id TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount BETWEEN 1000 AND 99999999),
+    rollover_policy TEXT NOT NULL DEFAULT 'NONE' CHECK (rollover_policy IN ('NONE', 'CARRY_LEFTOVER')),
+    alert_at_percent INTEGER NOT NULL DEFAULT 70 CHECK (alert_at_percent BETWEEN 50 AND 100),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(month, category_id)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_categories_kind_sort ON categories(kind, sort_order);
+  CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories(parent_id);
+  CREATE INDEX IF NOT EXISTS idx_category_budgets_month ON category_budgets(month);
+  CREATE INDEX IF NOT EXISTS idx_category_merges_expires ON category_merges(expires_at);
+
+  ${SEED_SYSTEM_CATEGORIES_SQL}
+  PRAGMA user_version = 9;
+`;
+
+// US12 (E14, E15): vay mượn bạn bè. Chỉ thêm bảng/chỉ mục, giữ nguyên dữ liệu v1–v9.
+const migrateV9ToV10 = `
   CREATE TABLE IF NOT EXISTS debts (
     id TEXT PRIMARY KEY,
     direction TEXT NOT NULL CHECK (direction IN ('I_OWE', 'OWED_TO_ME')),
@@ -260,10 +326,10 @@ const migrateV8ToV9 = `
 
   CREATE INDEX IF NOT EXISTS idx_debts_direction_status ON debts(direction, status);
   CREATE INDEX IF NOT EXISTS idx_debt_payments_debt ON debt_payments(debt_id, date);
-  PRAGMA user_version = 9;
+  PRAGMA user_version = 10;
 `;
 
-export const CURRENT_SCHEMA_VERSION = 9;
+export const CURRENT_SCHEMA_VERSION = 10;
 
 const pendingMigrations = new WeakMap<SqlDb, Promise<void>>();
 
@@ -307,7 +373,11 @@ export function migrate(db: SqlDb): Promise<void> {
       await db.execAsync(migrateV7ToV8);
       current = 8;
     }
-    if (current === 8) await db.execAsync(migrateV8ToV9);
+    if (current === 8) {
+      await db.execAsync(migrateV8ToV9);
+      current = 9;
+    }
+    if (current === 9) await db.execAsync(migrateV9ToV10);
   }).finally(() => pendingMigrations.delete(db));
 
   pendingMigrations.set(db, migration);

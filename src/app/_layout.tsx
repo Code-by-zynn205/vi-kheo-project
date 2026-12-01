@@ -64,6 +64,9 @@ export default function RootLayout() {
         <Stack.Screen name="groups/form" />
         <Stack.Screen name="groups/[id]" />
         <Stack.Screen name="groups/settle" />
+        <Stack.Screen name="categories/index" />
+        <Stack.Screen name="categories/form" />
+        <Stack.Screen name="category-budgets/index" />
         <Stack.Screen name="debts/index" />
         <Stack.Screen name="debts/form" />
         <Stack.Screen name="debts/[id]" />

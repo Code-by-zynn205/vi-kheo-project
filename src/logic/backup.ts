@@ -1,5 +1,9 @@
+import { MAX_CATEGORY_NAME_LENGTH } from '@/logic/categories';
+import { MAX_ALERT_AT_PERCENT, MIN_ALERT_AT_PERCENT, validateCategoryBudgetAmount } from '@/logic/categoryBudget';
 import { MAX_TAG_LENGTH, isTagColorKey } from '@/logic/tagSearch';
 import type {
+  Category,
+  CategoryBudget,
   Debt,
   DebtPayment,
   GoalContribution,
@@ -48,7 +52,11 @@ export interface BackupData {
   splitExpenses?: SplitExpense[];
   splitShares?: SplitShare[];
   settlements?: Settlement[];
-  /** US12: tuỳ chọn, chỉ xuất khi có dữ liệu để file/checksum `schemaVersion <= 8` không đổi. */
+  /** US23: tuỳ chọn, chỉ xuất khi khác 7 bản seed nguyên bản để file/checksum `schemaVersion <= 8` không đổi. */
+  categories?: Category[];
+  /** US14: tuỳ chọn, chỉ xuất khi có hạn mức danh mục. */
+  categoryBudgets?: CategoryBudget[];
+  /** US12: tuỳ chọn, chỉ xuất khi có dữ liệu để file/checksum `schemaVersion <= 9` không đổi. */
   debts?: Debt[];
   debtPayments?: DebtPayment[];
 }
@@ -253,6 +261,36 @@ function pickSettlement(s: Settlement) {
   };
 }
 
+function pickCategory(c: Category) {
+  return {
+    id: c.id,
+    kind: c.kind,
+    name: c.name,
+    normalizedName: c.normalizedName,
+    iconKey: c.iconKey,
+    colorKey: c.colorKey,
+    parentId: c.parentId ?? null,
+    sortOrder: c.sortOrder,
+    isSystem: c.isSystem,
+    hidden: c.hidden,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+  };
+}
+
+function pickCategoryBudget(b: CategoryBudget) {
+  return {
+    id: b.id,
+    month: b.month,
+    categoryId: b.categoryId,
+    amount: b.amount,
+    rolloverPolicy: b.rolloverPolicy,
+    alertAtPercent: b.alertAtPercent,
+    createdAt: b.createdAt,
+    updatedAt: b.updatedAt,
+  };
+}
+
 function pickDebt(d: Debt) {
   return {
     id: d.id,
@@ -331,7 +369,12 @@ export function serializeBackupData(data: BackupData): string {
       : {}),
     ...(data.splitShares && data.splitShares.length > 0 ? { splitShares: data.splitShares.map(pickSplitShare) } : {}),
     ...(data.settlements && data.settlements.length > 0 ? { settlements: data.settlements.map(pickSettlement) } : {}),
-    // US12: chỉ có mặt khi có khoản vay mượn, nên file/checksum `<= v8` không đổi.
+    // US23 + US14: chỉ có mặt khi có danh mục tuỳ biến / hạn mức danh mục, nên file/checksum `<= v8` không đổi.
+    ...(data.categories && data.categories.length > 0 ? { categories: data.categories.map(pickCategory) } : {}),
+    ...(data.categoryBudgets && data.categoryBudgets.length > 0
+      ? { categoryBudgets: data.categoryBudgets.map(pickCategoryBudget) }
+      : {}),
+    // US12: chỉ có mặt khi có khoản vay mượn, nên file/checksum `<= v9` không đổi.
     ...(data.debts && data.debts.length > 0 ? { debts: data.debts.map(pickDebt) } : {}),
     ...(data.debtPayments && data.debtPayments.length > 0
       ? { debtPayments: data.debtPayments.map(pickDebtPayment) }
@@ -559,6 +602,38 @@ function isValidSettlement(v: unknown): boolean {
   );
 }
 
+const CATEGORY_KINDS: readonly string[] = ['EXPENSE', 'INCOME'];
+const ROLLOVER_POLICIES: readonly string[] = ['NONE', 'CARRY_LEFTOVER'];
+
+function isValidCategory(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isNonEmptyStr(v.id) &&
+    isStr(v.kind) && CATEGORY_KINDS.includes(v.kind) &&
+    isStr(v.name) && v.name.length >= 1 && Array.from(v.name).length <= MAX_CATEGORY_NAME_LENGTH &&
+    isStr(v.normalizedName) && v.normalizedName !== '' &&
+    isNonEmptyStr(v.iconKey) && isNonEmptyStr(v.colorKey) &&
+    (v.parentId === undefined || isNullableStr(v.parentId)) &&
+    typeof v.sortOrder === 'number' && Number.isInteger(v.sortOrder) &&
+    typeof v.isSystem === 'boolean' && typeof v.hidden === 'boolean' &&
+    isStr(v.createdAt) && isStr(v.updatedAt)
+  );
+}
+
+function isValidCategoryBudget(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isNonEmptyStr(v.id) &&
+    isStr(v.month) && v.month !== '' &&
+    isNonEmptyStr(v.categoryId) &&
+    typeof v.amount === 'number' && validateCategoryBudgetAmount(v.amount) &&
+    isStr(v.rolloverPolicy) && ROLLOVER_POLICIES.includes(v.rolloverPolicy) &&
+    typeof v.alertAtPercent === 'number' && Number.isInteger(v.alertAtPercent) &&
+    v.alertAtPercent >= MIN_ALERT_AT_PERCENT && v.alertAtPercent <= MAX_ALERT_AT_PERCENT &&
+    isStr(v.createdAt) && isStr(v.updatedAt)
+  );
+}
+
 function isValidDebt(v: unknown): boolean {
   if (!isObj(v)) return false;
   return (
@@ -639,6 +714,8 @@ function isValidData(v: unknown): v is BackupData {
     isOptionalList(v.splitExpenses, isValidSplitExpense) &&
     isOptionalList(v.splitShares, isValidSplitShare) &&
     isOptionalList(v.settlements, isValidSettlement) &&
+    isOptionalList(v.categories, isValidCategory) &&
+    isOptionalList(v.categoryBudgets, isValidCategoryBudget) &&
     isOptionalList(v.debts, isValidDebt) &&
     isOptionalList(v.debtPayments, isValidDebtPayment)
   );

@@ -1,6 +1,6 @@
 export type TransactionType = 'EXPENSE' | 'INCOME';
 
-export type CategoryId =
+export type BuiltinCategoryId =
   | 'an_uong'
   | 'di_chuyen'
   | 'nha_tro'
@@ -8,11 +8,82 @@ export type CategoryId =
   | 'mua_sam'
   | 'khac';
 
+export type BuiltinIncomeCategoryId = 'thu_nhap';
+
+/**
+ * US23: 6 mã chi hệ thống, `thu_nhap` và UUID danh mục tự tạo, mà không vỡ code cũ.
+ * `thu_nhap` thuộc `string & {}` nên không liệt kê riêng: nếu liệt kê, `Record<CategoryId, string>` (vd. `categoryColors`
+ * trong `src/theme/colors.ts`, thuộc FE) sẽ bắt buộc có khoá `thu_nhap` và vỡ typecheck. Dùng `BuiltinIncomeCategoryId` khi cần.
+ */
+export type CategoryId = BuiltinCategoryId | (string & {});
+
+export type CategoryKind = 'EXPENSE' | 'INCOME';
+export type CategoryColorKey =
+  | 'an_uong'
+  | 'di_chuyen'
+  | 'nha_tro'
+  | 'hoc_tap'
+  | 'mua_sam'
+  | 'khac'
+  | 'primary'
+  | 'success';
+export type CategoryIconKey =
+  | 'an_uong'
+  | 'di_chuyen'
+  | 'nha_tro'
+  | 'hoc_tap'
+  | 'mua_sam'
+  | 'khac'
+  | 'wallet'
+  | 'bolt'
+  | 'target';
+
+// US23 (E04 R2.2): danh mục tối đa 2 cấp; 6 danh mục chi + `thu_nhap` là danh mục hệ thống (BR-40).
+export interface Category {
+  id: CategoryId;
+  kind: CategoryKind;
+  name: string; // 1..30 ký tự (đã trim).
+  normalizedName: string; // Chữ thường chuẩn hoá để chống trùng trong cùng kind + parentId.
+  iconKey: CategoryIconKey;
+  colorKey: CategoryColorKey;
+  parentId: CategoryId | null; // null = cấp 1; non-null = cấp 2.
+  sortOrder: number;
+  isSystem: boolean; // Không xoá được (BR-40).
+  hidden: boolean; // Ẩn khỏi màn nhập, vẫn hiện trong Báo cáo & Lịch sử.
+  createdAt: string; // ISO 8601.
+  updatedAt: string; // ISO 8601.
+}
+
+export interface CategoryMergeRecord {
+  id: string;
+  sourceCategoryId: CategoryId;
+  targetCategoryId: CategoryId;
+  kind: CategoryKind;
+  mergedAt: string; // ISO 8601.
+  expiresAt: string; // mergedAt + 24 giờ (BR-42).
+  undoneAt: string | null;
+}
+
+// US14 (E04 R2.2): hạn mức từng danh mục chi cấp 1 theo tháng.
+export type CategoryRolloverPolicy = 'NONE' | 'CARRY_LEFTOVER';
+export type CategoryBudgetStatus = 'SAFE' | 'WARNING' | 'OVER';
+
+export interface CategoryBudget {
+  id: string;
+  month: string; // YYYY-MM.
+  categoryId: CategoryId; // Danh mục chi cấp 1.
+  amount: number; // Số nguyên VND, 1_000..99_999_999.
+  rolloverPolicy: CategoryRolloverPolicy; // Mặc định 'NONE'.
+  alertAtPercent: number; // Số nguyên 50..100, mặc định 70.
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Transaction {
   id: string;
   type: TransactionType;
   amount: number; // Số nguyên VND, 1..99_999_999.
-  categoryId: CategoryId | null; // Có danh mục với EXPENSE, null với INCOME.
+  categoryId: CategoryId | null; // Có danh mục với EXPENSE; INCOME có thể gắn danh mục thu (US23 AC7) hoặc null.
   note?: string; // Đã trim, tối đa 100 ký tự, bỏ trống nếu rỗng.
   date: string; // YYYY-MM-DD theo giờ địa phương.
   createdAt: string; // ISO 8601.

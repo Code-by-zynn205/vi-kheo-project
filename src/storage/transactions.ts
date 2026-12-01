@@ -100,8 +100,10 @@ export async function getTransaction(id: string): Promise<Transaction | null> {
 /**
  * US06 (BR-11, Q7): chỉ ghi amount, category_id, note, updated_at; không bao giờ đổi type, date, created_at.
  * US22: ghi thêm `exclude_from_report` / `budget_month` khi caller truyền (vắng mặt = giữ nguyên cột); `budget_month`
- * luôn NULL với khoản chi và `category_id` luôn NULL với khoản thu hoặc khoản đã chia nhiều danh mục
+ * luôn NULL với khoản chi và `category_id` luôn NULL với khoản đã chia nhiều danh mục
  * (đổi chia danh mục dùng `updateTransactionWithSplits`).
+ * US23 (AC7): khoản thu chỉ giữ `category_id` khi đó là một danh mục thu (`kind = 'INCOME'`) đang có trong bảng
+ * `categories`; còn lại (null, hoặc danh mục chi) vẫn là NULL như trước.
  */
 export async function updateTransaction(t: Transaction, now: Date = new Date()): Promise<void> {
   if (!Number.isInteger(t.amount)) throw new RangeError('Số tiền phải là số nguyên VND.');
@@ -110,14 +112,18 @@ export async function updateTransaction(t: Transaction, now: Date = new Date()):
   await getDb().runAsync(
     `UPDATE transactions
      SET amount = ?,
-         category_id = CASE WHEN type = 'INCOME' OR has_splits = 1 THEN NULL ELSE ? END,
+         category_id = CASE
+           WHEN has_splits = 1 THEN NULL
+           WHEN type = 'INCOME' THEN (SELECT id FROM categories WHERE id = ? AND kind = 'INCOME')
+           ELSE ?
+         END,
          note = ?,
          exclude_from_report = COALESCE(?, exclude_from_report),
          budget_month = CASE WHEN type = 'EXPENSE' THEN NULL WHEN ? = 1 THEN ? ELSE budget_month END,
          updated_at = ?
      WHERE id = ? AND deleted_at IS NULL`,
     [
-      t.amount, t.categoryId, note,
+      t.amount, t.categoryId, t.categoryId, note,
       t.excludeFromReport === undefined ? null : Number(t.excludeFromReport),
       t.budgetMonth === undefined ? 0 : 1, t.budgetMonth ?? null,
       now.toISOString(), t.id,

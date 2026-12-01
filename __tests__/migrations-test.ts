@@ -14,17 +14,20 @@ beforeEach(async () => {
 
 afterEach(() => db.close());
 
-test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 9', async () => {
+test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 10', async () => {
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 0 });
   await initStorage(db);
   expect(getDb()).toBe(db);
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
-  expect(CURRENT_SCHEMA_VERSION).toBe(9);
+  expect(CURRENT_SCHEMA_VERSION).toBe(10);
   expect(await db.getAllAsync(
     "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
   )).toEqual([
     { name: 'app_meta' },
     { name: 'backup_records' },
+    { name: 'categories' },
+    { name: 'category_budgets' },
+    { name: 'category_merges' },
     { name: 'debt_payments' },
     { name: 'debts' },
     { name: 'goal_contributions' },
@@ -54,6 +57,10 @@ test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version 
   ]);
   expect(await db.getAllAsync('PRAGMA index_info(idx_transactions_budget_month)')).toEqual([
     expect.objectContaining({ name: 'budget_month' }),
+  ]);
+  expect(await db.getAllAsync('PRAGMA index_info(idx_categories_kind_sort)')).toEqual([
+    expect.objectContaining({ name: 'kind' }),
+    expect.objectContaining({ name: 'sort_order' }),
   ]);
 });
 
@@ -551,21 +558,113 @@ describe('migration v7 → v8 (US15: chia tiền nhóm)', () => {
   });
 });
 
-describe('migration v8 → v9 (US12: vay mượn bạn bè)', () => {
-  test('CURRENT_SCHEMA_VERSION = 9; DB v8 có dữ liệu → v9: giữ nguyên dữ liệu, thêm 2 bảng rỗng và 2 chỉ mục, chạy lại không lỗi', async () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(9);
+describe('migration v8 → v9 → v10 (US23 + US14: danh mục tự tạo, gộp 24h, hạn mức danh mục)', () => {
+  async function downgradeToV8(): Promise<void> {
     await migrate(db);
-    await db.execAsync('DROP TABLE debts; DROP TABLE debt_payments; PRAGMA user_version = 8;');
+    await db.execAsync(`
+      DROP TABLE debts; DROP TABLE debt_payments;
+      DROP TABLE categories; DROP TABLE category_merges; DROP TABLE category_budgets; PRAGMA user_version = 8;
+    `);
+  }
+
+  test('DB v8 có dữ liệu → v10: giữ nguyên dữ liệu, seed 7 danh mục hệ thống, bảng gộp/hạn mức rỗng, chạy lại không lỗi', async () => {
+    await downgradeToV8();
     await db.runAsync(
       `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
        VALUES ('t1', 'EXPENSE', 35000, 'an_uong', 'phở', '2026-11-26', 'c1', 'u1', NULL)`,
     );
     const before = await db.getAllAsync('SELECT * FROM transactions');
+
+    await migrate(db);
+    await migrate(db);
+
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
+    expect(await db.getAllAsync('SELECT * FROM transactions')).toEqual(before);
+    expect(await db.getAllAsync('SELECT * FROM category_merges')).toEqual([]);
+    expect(await db.getAllAsync('SELECT * FROM category_budgets')).toEqual([]);
+    expect(
+      await db.getAllAsync(
+        'SELECT id, kind, name, normalized_name, icon_key, color_key, parent_id, sort_order, is_system, hidden FROM categories ORDER BY kind, sort_order',
+      ),
+    ).toEqual([
+      { id: 'an_uong', kind: 'EXPENSE', name: 'Ăn uống', normalized_name: 'ăn uống', icon_key: 'an_uong', color_key: 'an_uong', parent_id: null, sort_order: 1, is_system: 1, hidden: 0 },
+      { id: 'di_chuyen', kind: 'EXPENSE', name: 'Di chuyển', normalized_name: 'di chuyển', icon_key: 'di_chuyen', color_key: 'di_chuyen', parent_id: null, sort_order: 2, is_system: 1, hidden: 0 },
+      { id: 'nha_tro', kind: 'EXPENSE', name: 'Nhà trọ & Điện nước', normalized_name: 'nhà trọ & điện nước', icon_key: 'nha_tro', color_key: 'nha_tro', parent_id: null, sort_order: 3, is_system: 1, hidden: 0 },
+      { id: 'hoc_tap', kind: 'EXPENSE', name: 'Học tập & Tài liệu', normalized_name: 'học tập & tài liệu', icon_key: 'hoc_tap', color_key: 'hoc_tap', parent_id: null, sort_order: 4, is_system: 1, hidden: 0 },
+      { id: 'mua_sam', kind: 'EXPENSE', name: 'Mua sắm & Sinh hoạt', normalized_name: 'mua sắm & sinh hoạt', icon_key: 'mua_sam', color_key: 'mua_sam', parent_id: null, sort_order: 5, is_system: 1, hidden: 0 },
+      { id: 'khac', kind: 'EXPENSE', name: 'Khác', normalized_name: 'khác', icon_key: 'khac', color_key: 'khac', parent_id: null, sort_order: 6, is_system: 1, hidden: 0 },
+      { id: 'thu_nhap', kind: 'INCOME', name: 'Thu nhập', normalized_name: 'thu nhập', icon_key: 'wallet', color_key: 'success', parent_id: null, sort_order: 1, is_system: 1, hidden: 0 },
+    ]);
+    expect(await db.getAllAsync('PRAGMA index_info(idx_categories_parent)')).toEqual([
+      expect.objectContaining({ name: 'parent_id' }),
+    ]);
+    expect(await db.getAllAsync('PRAGMA index_info(idx_category_budgets_month)')).toEqual([
+      expect.objectContaining({ name: 'month' }),
+    ]);
+    expect(await db.getAllAsync('PRAGMA index_info(idx_category_merges_expires)')).toEqual([
+      expect.objectContaining({ name: 'expires_at' }),
+    ]);
+  });
+
+  test('seed dùng INSERT OR IGNORE: chạy lại migration không ghi đè danh mục hệ thống đã sửa', async () => {
+    await migrate(db);
+    await db.runAsync("UPDATE categories SET name = 'Cơm', hidden = 1 WHERE id = 'an_uong'");
+    await db.execAsync('PRAGMA user_version = 8;');
+    await migrate(db);
+    expect(await db.getFirstAsync("SELECT name, hidden FROM categories WHERE id = 'an_uong'")).toEqual({ name: 'Cơm', hidden: 1 });
+    expect(await db.getFirstAsync('SELECT COUNT(*) AS n FROM categories')).toEqual({ n: 7 });
+  });
+
+  test.each([
+    ['tên danh mục rỗng', "INSERT INTO categories VALUES ('c', 'EXPENSE', '', '', 'khac', 'khac', NULL, 1, 0, 0, 'x', 'x')"],
+    ['tên danh mục dài hơn 30 ký tự', `INSERT INTO categories VALUES ('c', 'EXPENSE', '${'a'.repeat(31)}', 'a', 'khac', 'khac', NULL, 1, 0, 0, 'x', 'x')`],
+    ['kind lạ', "INSERT INTO categories VALUES ('c', 'OTHER', 'A', 'a', 'khac', 'khac', NULL, 1, 0, 0, 'x', 'x')"],
+    ['kind gộp lạ', "INSERT INTO category_merges VALUES ('m', 'a', 'b', 'OTHER', '{}', 'x', 'y', NULL)"],
+    ['hạn mức dưới 1.000đ', "INSERT INTO category_budgets VALUES ('b', '2026-12', 'an_uong', 999, 'NONE', 70, 'x', 'x')"],
+    ['hạn mức vượt 99.999.999đ', "INSERT INTO category_budgets VALUES ('b', '2026-12', 'an_uong', 100000000, 'NONE', 70, 'x', 'x')"],
+    ['chính sách chuyển dư lạ', "INSERT INTO category_budgets VALUES ('b', '2026-12', 'an_uong', 5000, 'ALL', 70, 'x', 'x')"],
+    ['ngưỡng cảnh báo dưới 50', "INSERT INTO category_budgets VALUES ('b', '2026-12', 'an_uong', 5000, 'NONE', 49, 'x', 'x')"],
+    ['ngưỡng cảnh báo trên 100', "INSERT INTO category_budgets VALUES ('b', '2026-12', 'an_uong', 5000, 'NONE', 101, 'x', 'x')"],
+  ] as const)('SQLite từ chối %s bằng CHECK', async (_name, source) => {
+    await migrate(db);
+    await expect(db.runAsync(source)).rejects.toThrow('CHECK constraint failed');
+  });
+
+  test('UNIQUE(month, category_id) chặn hạn mức trùng; hạn mức hợp lệ nhận mặc định NONE / 70', async () => {
+    await migrate(db);
+    await db.runAsync("INSERT INTO category_budgets (id, month, category_id, amount, created_at, updated_at) VALUES ('b1', '2026-12', 'an_uong', 1000, 'x', 'x')");
+    expect(await db.getFirstAsync('SELECT rollover_policy, alert_at_percent FROM category_budgets')).toEqual({
+      rollover_policy: 'NONE', alert_at_percent: 70,
+    });
+    await expect(
+      db.runAsync("INSERT INTO category_budgets (id, month, category_id, amount, created_at, updated_at) VALUES ('b2', '2026-12', 'an_uong', 2000, 'x', 'x')"),
+    ).rejects.toThrow('UNIQUE constraint failed');
+  });
+
+  test('migration lỗi giữa chừng hoàn tác: user_version vẫn 8 và không để lại bảng mới', async () => {
+    await downgradeToV8();
+    await db.execAsync('CREATE TABLE categories (id TEXT)'); // Sai schema nên seed lỗi.
+    await expect(migrate(db)).rejects.toThrow();
     expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 8 });
+    expect(await db.getAllAsync("SELECT name FROM sqlite_master WHERE name IN ('category_budgets', 'category_merges')")).toEqual([]);
+  });
+});
+
+describe('migration v9 → v10 (US12: vay mượn bạn bè)', () => {
+  test('CURRENT_SCHEMA_VERSION = 10; DB v9 có dữ liệu → v10: giữ nguyên dữ liệu, thêm 2 bảng rỗng và 2 chỉ mục, chạy lại không lỗi', async () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(10);
+    await migrate(db);
+    await db.execAsync('DROP TABLE debts; DROP TABLE debt_payments; PRAGMA user_version = 9;');
+    await db.runAsync(
+      `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
+       VALUES ('t1', 'EXPENSE', 35000, 'an_uong', 'phở', '2026-11-26', 'c1', 'u1', NULL)`,
+    );
+    const before = await db.getAllAsync('SELECT * FROM transactions');
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 9 });
 
     await migrate(db);
 
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 9 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
     expect(await db.getAllAsync('SELECT * FROM transactions')).toEqual(before);
     expect(await db.getAllAsync('SELECT * FROM debts')).toEqual([]);
     expect(await db.getAllAsync('SELECT * FROM debt_payments')).toEqual([]);
@@ -579,7 +678,7 @@ describe('migration v8 → v9 (US12: vay mượn bạn bè)', () => {
     ]);
 
     await migrate(db);
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 9 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
     expect(await db.getAllAsync('SELECT * FROM transactions')).toEqual(before);
   });
 

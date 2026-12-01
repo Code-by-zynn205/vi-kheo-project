@@ -4,12 +4,13 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { DonutChart } from '@/components/DonutChart';
 import { EmptyState } from '@/components/EmptyState';
+import { Button } from '@/components/Button';
 import { Icon } from '@/components/Icon';
 import { ProgressBar } from '@/components/ProgressBar';
 import { SegmentedControl, type SegmentedOption } from '@/components/SegmentedControl';
 import { TopBar } from '@/components/TopBar';
 import { useToday } from '@/hooks/useToday';
-import { CATEGORIES } from '@/logic/categories';
+import { resolveCategoryMeta } from '@/logic/categories';
 import { type CategoryReport, reportByCategory, type SplitsByTransactionId } from '@/logic/reportByCategory';
 import {
   type CashflowSummary,
@@ -19,12 +20,13 @@ import {
   resolveReportPeriod,
   stepReportPeriod,
 } from '@/logic/reportPeriods';
+import { listCategories } from '@/storage/categories';
 import { listSplitsByTransactions } from '@/storage/splits';
 import { listTransactions } from '@/storage/transactions';
-import { categoryColors, colors } from '@/theme/colors';
+import { colors, resolveCategoryColor } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
-import type { Transaction } from '@/types';
+import type { Category, CategoryId, Transaction } from '@/types';
 import { formatDateRange } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
 
@@ -46,11 +48,19 @@ async function readSplits(transactions: readonly Transaction[]): Promise<SplitsB
   }
 }
 
-const CATEGORY_NAMES = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.name]));
+// US23: danh mục (kể cả đã ẩn) đọc best-effort; lỗi/không có thì báo cáo dùng 6 danh mục hệ thống như cũ.
+async function readCategories(): Promise<Category[] | undefined> {
+  try {
+    const list = await listCategories({ includeHidden: true });
+    return Array.isArray(list) && list.length > 0 ? list : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 // Kết quả luôn kèm bộ lọc, kỳ và ngày của lần đọc, để không bao giờ ghép số của kỳ cũ với tiêu đề của kỳ mới.
 type Loaded =
-  | { status: 'ok'; period: ReportPeriod; offset: number; today: string; report: CategoryReport; cashflow: CashflowSummary }
+  | { status: 'ok'; period: ReportPeriod; offset: number; today: string; report: CategoryReport; cashflow: CashflowSummary; categories: Category[] | undefined }
   | { status: 'error'; period: ReportPeriod; offset: number; today: string };
 
 /** ReportScreen (US04 + US25): chi tiêu theo danh mục, chọn kỳ quá khứ, tóm tắt thu – chi, mở chi tiết danh mục. */
@@ -96,12 +106,14 @@ export function ReportScreen() {
     void listTransactions(prevRange ? prevRange.from : loadRange.from, loadRange.to)
       .then(async (transactions): Promise<Loaded> => {
         const splitsByTxId = await readSplits(transactions);
+        const categories = await readCategories();
         return {
           status: 'ok',
           period,
           offset: windowOffset,
           today,
-          report: reportByCategory(transactions, loadRange, splitsByTxId),
+          report: reportByCategory(transactions, loadRange, splitsByTxId, categories),
+          categories,
           cashflow: computeCashflowSummary(transactions, loadRange, prevRange),
         };
       })
@@ -136,6 +148,10 @@ export function ReportScreen() {
     setPeriod(next);
     setOffset(0);
   };
+
+  const reportCategories = current !== null && current.status === 'ok' ? current.categories : undefined;
+  const nameOf = (id: CategoryId) => resolveCategoryMeta(id, reportCategories).name;
+  const colorOf = (id: CategoryId) => resolveCategoryColor(resolveCategoryMeta(id, reportCategories).colorKey);
 
   const comparison = current !== null && current.status === 'ok' ? formatExpenseComparison(current.cashflow) : null;
 
@@ -186,10 +202,10 @@ export function ReportScreen() {
           <>
             <View style={styles.card}>
               <View style={styles.chart}>
-                <DonutChart rows={current.report.rows} total={current.report.total} />
+                <DonutChart rows={current.report.rows} total={current.report.total} colorOf={colorOf} />
               </View>
               <Text style={styles.topLine}>
-                {`${CATEGORY_NAMES[current.report.rows[0].categoryId]} là danh mục chi nhiều nhất (${current.report.rows[0].percent}%)`}
+                {`${nameOf(current.report.rows[0].categoryId)} là danh mục chi nhiều nhất (${current.report.rows[0].percent}%)`}
               </Text>
               {current.report.rows.map((row) => (
                 <Pressable
@@ -201,21 +217,21 @@ export function ReportScreen() {
                     })
                   }
                   accessibilityRole="button"
-                  accessibilityLabel={CATEGORY_NAMES[row.categoryId]}
+                  accessibilityLabel={nameOf(row.categoryId)}
                   style={({ pressed }) => [styles.row, pressed && styles.pressed]}
                 >
                   <View style={styles.rowMain}>
                     <View style={styles.rowTop}>
                       <View style={styles.rowName}>
-                        <View style={[styles.dot, { backgroundColor: categoryColors[row.categoryId] }]} />
+                        <View style={[styles.dot, { backgroundColor: colorOf(row.categoryId) }]} />
                         <Text style={styles.name} numberOfLines={1}>
-                          {CATEGORY_NAMES[row.categoryId]}
+                          {nameOf(row.categoryId)}
                         </Text>
                       </View>
                       <Text style={styles.percent}>{`${row.percent}%`}</Text>
                       <Text style={styles.amount}>{formatMoney(row.amount)}</Text>
                     </View>
-                    <ProgressBar percent={row.percent} color={categoryColors[row.categoryId]} />
+                    <ProgressBar percent={row.percent} color={colorOf(row.categoryId)} />
                   </View>
                   <Icon name="chevronRight" size={16} color={colors.textSecondary} />
                 </Pressable>
@@ -272,6 +288,7 @@ export function ReportScreen() {
             ) : null}
           </>
         )}
+        <Button label="Hạn mức danh mục" variant="secondary" onPress={() => router.push('/category-budgets')} />
       </ScrollView>
     </SafeAreaView>
   );

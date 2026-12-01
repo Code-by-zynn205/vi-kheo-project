@@ -36,3 +36,16 @@ export const categoryColors: Record<CategoryId, string> = {
   mua_sam: colors.catMuaSam,
   khac: colors.catKhac,
 };
+
+/**
+ * US23: màu hiển thị của danh mục (cả danh mục tự tạo). Nhận `colorKey` (an_uong..khac, primary, success)
+ * hoặc mã danh mục hệ thống; mã lạ / thiếu thì về `catKhac`.
+ */
+export function resolveCategoryColor(colorKeyOrId?: string | null): string {
+  if (colorKeyOrId === 'primary') return colors.primary;
+  if (colorKeyOrId === 'success') return colors.success;
+  if (colorKeyOrId != null && Object.prototype.hasOwnProperty.call(categoryColors, colorKeyOrId)) {
+    return categoryColors[colorKeyOrId];
+  }
+  return colors.catKhac;
+}

@@ -117,7 +117,7 @@ export function Icon({ name, size = 24, color = colors.textPrimary, style, acces
       importantForAccessibility={labelled ? 'yes' : 'no-hide-descendants'}
       pointerEvents="none"
     >
-      {SHAPES[name].map((shape, index) => {
+      {(SHAPES[name] ?? SHAPES.khac).map((shape, index) => {
         if (shape.kind === 'line') {
           const dx = shape.x2 - shape.x1;
           const dy = shape.y2 - shape.y1;
