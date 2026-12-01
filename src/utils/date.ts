@@ -68,3 +68,28 @@ export function nextMidnight(now: Date): Date {
   midnight.setHours(24, 0, 0, 0);
   return midnight;
 }
+
+export interface DateRange {
+  from: string;
+  to: string;
+}
+
+/** Tuần Thứ Hai → Chủ Nhật chứa `today` (BR-05). Chủ Nhật thuộc tuần kết thúc hôm đó. */
+export function weekRange(today: string): DateRange {
+  const weekday = new Date(`${today}T00:00:00.000Z`).getUTCDay(); // 0 = Chủ Nhật
+  const sinceMonday = (weekday + 6) % 7;
+  const from = addDays(today, -sinceMonday);
+  return { from, to: addDays(from, 6) };
+}
+
+/** Từ ngày 01 đến ngày cuối của tháng chứa `today`. */
+export function monthRange(today: string): DateRange {
+  const month = monthOf(today);
+  return { from: `${month}-01`, to: `${month}-${String(daysInMonth(month)).padStart(2, '0')}` };
+}
+
+/** { from, to } → 'dd/mm – dd/mm' (dấu en-dash U+2013 có khoảng trắng hai bên). */
+export function formatDateRange(range: DateRange): string {
+  const short = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+  return `${short(range.from)} \u2013 ${short(range.to)}`;
+}

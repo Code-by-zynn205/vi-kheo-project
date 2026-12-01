@@ -11,6 +11,7 @@ File này là nơi duy nhất ghi công nghệ, cấu trúc thư mục và lện
 | Nền tảng app | React Native qua Expo, TypeScript – chỉ Android trong MVP | Expo SDK 58 (`expo` 58.1.0), React Native 0.88.1, React 19.3.0, TypeScript 6.0.3 | ADR-01 |
 | Lưu dữ liệu và sinh UUID | SQLite trên máy qua `expo-sqlite`, UUID v4 qua `expo-crypto` | `expo-sqlite` 58.0.18, `expo-crypto` 58.0.9 | ADR-02, SPEC US01 §3.3 |
 | Unit test | Jest với preset `jest-expo`, SQLite thật qua `sql.js` | Jest 30.5.2, `jest-expo` 58.0.16, `sql.js` 1.17.0 | ADR-01 (B5), spec US01 phần A2 |
+| Vẽ biểu đồ tròn (US04) | `react-native-svg` – vẽ `DonutChart` bằng SVG, chạy trong Expo Go | `react-native-svg` 15.16.0 (cài bằng `npx expo install react-native-svg`) | Spec US04 §3.1 |
 | Thông báo 21:00 (US05) | `expo-notifications` – thông báo cục bộ, lịch cuộn 7 ngày bằng trigger `DATE` | `expo-notifications` 58.1.10 (`~58.1.10`) | ADR-04 (Đề xuất) |
 | Phát hành bản dùng thử | EAS Build, profile `preview`, file APK | — | ADR-03 (Đề xuất) |
 | Điều hướng giữa màn hình | Expo Router, thư mục `src/app` | `expo-router` 58.0.33 | Spec US01 phần A2 (26/11/2026) |
@@ -103,7 +104,7 @@ Chạy từ thư mục gốc repo, trên Windows (PowerShell hoặc Git Bash).
 | `expo-constants`, `expo-linking`, `react-native-safe-area-context`, `react-native-screens`, `react-dom` 19.3.0 | Phụ thuộc của Router và các gói Router dùng. `react-dom` khớp React để npm giải được cây phụ thuộc của Router | Mẫu SDK 58 |
 | `expo-crypto` 58.0.9 | `Crypto.randomUUID()` cho `id`, `installId` | Spec US01 phần A4 |
 | `sql.js` 1.17.0, `@types/sql.js` 1.16.1 (chỉ `devDependencies`) | Unit test lớp `storage` với SQLite thật | Spike đã chạy thành công với preset `jest-expo` |
-| `react-native-svg` | Vẽ `DonutChart` (US04) | Spec US04 – thêm khi làm US04 |
+| `react-native-svg` 15.16.0 | Vẽ `DonutChart` (US04) | Spec US04 §3.1 |
 
 ## 7. Lịch sử thay đổi
 
@@ -111,6 +112,7 @@ Chạy từ thư mục gốc repo, trên Windows (PowerShell hoặc Git Bash).
 | :--- | :--- | :--- | :--- |
 | 26/11/2026 | Tạo bản đầu | ADR-01, ADR-02, ADR-03 | Nguyễn Diên Tiến (AI Claude Code soạn) |
 | 01/12/2026 | Ghi `expo-notifications` 58.1.10 (mục 1, 6); thêm cột `reminder_invite_shown_at` (migration v2, `PRAGMA user_version = 2`) | ADR-04 | BE & Ops Builder (AI) |
+| 01/12/2026 | Cài `react-native-svg` 15.16.0 (mục 1, 6) cho `DonutChart` US04; thêm hàm thuần `weekRange`, `monthRange`, `formatDateRange` (`src/utils/date.ts`) và `reportByCategory` (`src/logic/`) | Spec US04 | BE & Ops Builder (AI) |
 
 ## Nguồn (đọc ngày 26/11/2026)
 
