@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { applyAmountKey, clampNote, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
-import { CATEGORIES, DEFAULT_EXPENSE_CATEGORY } from '@/logic/categories';
+import { CATEGORIES, DEFAULT_EXPENSE_CATEGORY, resolveCategoryMeta } from '@/logic/categories';
 import { MAX_SPLIT_ROWS, MIN_SPLIT_ROWS, validateSplits } from '@/logic/entryOptions';
-import { categoryColors, colors } from '@/theme/colors';
+import { colors, resolveCategoryColor } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
-import type { CategoryId, TransactionSplitInput } from '@/types';
+import type { Category, CategoryId, TransactionSplitInput } from '@/types';
 import { formatMoney } from '@/utils/formatMoney';
 import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
@@ -21,8 +21,25 @@ const NOTE_PLACEHOLDER = 'Ghi chú (không bắt buộc)';
 /** Văn bản dùng chung cho AddExpenseScreen / EditTransactionSheet (SplitCategoriesSheet.md mục 3, 4). */
 export const SPLIT_STALE_WARNING = 'Số tiền đã đổi, cần chia lại danh mục';
 
-function categoryName(id: CategoryId): string {
-  return CATEGORIES.find((c) => c.id === id)?.name ?? id;
+/** Tên danh mục để hiển thị: ưu tiên danh mục tự tạo (`categories`), rồi 7 danh mục hệ thống, mã lạ thì về "Khác". */
+function categoryName(id: CategoryId, categories?: readonly Category[]): string {
+  return resolveCategoryMeta(id, categories).name;
+}
+
+/** Danh mục chi chọn được: chưa ẩn (đã ẩn vẫn hiện nếu một phần đang dùng nó); không có `categories` thì 6 danh mục hệ thống. */
+function expenseOptions(
+  categories: readonly Category[] | undefined,
+  usedIds: ReadonlySet<CategoryId>,
+): readonly Pick<Category, 'id'>[] {
+  return categories ? categories.filter((c) => c.kind === 'EXPENSE' && (!c.hidden || usedIds.has(c.id))) : CATEGORIES;
+}
+
+/** Danh mục chi đầu tiên chưa có trong `used`; hết chỗ thì về danh mục mặc định. */
+function pickUnused(
+  categories: readonly Category[] | undefined,
+  used: ReadonlySet<CategoryId>,
+): CategoryId {
+  return expenseOptions(categories, used).find((c) => !used.has(c.id))?.id ?? DEFAULT_EXPENSE_CATEGORY;
 }
 
 /** Tổng các phần chia (số nguyên VND). */
@@ -45,6 +62,8 @@ interface SplitCategoriesSheetProps {
   initialSplits?: readonly TransactionSplitInput[] | null;
   /** Danh mục đang chọn ở màn ghi, dùng làm danh mục của phần đầu khi mở mới. */
   defaultCategoryId?: CategoryId;
+  /** US23: danh mục (kể cả tự tạo) để chọn và hiện tên/icon/màu; không truyền thì dùng 6 danh mục chi hệ thống. */
+  categories?: readonly Category[];
   onConfirm: (splits: TransactionSplitInput[]) => void;
   onClose: () => void;
 }
@@ -55,6 +74,7 @@ export function SplitCategoriesSheet({
   totalAmount,
   initialSplits,
   defaultCategoryId,
+  categories,
   onConfirm,
   onClose,
 }: SplitCategoriesSheetProps) {
@@ -65,8 +85,8 @@ export function SplitCategoriesSheet({
   const [amountError, setAmountError] = useState<string | undefined>();
   const keyCounter = useRef(0);
   const errorTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const initialRef = useRef({ initialSplits, defaultCategoryId, totalAmount });
-  initialRef.current = { initialSplits, defaultCategoryId, totalAmount };
+  const initialRef = useRef({ initialSplits, defaultCategoryId, totalAmount, categories });
+  initialRef.current = { initialSplits, defaultCategoryId, totalAmount, categories };
 
   useEffect(() => () => clearTimeout(errorTimer.current), []);
 
@@ -80,7 +100,7 @@ export function SplitCategoriesSheet({
       draft = initial.map((s) => ({ key: nextKey(), categoryId: s.categoryId, amount: s.amount, note: s.note ?? '' }));
     } else {
       const first = fallback ?? DEFAULT_EXPENSE_CATEGORY;
-      const second = CATEGORIES.find((c) => c.id !== first)?.id ?? DEFAULT_EXPENSE_CATEGORY;
+      const second = pickUnused(initialRef.current.categories, new Set([first]));
       draft = [
         { key: nextKey(), categoryId: first, amount: Math.max(0, initialRef.current.totalAmount), note: '' },
         { key: nextKey(), categoryId: second, amount: 0, note: '' },
@@ -92,6 +112,8 @@ export function SplitCategoriesSheet({
     setNoteFocused(false);
     setAmountError(undefined);
   }, [visible]);
+
+  const options = expenseOptions(categories, new Set(rows.map((r) => r.categoryId)));
 
   const sum = rows.reduce((acc, r) => acc + r.amount, 0);
   const remaining = totalAmount - sum;
@@ -143,7 +165,7 @@ export function SplitCategoriesSheet({
   const addRow = () => {
     if (rows.length >= MAX_SPLIT_ROWS) return;
     const used = new Set(rows.map((r) => r.categoryId));
-    const categoryId = CATEGORIES.find((c) => !used.has(c.id))?.id ?? DEFAULT_EXPENSE_CATEGORY;
+    const categoryId = pickUnused(categories, used);
     const key = ++keyCounter.current;
     setRows((current) => [...current, { key, categoryId, amount: 0, note: '' }]);
     setActiveKey(key);
@@ -183,7 +205,8 @@ export function SplitCategoriesSheet({
           {rows.map((row, index) => {
             const active = row.key === activeKey;
             const pickerOpen = row.key === pickerKey;
-            const name = categoryName(row.categoryId);
+            const meta = resolveCategoryMeta(row.categoryId, categories);
+            const name = meta.name;
             return (
               <View key={row.key} style={[styles.row, active && styles.rowActive]}>
                 <View style={styles.rowHead}>
@@ -197,7 +220,7 @@ export function SplitCategoriesSheet({
                     accessibilityState={{ expanded: pickerOpen }}
                     style={styles.categoryButton}
                   >
-                    <Icon name={row.categoryId as IconName} color={categoryColors[row.categoryId]} />
+                    <Icon name={meta.iconKey as IconName} color={resolveCategoryColor(meta.colorKey)} />
                     <Text style={styles.categoryName} numberOfLines={1}>
                       {name}
                     </Text>
@@ -216,11 +239,12 @@ export function SplitCategoriesSheet({
 
                 {pickerOpen ? (
                   <View style={styles.picker} accessibilityRole="radiogroup">
-                    {CATEGORIES.map((category) => {
+                    {options.map((option) => {
+                      const category = resolveCategoryMeta(option.id, categories);
                       const selected = category.id === row.categoryId;
                       return (
                         <Pressable
-                          key={category.id}
+                          key={option.id}
                           onPress={() => {
                             updateRow(row.key, { categoryId: category.id });
                             setPickerKey(null);
@@ -230,7 +254,7 @@ export function SplitCategoriesSheet({
                           accessibilityState={{ selected, checked: selected }}
                           style={[styles.pickerChip, selected ? styles.pickerChipSelected : styles.pickerChipIdle]}
                         >
-                          <Icon name={category.iconKey as IconName} color={categoryColors[category.id]} size={20} />
+                          <Icon name={category.iconKey as IconName} color={resolveCategoryColor(category.colorKey)} size={20} />
                           <Text style={[styles.pickerName, selected && styles.pickerNameSelected]} numberOfLines={1}>
                             {category.name}
                           </Text>
@@ -336,6 +360,8 @@ export function OptionChip({ label, onPress, active = false, disabled = false, r
 
 interface SplitSummaryProps {
   splits: readonly TransactionSplitInput[];
+  /** US23: danh mục tự tạo để hiện đúng tên. */
+  categories?: readonly Category[];
   /** Tổng các phần không còn khớp số tiền cha (BR-14): hiện cảnh báo, caller khoá nút Lưu. */
   stale: boolean;
   onEdit: () => void;
@@ -344,8 +370,8 @@ interface SplitSummaryProps {
 }
 
 /** Tóm tắt "Đã chia k danh mục" kèm nút "Chỉnh chia" và "Bỏ chia nhỏ" (thay QuickCategoryChip khi đã chia). */
-export function SplitSummary({ splits, stale, onEdit, onClear, disabled = false }: SplitSummaryProps) {
-  const names = splits.map((s) => `${categoryName(s.categoryId)} ${formatMoney(s.amount)}`).join(', ');
+export function SplitSummary({ splits, categories, stale, onEdit, onClear, disabled = false }: SplitSummaryProps) {
+  const names = splits.map((s) => `${categoryName(s.categoryId, categories)} ${formatMoney(s.amount)}`).join(', ');
   return (
     <View style={styles.summaryCard}>
       <Text style={styles.summaryCardText}>{`Đã chia ${splits.length} danh mục: ${names}`}</Text>

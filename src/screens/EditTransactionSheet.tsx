@@ -414,6 +414,7 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
         {isExpense && splitActive && splits !== null ? (
           <SplitSummary
             splits={splits}
+            categories={categories}
             stale={splitStale}
             onEdit={() => setSplitOpen(true)}
             onClear={() => setSplits(null)}
@@ -530,6 +531,7 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
         totalAmount={amount}
         initialSplits={splits}
         defaultCategoryId={categoryId}
+        categories={categories}
         onConfirm={(next) => {
           setSplits(next);
           setSplitOpen(false);

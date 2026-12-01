@@ -129,6 +129,8 @@ export function CategoryFormScreen() {
 
   const hasChildren = category !== null && categories.some((c) => c.parentId === category.id);
   // Chỉ danh mục cấp 1 cùng loại, chưa ẩn (trừ cha hiện tại) mới làm cha được; danh mục hệ thống/đã có con luôn ở cấp 1.
+  // US23 AC3: danh mục hệ thống chỉ cho đổi tên hiển thị và ẩn/hiện; không đổi biểu tượng, màu, cha, gộp hay xoá.
+  const systemLocked = category !== null && category.isSystem;
   const canChooseParent = !(category !== null && (category.isSystem || hasChildren));
   const parentOptions = categories.filter(
     (c) => c.kind === kind && c.parentId === null && c.id !== category?.id && (!c.hidden || c.id === parentId),
@@ -285,49 +287,53 @@ export function CategoryFormScreen() {
               </View>
             ) : null}
 
-            <View style={styles.group}>
-              <Text style={styles.groupLabel}>Biểu tượng</Text>
-              <View style={styles.grid} accessibilityRole="radiogroup">
-                {CATEGORY_ICON_KEYS.map((key) => {
-                  const selected = key === iconKey;
-                  return (
-                    <Pressable
-                      key={key}
-                      onPress={() => setIconKey(key)}
-                      disabled={busy}
-                      accessibilityRole="radio"
-                      accessibilityLabel={`Biểu tượng ${ICON_LABELS[key]}`}
-                      accessibilityState={{ selected, checked: selected, disabled: busy }}
-                      style={[styles.cell, selected ? styles.cellSelected : styles.cellIdle]}
-                    >
-                      <Icon name={key as IconName} color={resolveCategoryColor(colorKey)} />
-                    </Pressable>
-                  );
-                })}
+            {!systemLocked ? (
+              <>
+              <View style={styles.group}>
+                <Text style={styles.groupLabel}>Biểu tượng</Text>
+                <View style={styles.grid} accessibilityRole="radiogroup">
+                  {CATEGORY_ICON_KEYS.map((key) => {
+                    const selected = key === iconKey;
+                    return (
+                      <Pressable
+                        key={key}
+                        onPress={() => setIconKey(key)}
+                        disabled={busy}
+                        accessibilityRole="radio"
+                        accessibilityLabel={`Biểu tượng ${ICON_LABELS[key]}`}
+                        accessibilityState={{ selected, checked: selected, disabled: busy }}
+                        style={[styles.cell, selected ? styles.cellSelected : styles.cellIdle]}
+                      >
+                        <Icon name={key as IconName} color={resolveCategoryColor(colorKey)} />
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </View>
-            </View>
 
-            <View style={styles.group}>
-              <Text style={styles.groupLabel}>Màu</Text>
-              <View style={styles.grid} accessibilityRole="radiogroup">
-                {CATEGORY_COLOR_KEYS.map((key, index) => {
-                  const selected = key === colorKey;
-                  return (
-                    <Pressable
-                      key={key}
-                      onPress={() => setColorKey(key)}
-                      disabled={busy}
-                      accessibilityRole="radio"
-                      accessibilityLabel={`Màu ${index + 1}`}
-                      accessibilityState={{ selected, checked: selected, disabled: busy }}
-                      style={[styles.cell, selected ? styles.cellSelected : styles.cellIdle]}
-                    >
-                      <View style={[styles.swatch, { backgroundColor: resolveCategoryColor(key) }]} />
-                    </Pressable>
-                  );
-                })}
+              <View style={styles.group}>
+                <Text style={styles.groupLabel}>Màu</Text>
+                <View style={styles.grid} accessibilityRole="radiogroup">
+                  {CATEGORY_COLOR_KEYS.map((key, index) => {
+                    const selected = key === colorKey;
+                    return (
+                      <Pressable
+                        key={key}
+                        onPress={() => setColorKey(key)}
+                        disabled={busy}
+                        accessibilityRole="radio"
+                        accessibilityLabel={`Màu ${index + 1}`}
+                        accessibilityState={{ selected, checked: selected, disabled: busy }}
+                        style={[styles.cell, selected ? styles.cellSelected : styles.cellIdle]}
+                      >
+                        <View style={[styles.swatch, { backgroundColor: resolveCategoryColor(key) }]} />
+                      </Pressable>
+                    );
+                  })}
+                </View>
               </View>
-            </View>
+              </>
+            ) : null}
 
             {category !== null ? (
               <View style={styles.actions}>
@@ -337,7 +343,7 @@ export function CategoryFormScreen() {
                   onPress={onToggleHidden}
                   disabled={busy}
                 />
-                {!hasChildren ? (
+                {!hasChildren && !category.isSystem ? (
                   <Button label="Gộp vào danh mục khác" variant="secondary" onPress={() => setMergeOpen(true)} disabled={busy} />
                 ) : null}
                 {!category.isSystem ? (

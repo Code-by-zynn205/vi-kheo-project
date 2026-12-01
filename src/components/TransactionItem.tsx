@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { CATEGORIES } from '@/logic/categories';
+import { resolveCategoryMeta } from '@/logic/categories';
 import { colors, resolveCategoryColor } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
@@ -41,16 +41,11 @@ export function TransactionItem({
   categories,
 }: TransactionItemProps) {
   const isExpense = transaction.type === 'EXPENSE';
-  // US23: danh mục tự tạo (`categories`) có tên/icon/màu riêng; không truyền thì chỉ nhận 6 danh mục hệ thống như cũ.
-  const custom = isExpense ? categories?.find((c) => c.id === transaction.categoryId) : undefined;
-  const system = isExpense ? CATEGORIES.find((c) => c.id === transaction.categoryId) : undefined;
-  const category = custom
-    ? { name: custom.name, iconKey: custom.iconKey, color: resolveCategoryColor(custom.colorKey) }
-    : system
-      ? { name: system.name, iconKey: system.iconKey, color: resolveCategoryColor(system.id) }
-      : undefined;
   // US22b: khoản chia nhiều danh mục không có danh mục đơn, hiện nhãn "Nhiều danh mục (n)".
   const isSplit = isExpense && transaction.hasSplits === true && transaction.categoryId === null;
+  // US23 AC4: khoản chi luôn hiện đúng tên/icon/màu danh mục (kể cả tự tạo đã ẩn); mã lạ thì về "Khác", không bao giờ "Khoản thu".
+  const meta = isExpense && !isSplit ? resolveCategoryMeta(transaction.categoryId, categories) : undefined;
+  const category = meta ? { name: meta.name, iconKey: meta.iconKey, color: resolveCategoryColor(meta.colorKey) } : undefined;
   const splitLabel = splitCount === undefined ? 'Nhiều danh mục' : `Nhiều danh mục (${splitCount})`;
   const title = transaction.note ?? (isSplit ? splitLabel : category?.name) ?? 'Khoản thu';
   const amountText = formatMoney(transaction.amount, isExpense ? 'minus' : 'plus');

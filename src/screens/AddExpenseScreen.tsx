@@ -1,4 +1,4 @@
-import { usePreventRemove, useRouter } from 'expo-router';
+import { useFocusEffect, usePreventRemove, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, findNodeHandle, ScrollView, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -86,20 +86,23 @@ export function AddExpenseScreen() {
   useEffect(() => () => clearTimeout(amountErrorTimer.current), []);
 
   // Best-effort: lỗi đọc (hoặc chưa có bảng) thì giữ 6 danh mục hệ thống, không chặn việc ghi khoản.
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const list = await listCategories();
-        if (!cancelled && Array.isArray(list) && list.length > 0) setCategories(list);
-      } catch {
-        // Giữ danh mục mặc định.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // Đọc lại mỗi lần màn lấy lại focus để danh mục vừa tạo ở màn "Tuỳ chỉnh" hiện ngay khi quay về.
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      void (async () => {
+        try {
+          const list = await listCategories();
+          if (!cancelled && Array.isArray(list) && list.length > 0) setCategories(list);
+        } catch {
+          // Giữ danh mục mặc định.
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, []),
+  );
 
   // AC1: ô số tiền là ô nhập hiện tại ngay khi mở. Đặt focus truy cập cho ô này; không mở bàn phím hệ thống
   // (số tiền nhập bằng NumericKeypad hiện sẵn).
@@ -284,6 +287,7 @@ export function AddExpenseScreen() {
         {activeSplits !== null ? (
           <SplitSummary
             splits={activeSplits}
+            categories={categories}
             stale={splitStale}
             onEdit={() => setSplitOpen(true)}
             onClear={() => setSplits(null)}
@@ -404,6 +408,7 @@ export function AddExpenseScreen() {
         totalAmount={amount}
         initialSplits={splits}
         defaultCategoryId={categoryId}
+        categories={categories}
         onConfirm={(next) => {
           setSplits(next);
           setSplitOpen(false);

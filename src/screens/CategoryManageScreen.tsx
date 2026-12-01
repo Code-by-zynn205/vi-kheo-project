@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/components/Button';
@@ -38,6 +38,8 @@ function nameOf(categories: readonly Category[], id: string): string {
   return categories.find((c) => c.id === id)?.name ?? '';
 }
 
+const MAX_TIMER_MS = 2_147_483_647;
+
 /** CategoryManageScreen (US23, M13): danh mục chi/thu 2 cấp, sắp xếp, ẩn/hiện, hoàn tác gộp trong 24 giờ. */
 export function CategoryManageScreen() {
   const router = useRouter();
@@ -48,6 +50,8 @@ export function CategoryManageScreen() {
   // Chỉ nhận kết quả của lần đọc mới nhất; khoá chống bấm đúp khi đang ghi.
   const requestId = useRef(0);
   const busyRef = useRef(false);
+  // Mốc "bây giờ" để ẩn nút "Hoàn tác" đúng lúc quá 24 giờ kể cả khi màn hình vẫn mở (AC6).
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const load = useCallback(() => {
     const id = ++requestId.current;
@@ -58,6 +62,7 @@ export function CategoryManageScreen() {
           listUndoableCategoryMerges().catch(() => [] as CategoryMergeRecord[]),
         ]);
         if (id !== requestId.current) return;
+        setNowMs(Date.now());
         setState({ status: 'ok', categories: categories ?? [], merges: merges ?? [] });
       } catch {
         if (id === requestId.current) setState({ status: 'error' });
@@ -75,7 +80,24 @@ export function CategoryManageScreen() {
   );
 
   const categories = state.status === 'ok' ? state.categories : [];
-  const merges = state.status === 'ok' ? state.merges.filter((m) => m.kind === kind) : [];
+  const allMerges = state.status === 'ok' ? state.merges : [];
+  const merges = allMerges.filter((m) => m.kind === kind && Date.parse(m.expiresAt) >= nowMs);
+
+  // Hẹn giờ theo bản gộp sắp hết hạn gần nhất: tới mốc thì bỏ banner và đọc lại danh sách.
+  useEffect(() => {
+    const soonest = allMerges
+      .map((m) => Date.parse(m.expiresAt))
+      .filter((t) => Number.isFinite(t) && t >= nowMs)
+      .reduce((min, t) => Math.min(min, t), Number.POSITIVE_INFINITY);
+    if (!Number.isFinite(soonest)) return undefined;
+    // Giới hạn trần để không tràn bộ đếm 32-bit của setTimeout; chưa tới hạn thì lần chạy sau hẹn tiếp.
+    const delay = Math.min(Math.max(1, soonest - Date.now() + 1), MAX_TIMER_MS);
+    const timer = setTimeout(() => {
+      setNowMs(Date.now());
+      load();
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [allMerges, nowMs, load]);
   const tree = buildCategoryTree(categories, kind);
   // Mục "Đã ẩn": danh mục đang ẩn, cùng con còn hiện của một danh mục cha đang ẩn (không để mất khỏi danh sách).
   const hiddenParentIds = new Set(categories.filter((c) => c.kind === kind && c.hidden).map((c) => c.id));

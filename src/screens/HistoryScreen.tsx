@@ -10,6 +10,7 @@ import { Snackbar } from '@/components/Snackbar';
 import { TagChip } from '@/components/TagChip';
 import { TopBar } from '@/components/TopBar';
 import { TransactionItem } from '@/components/TransactionItem';
+import { useCategoryList } from '@/hooks/useCategoryList';
 import { useHistoryDay } from '@/hooks/useHistoryDay';
 import { useToday } from '@/hooks/useToday';
 import { CATEGORIES } from '@/logic/categories';
@@ -220,6 +221,8 @@ export function HistoryScreen() {
   const selectedDate = ready ? clampHistoryDate(selected, minDate, maxDate) : null;
 
   const data = useHistoryDay(selectedDate);
+  // US23 AC4: danh mục tự tạo (kể cả đã ẩn) để hàng giao dịch hiện đúng tên và icon.
+  const categories = useCategoryList();
   const search = useSearchData(searching);
 
   // Nhãn của các khoản trong chế độ từng ngày (best-effort: lỗi thì chỉ không hiện nhãn).
@@ -503,6 +506,7 @@ export function HistoryScreen() {
                     renderItem={({ item }) => (
                       <TransactionItem
                         transaction={item}
+                        categories={categories}
                         showDate
                         tags={search.state.status === 'ok' ? search.state.tagsByTx[item.id] : undefined}
                         onPress={() => openEdit(item.id)}
@@ -541,7 +545,12 @@ export function HistoryScreen() {
                       data={data.items}
                       keyExtractor={(item) => item.id}
                       renderItem={({ item }) => (
-                        <TransactionItem transaction={item} tags={dayTags[item.id]} onPress={() => openEdit(item.id)} />
+                        <TransactionItem
+                          transaction={item}
+                          categories={categories}
+                          tags={dayTags[item.id]}
+                          onPress={() => openEdit(item.id)}
+                        />
                       )}
                       ItemSeparatorComponent={Separator}
                       contentContainerStyle={styles.listContent}

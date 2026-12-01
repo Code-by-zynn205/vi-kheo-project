@@ -19,7 +19,6 @@ import { ToggleRow } from './ToggleRow';
 import { TopBar } from './TopBar';
 
 const SAVE_ERROR_TEXT = 'Chưa lưu được. Thử lại.';
-const AMOUNT_ERROR_MS = 3000;
 const MAX_ERROR_TEXT = 'Số tiền tối đa 99.999.999đ';
 const MIN_ERROR_TEXT = `Số tiền tối thiểu ${formatMoney(MIN_CATEGORY_BUDGET)}`;
 
@@ -46,18 +45,17 @@ export function CategoryBudgetSheet({ visible, category, budget, onSave, onDelet
   const [amount, setAmount] = useState(0);
   const [carry, setCarry] = useState(false);
   const [alertAt, setAlertAt] = useState(DEFAULT_ALERT_AT_PERCENT);
-  const [amountError, setAmountError] = useState<string | undefined>();
+  // Vượt 99.999.999đ: giữ lỗi và khoá nút Lưu cho tới khi người dùng xoá bớt chữ số (không để lưu số cũ trong im lặng).
+  const [overMax, setOverMax] = useState(false);
   const [submitError, setSubmitError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const mounted = useRef(true);
-  const errorTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      clearTimeout(errorTimer.current);
     };
   }, []);
 
@@ -67,7 +65,7 @@ export function CategoryBudgetSheet({ visible, category, budget, onSave, onDelet
     setAmount(budget?.amount ?? 0);
     setCarry(budget?.rolloverPolicy === 'CARRY_LEFTOVER');
     setAlertAt(budget?.alertAtPercent ?? DEFAULT_ALERT_AT_PERCENT);
-    setAmountError(undefined);
+    setOverMax(false);
     setSubmitError(undefined);
     busyRef.current = false;
     setBusy(false);
@@ -75,20 +73,17 @@ export function CategoryBudgetSheet({ visible, category, budget, onSave, onDelet
   }, [visible, category?.id, budget?.id]);
 
   const editing = budget !== null;
-  const canSave = validateCategoryBudgetAmount(amount) && !busy;
+  const canSave = validateCategoryBudgetAmount(amount) && !overMax && !busy;
   const shownError =
-    amountError ?? submitError ?? (amount > 0 && amount < MIN_CATEGORY_BUDGET ? MIN_ERROR_TEXT : undefined);
+    (overMax ? MAX_ERROR_TEXT : undefined) ?? submitError ?? (amount > 0 && amount < MIN_CATEGORY_BUDGET ? MIN_ERROR_TEXT : undefined);
 
   const onKey = (key: AmountKey) => {
     if (busyRef.current) return;
     setSubmitError(undefined);
     const result = applyAmountKey(amount, key);
     setAmount(result.value);
-    if (result.error === 'ERR_AMOUNT_MAX') {
-      setAmountError(MAX_ERROR_TEXT);
-      clearTimeout(errorTimer.current);
-      errorTimer.current = setTimeout(() => setAmountError(undefined), AMOUNT_ERROR_MS);
-    }
+    if (result.error === 'ERR_AMOUNT_MAX') setOverMax(true);
+    else if (key === 'back') setOverMax(false);
   };
 
   const run = async (action: () => Promise<void>) => {
