@@ -64,7 +64,7 @@ export async function deleteAllData(): Promise<void>;
 Các thao tác bên trong `await getDb().withTransactionAsync(async () => { ... })`:
 1. `DELETE FROM transactions`
 2. `DELETE FROM monthly_budgets`
-3. `DELETE FROM settings` và `INSERT INTO settings (id) VALUES (1)` (đặt lại toàn bộ cột về mặc định của schema: `reminder_enabled = 0`, `reminder_time = '21:00'`, `week_starts_on = 'MON'`, `onboarding_done_at = NULL`, `reminder_invite_shown_at = NULL`)
+3. `DELETE FROM settings` và `INSERT INTO settings (id) VALUES (1)` (đặt lại toàn bộ cột về mặc định của schema: `reminder_enabled = 0`, `reminder_time = '21:00'`, `week_starts_on = 'MONDAY'`, `onboarding_done_at = NULL`, `reminder_invite_shown_at = NULL`)
 4. `DELETE FROM app_meta` (để lần khởi chạy / `ensureAppMeta` kế tiếp sinh `installId` mới và `firstOpenDate` mới theo BR-129).
 
 #### C. Bộ test BE bắt buộc (TDD)
@@ -72,7 +72,7 @@ Các thao tác bên trong `await getDb().withTransactionAsync(async () => { ... 
    - **D1 (AC4):** `''`, `'   '`, `'xoa'`, `'xoá'`, `'XO'`, `'XÓA'`, `'XOÁ thêm'` → `false`.
    - **D2 (AC5):** `'XOÁ'`, `'  XOÁ  '`, `'XOA'`, `'  XOA  '`, và dạng NFD `'XOA\u0301'` → `true`.
 2. `__tests__/storage-reset-test.ts` (dùng SQLite thật `sql.js`):
-   - **D3 (AC6):** Seed 5 giao dịch (gồm cả thu, chi, xoá mềm), 2 ngân sách tháng, `settings` đã bật nhắc + `onboardingDoneAt` khác null + `reminderInviteShownAt` khác null, và `app_meta` có `installId`/`firstOpenDate`. Gọi `deleteAllData()` → bảng `transactions` và `monthly_budgets` có 0 dòng; `getSettings()` trả về mặc định (`reminderEnabled === false`, `onboardingDoneAt === null`, `reminderInviteShownAt === null`, `reminderTime === '21:00'`, `weekStartsOn === 'MON'`); bảng `app_meta` có 0 dòng; sau đó gọi `ensureAppMeta(today)` sinh ra `installId` mới khác `installId` cũ.
+   - **D3 (AC6):** Seed 5 giao dịch (gồm cả thu, chi, xoá mềm), 2 ngân sách tháng, `settings` đã bật nhắc + `onboardingDoneAt` khác null + `reminderInviteShownAt` khác null, và `app_meta` có `installId`/`firstOpenDate`. Gọi `deleteAllData()` → bảng `transactions` và `monthly_budgets` có 0 dòng; `getSettings()` trả về mặc định (`reminderEnabled === false`, `onboardingDoneAt === null`, `reminderInviteShownAt === null`, `reminderTime === '21:00'`, `weekStartsOn === 'MONDAY'`); bảng `app_meta` có 0 dòng; sau đó gọi `ensureAppMeta(today)` sinh ra `installId` mới khác `installId` cũ.
    - **D4 (AC7, Review Focus #1):** Tạo SQLite trigger `BEFORE DELETE ON app_meta` gọi `SELECT RAISE(ABORT, 'simulated failure')` để ép lỗi ở bước cuối của `deleteAllData()` → `deleteAllData()` reject VÀ rollback toàn bộ: 5 giao dịch, 2 ngân sách, `settings` và `app_meta` cũ còn nguyên 100%!
 
 ---
@@ -123,7 +123,7 @@ export interface TextFieldProps {
 - `TopBar` back-title: `"Giới thiệu"`, nút quay lại gọi `router.back()`.
 - Khối đầu trang:
   - Logo 72×72 nền `colors.primary`, bo góc `radius.card`, chứa `<Icon name="wallet" size={36} color={colors.onPrimary} />`.
-  - Tên `"Ví Khéo"` (`typography.title`, `colors.textPrimary`).
+  - Tên `"Ví Khéo"` (`typography.screenTitle`, `colors.textPrimary`).
   - Phiên bản động từ `Constants.expoConfig?.version ?? '1.0.0'`: `` `Phiên bản ${version}` `` (`typography.caption`, `colors.textSecondary`).
 - Thẻ mô tả: `"App quản lý chi tiêu tối giản cho sinh viên: ghi một khoản chi trong dưới 5 giây và luôn biết hôm nay còn được tiêu bao nhiêu."`
 - Thẻ thông tin dạng hàng nhãn – giá trị:
