@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { Fab } from '@/components/Fab';
 import { Icon } from '@/components/Icon';
 import { Snackbar } from '@/components/Snackbar';
+import { StreakCard } from '@/components/StreakCard';
 import { TopBar } from '@/components/TopBar';
 import { TransactionItem } from '@/components/TransactionItem';
 import { useBootstrap } from '@/hooks/BootstrapContext';
@@ -163,7 +164,16 @@ export function HomeScreen() {
   const allowanceCard =
     data.status === 'ok' ? (
       <View style={styles.cardSlot}>
-        <DailyAllowanceCard allowance={data.allowance} monthUsage={data.monthUsage} onSetBudget={openBudget} />
+        <DailyAllowanceCard
+          allowance={data.allowance}
+          monthUsage={data.monthUsage}
+          previousBudgetAmount={data.previousBudgetAmount}
+          onSetBudget={openBudget}
+        />
+        {/* US16: ẩn khi chuỗi < 1; hôm nay chưa ghi mà hôm qua có ghi vẫn hiện (AC2). */}
+        <View style={styles.streakSlot}>
+          <StreakCard streak={data.streak} />
+        </View>
       </View>
     ) : null;
 
@@ -278,6 +288,8 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   emptyWrap: { paddingHorizontal: spacing.page },
   cardSlot: { paddingTop: spacing.sm, paddingBottom: spacing.sm },
+  // Chỉ chừa khoảng cách khi thẻ chuỗi thật sự hiện: slot rỗng không có chiều cao.
+  streakSlot: { marginTop: spacing.sm },
   listContent: { paddingHorizontal: spacing.page, paddingBottom: LIST_BOTTOM_PADDING },
   sectionHeader: {
     minHeight: spacing.touch,

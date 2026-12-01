@@ -70,11 +70,31 @@ describe('computeDailyAllowance (budget-logic §4.2, §4.4)', () => {
     ).toStrictEqual({ status: 'OVER', dayLimit: 80_000, remainingToday: -15_000, overBy: 15_000 });
   });
 
-  test('TC5: ngày 25/11, chi trước 3.100.000 → quỹ âm, OUT_OF_BUDGET, còn 0, hạn mức null', () => {
+  test('TC5 (Q17): ngày 25/11, chi trước 3.100.000, chưa chi hôm nay → quỹ −100.000, OUT_OF_BUDGET, còn 0, hạn mức null, overBy 100.000', () => {
     expect(
       computeDailyAllowance({
         budget: budgetOf(3_000_000, '2026-11'),
         transactions: [expense(3_100_000, '2026-11-20')],
+        today: '2026-11-25',
+      }),
+    ).toStrictEqual({ status: 'OUT_OF_BUDGET', dayLimit: null, remainingToday: 0, overBy: 100_000 });
+  });
+
+  test('TC5+ (Q17): như TC5 nhưng chi hôm nay 30.000 → overBy 130.000', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [expense(3_100_000, '2026-11-20'), expense(30_000, '2026-11-25')],
+        today: '2026-11-25',
+      }),
+    ).toStrictEqual({ status: 'OUT_OF_BUDGET', dayLimit: null, remainingToday: 0, overBy: 130_000 });
+  });
+
+  test('Q17: quỹ đúng 0 và chưa chi hôm nay → OUT_OF_BUDGET, overBy 0', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [expense(3_000_000, '2026-11-20')],
         today: '2026-11-25',
       }),
     ).toStrictEqual({ status: 'OUT_OF_BUDGET', dayLimit: null, remainingToday: 0, overBy: 0 });
@@ -240,14 +260,34 @@ describe('computeDailyAllowance (budget-logic §4.2, §4.4)', () => {
     });
   });
 
-  test('hạn mức hôm nay = 0 mà vẫn có chi hôm nay → WARNING (tỷ lệ quy ước = 1), remainingToday âm, overBy 0', () => {
+  test('TC17 (Q18): ngày 02/11, chi trước 2.990.000, chi hôm nay 20.000 → hạn mức 0, OVER, overBy 20.000', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [expense(2_990_000, '2026-11-01'), expense(20_000, '2026-11-02')],
+        today: '2026-11-02',
+      }),
+    ).toStrictEqual({ status: 'OVER', dayLimit: 0, remainingToday: -20_000, overBy: 20_000 });
+  });
+
+  test('Q18: hạn mức 0 và chưa chi hôm nay → WARNING, còn 0, overBy 0', () => {
+    expect(
+      computeDailyAllowance({
+        budget: budgetOf(3_000_000, '2026-11'),
+        transactions: [expense(2_990_000, '2026-11-01')],
+        today: '2026-11-02',
+      }),
+    ).toStrictEqual({ status: 'WARNING', dayLimit: 0, remainingToday: 0, overBy: 0 });
+  });
+
+  test('Q18: hạn mức hôm nay = 0 mà vẫn có chi hôm nay → OVER, remainingToday âm, overBy = số đã chi', () => {
     expect(
       computeDailyAllowance({
         budget: budgetOf(3_000_000, '2026-11'),
         transactions: [expense(2_990_000, '2026-11-01'), expense(5_000, '2026-11-02')],
         today: '2026-11-02',
       }),
-    ).toStrictEqual({ status: 'WARNING', dayLimit: 0, remainingToday: -5_000, overBy: 0 });
+    ).toStrictEqual({ status: 'OVER', dayLimit: 0, remainingToday: -5_000, overBy: 5_000 });
   });
 
   test('hàm thuần: không thay đổi mảng transactions đầu vào', () => {
