@@ -16,6 +16,8 @@ interface TransactionItemProps {
   tags?: readonly Tag[];
   /** US24: kết quả tìm/lọc nhiều ngày thì hiện thêm `DD/MM` cạnh giờ. */
   showDate?: boolean;
+  /** US22b: số phần của khoản chia nhiều danh mục, hiện ở nhãn "Nhiều danh mục (n)". */
+  splitCount?: number;
 }
 
 function formatTime(iso: string): string {
@@ -28,10 +30,13 @@ function formatDayMonth(date: string): string {
   return `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 }
 
-export function TransactionItem({ transaction, onPress, tags, showDate = false }: TransactionItemProps) {
+export function TransactionItem({ transaction, onPress, tags, showDate = false, splitCount }: TransactionItemProps) {
   const isExpense = transaction.type === 'EXPENSE';
   const category = isExpense ? CATEGORIES.find((c) => c.id === transaction.categoryId) : undefined;
-  const title = transaction.note ?? category?.name ?? 'Khoản thu';
+  // US22b: khoản chia nhiều danh mục không có danh mục đơn, hiện nhãn "Nhiều danh mục (n)".
+  const isSplit = isExpense && transaction.hasSplits === true && transaction.categoryId === null;
+  const splitLabel = splitCount === undefined ? 'Nhiều danh mục' : `Nhiều danh mục (${splitCount})`;
+  const title = transaction.note ?? (isSplit ? splitLabel : category?.name) ?? 'Khoản thu';
   const amountText = formatMoney(transaction.amount, isExpense ? 'minus' : 'plus');
   const hasTags = tags !== undefined && tags.length > 0;
   const tagsLabel = hasTags ? `, nhãn ${tags.map((tag) => tag.name).join(', ')}` : '';
@@ -55,6 +60,7 @@ export function TransactionItem({ transaction, onPress, tags, showDate = false }
         </Text>
         <Text style={styles.time}>
           {transaction.note && category ? `${category.name} · ` : ''}
+          {transaction.note && isSplit ? `${splitLabel} · ` : ''}
           {showDate ? `${formatDayMonth(transaction.date)} ` : ''}
           {formatTime(transaction.createdAt)}
         </Text>

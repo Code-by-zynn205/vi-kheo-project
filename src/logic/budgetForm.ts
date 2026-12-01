@@ -1,6 +1,6 @@
 import type { BudgetSource, MonthlyBudget, Transaction } from '@/types';
 import { addDays, daysInMonth, monthOf, toLocalDate } from '@/utils/date';
-import { computeDayLimit } from './dailyAllowance';
+import { computeDayLimit, sumIncomeForMonth } from './dailyAllowance';
 import { sumByType } from './sums';
 
 export interface BudgetPreviewInput {
@@ -38,7 +38,7 @@ export function budgetPreview(input: BudgetPreviewInput): BudgetPreviewResult {
   const spentBeforeToday = isFirstDay
     ? 0
     : sumByType(transactions, 'EXPENSE', monthStart, addDays(today, -1));
-  const incomeThisMonth = sumByType(transactions, 'INCOME', monthStart, monthEnd);
+  const incomeThisMonth = sumIncomeForMonth(transactions, month);
   const spentThisMonth = sumByType(transactions, 'EXPENSE', monthStart, monthEnd);
 
   const { dayLimit, daysLeft } = computeDayLimit({

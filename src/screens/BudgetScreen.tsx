@@ -92,11 +92,13 @@ export function BudgetScreen() {
   }, [data, setAmount]);
 
   const reservedFixed = data.status === 'ok' ? data.reservedFixed : { total: 0, count: 0 };
+  // US11: góp/rút và phần dành sẵn của mục tiêu (0 khi chưa có mục tiêu nên công thức cũ giữ nguyên).
+  const goalImpact = data.status === 'ok' ? data.goalImpact : 0;
   const preview = budgetPreview({
     amount,
     transactions: data.status === 'ok' ? data.transactions : [],
     today,
-    reservedAmount: reserveFixedCosts ? reservedFixed.total : 0,
+    reservedAmount: (reserveFixedCosts ? reservedFixed.total : 0) + goalImpact,
   });
 
   const showSuggestion = data.status === 'ok' && current === null && previous !== null;
@@ -209,6 +211,7 @@ export function BudgetScreen() {
             </View>
 
             <ListRow label="Khoản định kỳ" onPress={() => router.push('/recurring')} />
+            <ListRow label="Mục tiêu tiết kiệm" onPress={() => router.push('/goals')} />
           </ScrollView>
 
           <View style={styles.footer}>

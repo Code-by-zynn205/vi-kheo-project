@@ -197,3 +197,72 @@ test('US15: lỗi khi xoá bảng chia tiền nhóm rollback toàn bộ, kể c�
   expect(await count('transactions')).toBe(5);
   expect(await count('monthly_budgets')).toBe(2);
 });
+
+async function seedSplits(): Promise<void> {
+  await db.runAsync("UPDATE transactions SET has_splits = 1, exclude_from_report = 1 WHERE id = 't1'");
+  await db.runAsync("INSERT INTO transaction_splits VALUES ('s1', 't1', 'an_uong', 30000, NULL)");
+  await db.runAsync("INSERT INTO transaction_splits VALUES ('s2', 't1', 'khac', 20000, 'ghi chú')");
+}
+
+test('US22b: deleteAllData xoá cả transaction_splits', async () => {
+  await seedSplits();
+  expect(await count('transaction_splits')).toBe(2);
+
+  await deleteAllData();
+
+  expect(await count('transaction_splits')).toBe(0);
+  expect(await count('transactions')).toBe(0);
+});
+
+test('US22b: lỗi giữa chừng rollback cả transaction_splits (cùng một withTransactionAsync)', async () => {
+  await seedSplits();
+  await db.execAsync(`
+    CREATE TRIGGER fail_budgets_delete BEFORE DELETE ON monthly_budgets
+    BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;
+  `);
+
+  await expect(deleteAllData()).rejects.toThrow('simulated failure');
+
+  expect(await count('transaction_splits')).toBe(2);
+  expect(await count('transactions')).toBe(5);
+});
+
+async function seedGoals(): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO savings_goals (id, name, target_amount, target_date, reserve_monthly, status, created_at, updated_at)
+     VALUES ('goal-1', 'Mua laptop', 1000000, '2027-03-31', 1, 'ACTIVE', ?, ?)`,
+    [stamp, stamp],
+  );
+  await db.runAsync(
+    `INSERT INTO goal_contributions (id, goal_id, amount, date, direction, created_at)
+     VALUES ('gc-1', 'goal-1', 300000, '2026-11-30', 'DEPOSIT', ?)`,
+    [stamp],
+  );
+}
+
+test('US11: xoá toàn bộ dữ liệu cũng xoá mục tiêu tiết kiệm và các lần góp/rút', async () => {
+  await seedGoals();
+  expect(await count('savings_goals')).toBe(1);
+  expect(await count('goal_contributions')).toBe(1);
+
+  await deleteAllData();
+
+  expect(await count('savings_goals')).toBe(0);
+  expect(await count('goal_contributions')).toBe(0);
+  expect(await count('transactions')).toBe(0);
+});
+
+test('US11: lỗi giữa chừng rollback cả bảng mục tiêu (cùng một withTransactionAsync)', async () => {
+  await seedGoals();
+  await db.execAsync(`
+    CREATE TRIGGER fail_goals_delete BEFORE DELETE ON savings_goals
+    BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;
+  `);
+
+  await expect(deleteAllData()).rejects.toThrow('simulated failure');
+
+  expect(await count('savings_goals')).toBe(1);
+  expect(await count('goal_contributions')).toBe(1);
+  expect(await count('transactions')).toBe(5);
+  expect(await count('monthly_budgets')).toBe(2);
+});

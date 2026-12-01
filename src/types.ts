@@ -21,6 +21,25 @@ export interface Transaction {
   // US09a (R2, tương thích ngược): vắng mặt = 'MANUAL' / null.
   source?: TransactionSource;
   recurringOccurrenceId?: string | null; // Lần phát sinh định kỳ đã sinh ra khoản này (EC-16).
+  // US22a/US22b (R2, tương thích ngược): chỉ có mặt khi khác mặc định (false / null).
+  excludeFromReport?: boolean; // Khoản chi không tính vào báo cáo danh mục (BR-16); vẫn trừ hạn mức ngày.
+  budgetMonth?: string | null; // 'YYYY-MM': khoản thu tính vào quỹ tháng sau (PD4).
+  hasSplits?: boolean; // true: khoản chi chia nhiều danh mục, `categoryId = null`.
+}
+
+// US22b (E07): một phần của khoản chi chia nhiều danh mục.
+export interface TransactionSplit {
+  id: string;
+  transactionId: string;
+  categoryId: CategoryId;
+  amount: number; // Số nguyên VND > 0.
+  note?: string; // Đã trim, tối đa 100 ký tự.
+}
+
+export interface TransactionSplitInput {
+  categoryId: CategoryId;
+  amount: number;
+  note?: string;
 }
 
 export type TransactionSource = 'MANUAL' | 'RECURRING' | 'SPLIT'; // US15: 'SPLIT' = phần của mình trong khoản chung (BR-84).
@@ -118,6 +137,34 @@ export interface RecurringOccurrence {
   transactionId: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+// US11 (E12, E13): mục tiêu tiết kiệm và các lần góp/rút.
+export type SavingsGoalStatus = 'ACTIVE' | 'ACHIEVED' | 'CANCELLED';
+export type GoalContributionDirection = 'DEPOSIT' | 'WITHDRAW';
+
+export interface SavingsGoal {
+  id: string;
+  name: string; // 1..40 ký tự (đã trim).
+  targetAmount: number; // Số nguyên VND 10_000..999_999_999.
+  targetDate: string | null; // YYYY-MM-DD | null (> today khi tạo).
+  reserveMonthly: boolean; // Trừ phần cần góp tháng này khỏi hạn mức ngày (BR-63, mục 10.2).
+  status: SavingsGoalStatus;
+  lastCelebratedAt: string | null; // ISO 8601 (BR-124: chống chúc mừng lại trong 30 ngày).
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface GoalContribution {
+  id: string;
+  goalId: string;
+  amount: number; // Số nguyên VND > 0.
+  date: string; // YYYY-MM-DD.
+  direction: GoalContributionDirection;
+  note?: string; // <= 100 ký tự.
+  createdAt: string;
+  deletedAt: string | null;
 }
 
 // US15 (E16, E17, E18): chia tiền nhóm phòng trọ. Chỉ lưu tên gọi, không thu SĐT/email.

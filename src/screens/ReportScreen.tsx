@@ -10,7 +10,7 @@ import { SegmentedControl, type SegmentedOption } from '@/components/SegmentedCo
 import { TopBar } from '@/components/TopBar';
 import { useToday } from '@/hooks/useToday';
 import { CATEGORIES } from '@/logic/categories';
-import { type CategoryReport, reportByCategory } from '@/logic/reportByCategory';
+import { type CategoryReport, reportByCategory, type SplitsByTransactionId } from '@/logic/reportByCategory';
 import {
   type CashflowSummary,
   type ReportPeriod,
@@ -19,10 +19,12 @@ import {
   resolveReportPeriod,
   stepReportPeriod,
 } from '@/logic/reportPeriods';
+import { listSplitsByTransactions } from '@/storage/splits';
 import { listTransactions } from '@/storage/transactions';
 import { categoryColors, colors } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
+import type { Transaction } from '@/types';
 import { formatDateRange } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
 
@@ -30,6 +32,19 @@ const PERIOD_OPTIONS: readonly SegmentedOption<ReportPeriod>[] = [
   { value: 'week', label: 'Tuần này' },
   { value: 'month', label: 'Tháng này' },
 ];
+
+// US22b: chỉ đọc các phần chia khi có ít nhất một khoản chia; best-effort (lỗi đọc thì báo cáo bỏ qua phần chia).
+async function readSplits(transactions: readonly Transaction[]): Promise<SplitsByTransactionId | undefined> {
+  const ids = transactions
+    .filter((t) => t.hasSplits === true && t.type === 'EXPENSE' && t.deletedAt === null)
+    .map((t) => t.id);
+  if (ids.length === 0) return undefined;
+  try {
+    return await listSplitsByTransactions(ids);
+  } catch {
+    return undefined;
+  }
+}
 
 const CATEGORY_NAMES = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.name]));
 
@@ -79,14 +94,17 @@ export function ReportScreen() {
     const loadRange = { from: rangeFrom, to: rangeTo };
     const prevRange = prevFrom !== null && prevTo !== null ? { from: prevFrom, to: prevTo } : null;
     void listTransactions(prevRange ? prevRange.from : loadRange.from, loadRange.to)
-      .then((transactions): Loaded => ({
-        status: 'ok',
-        period,
-        offset: windowOffset,
-        today,
-        report: reportByCategory(transactions, loadRange),
-        cashflow: computeCashflowSummary(transactions, loadRange, prevRange),
-      }))
+      .then(async (transactions): Promise<Loaded> => {
+        const splitsByTxId = await readSplits(transactions);
+        return {
+          status: 'ok',
+          period,
+          offset: windowOffset,
+          today,
+          report: reportByCategory(transactions, loadRange, splitsByTxId),
+          cashflow: computeCashflowSummary(transactions, loadRange, prevRange),
+        };
+      })
       .catch((): Loaded => ({ status: 'error', period, offset: windowOffset, today }))
       .then((result) => {
         if (reqId !== requestIdRef.current) return;

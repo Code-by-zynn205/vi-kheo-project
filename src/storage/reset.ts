@@ -7,6 +7,7 @@ import { getDb } from './db';
 export async function deleteAllData(): Promise<void> {
   const db = getDb();
   await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM transaction_splits');
     await db.runAsync('DELETE FROM transactions');
     await db.runAsync('DELETE FROM monthly_budgets');
     await db.runAsync('DELETE FROM settings');
@@ -17,6 +18,8 @@ export async function deleteAllData(): Promise<void> {
     await db.runAsync('DELETE FROM tags');
     await db.runAsync('DELETE FROM recurring_occurrences');
     await db.runAsync('DELETE FROM recurring_rules');
+    await db.runAsync('DELETE FROM goal_contributions');
+    await db.runAsync('DELETE FROM savings_goals');
     // US15: xoá cả dữ liệu chia tiền nhóm trong cùng một transaction.
     await db.runAsync('DELETE FROM settlements');
     await db.runAsync('DELETE FROM split_shares');
