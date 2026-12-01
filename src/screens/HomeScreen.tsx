@@ -54,14 +54,17 @@ export function HomeScreen() {
   // Một thanh Snackbar duy nhất; `key` tăng dần để mỗi lần hiện mới (kể cả cùng nội dung) đếm lại đủ 8 giây.
   const [snackbar, setSnackbar] = useState<SnackbarState | null>(null);
   const snackbarCount = useRef(0);
-  const undoLock = useRef(false);
+  // Khoá đồng bộ theo id: hai cú bấm "Hoàn tác" cùng tick chỉ gọi `restoreTransaction` một lần, không chặn khoản khác.
+  const undoingIds = useRef(new Set<string>());
   // Luôn gọi bản `reload` mới nhất khi hoàn tác xong (closure của Snackbar có thể sống qua nhiều lần render).
   const reloadRef = useRef(data.reload);
   reloadRef.current = data.reload;
 
-  const showSnackbar = useCallback((state: Omit<SnackbarState, 'key'>) => {
+  const showSnackbar = useCallback((state: Omit<SnackbarState, 'key'>): number => {
     snackbarCount.current += 1;
-    setSnackbar({ ...state, key: snackbarCount.current });
+    const nextKey = snackbarCount.current;
+    setSnackbar({ ...state, key: nextKey });
+    return nextKey;
   }, []);
 
   // Quay về từ /add với inviteReminder=1 (sau khoản thứ 3, US05): lời mời bật nhắc thay cho "Đã lưu"; xoá cả hai tham số.
@@ -108,14 +111,26 @@ export function HomeScreen() {
     router.setParams({ deletedId: undefined, deletedAmount: undefined });
     if (!Number.isFinite(amount)) return;
 
+    // Key của thanh Snackbar mà lần Hoàn tác này đang gắn; lỗi đến trễ chỉ được hiện lại khi chưa có thanh mới hơn.
+    let activeKey = 0;
+
     const undo = async () => {
-      if (undoLock.current) return;
-      undoLock.current = true;
+      if (undoingIds.current.has(id)) return;
+      undoingIds.current.add(id);
+      const expectedKey = activeKey;
       try {
         await restoreTransaction(id);
       } catch {
-        undoLock.current = false;
-        showSnackbar({ message: UNDO_ERROR_MESSAGE });
+        undoingIds.current.delete(id);
+        if (snackbarCount.current === expectedKey) {
+          activeKey = showSnackbar({
+            message: UNDO_ERROR_MESSAGE,
+            actionLabel: 'Thử lại',
+            onAction: () => {
+              void undo();
+            },
+          });
+        }
         return;
       }
       // Hoàn tác khoản duy nhất hôm nay thì bỏ nhắc 21:00 (Review Focus #4); best-effort.
@@ -124,11 +139,11 @@ export function HomeScreen() {
       } catch {
         // Bỏ qua: lịch sẽ được làm mới ở lần mở app sau.
       }
-      undoLock.current = false;
+      undoingIds.current.delete(id);
       reloadRef.current();
     };
 
-    showSnackbar({
+    activeKey = showSnackbar({
       message: `Đã xoá khoản ${formatMoney(amount)}`,
       actionLabel: 'Hoàn tác',
       onAction: () => {
