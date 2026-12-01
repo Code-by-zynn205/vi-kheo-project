@@ -435,7 +435,7 @@ describe('migration v1 → v2 → v3 giữ dữ liệu', () => {
     expect(await legacy.getAllAsync('SELECT * FROM backup_records')).toEqual([]);
 
     const exported = await exportSnapshot(NOW);
-    expect(exported.schemaVersion).toBe(4);
+    expect(exported.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(exported.data.transactions.map((t) => t.id)).toEqual(['b', 'a']);
   });
 
