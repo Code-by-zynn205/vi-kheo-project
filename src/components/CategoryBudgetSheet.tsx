@@ -86,6 +86,14 @@ export function CategoryBudgetSheet({ visible, category, budget, onSave, onDelet
     else if (key === 'back') setOverMax(false);
   };
 
+  // Nhấn giữ Xoá lùi: về 0 và gỡ luôn khoá/lỗi "vượt tối đa" để nhập lại được ngay.
+  const handleClear = () => {
+    if (busyRef.current) return;
+    setAmount(0);
+    setOverMax(false);
+    setSubmitError(undefined);
+  };
+
   const run = async (action: () => Promise<void>) => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -118,7 +126,7 @@ export function CategoryBudgetSheet({ visible, category, budget, onSave, onDelet
           <TopBar variant="sheet" title={`Hạn mức · ${category?.name ?? ''}`} onClose={onClose} />
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <AmountInput amount={amount} tone="expense" error={shownError} focused />
-            <NumericKeypad onKey={onKey} onClear={() => !busyRef.current && setAmount(0)} disabled={busy} />
+            <NumericKeypad onKey={onKey} onClear={handleClear} disabled={busy} />
 
             <ToggleRow
               label="Chuyển phần dư sang tháng sau"
