@@ -119,3 +119,31 @@ export interface RecurringOccurrence {
   createdAt: string;
   updatedAt: string;
 }
+
+// US11 (E12, E13): mục tiêu tiết kiệm và các lần góp/rút.
+export type SavingsGoalStatus = 'ACTIVE' | 'ACHIEVED' | 'CANCELLED';
+export type GoalContributionDirection = 'DEPOSIT' | 'WITHDRAW';
+
+export interface SavingsGoal {
+  id: string;
+  name: string; // 1..40 ký tự (đã trim).
+  targetAmount: number; // Số nguyên VND 10_000..999_999_999.
+  targetDate: string | null; // YYYY-MM-DD | null (> today khi tạo).
+  reserveMonthly: boolean; // Trừ phần cần góp tháng này khỏi hạn mức ngày (BR-63, mục 10.2).
+  status: SavingsGoalStatus;
+  lastCelebratedAt: string | null; // ISO 8601 (BR-124: chống chúc mừng lại trong 30 ngày).
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface GoalContribution {
+  id: string;
+  goalId: string;
+  amount: number; // Số nguyên VND > 0.
+  date: string; // YYYY-MM-DD.
+  direction: GoalContributionDirection;
+  note?: string; // <= 100 ký tự.
+  createdAt: string;
+  deletedAt: string | null;
+}
