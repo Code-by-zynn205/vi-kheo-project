@@ -113,7 +113,7 @@ export interface TransactionSplitInput {
   note?: string;
 }
 
-export type TransactionSource = 'MANUAL' | 'RECURRING' | 'SPLIT'; // US15: 'SPLIT' = phần của mình trong khoản chung (BR-84).
+export type TransactionSource = 'MANUAL' | 'RECURRING' | 'SPLIT' | 'DEBT'; // US15: 'SPLIT' = phần của mình trong khoản chung (BR-84). US12: 'DEBT' = xoá nợ ghi vào chi Khác (BR-75).
 
 export type BudgetSource = 'MANUAL' | 'COPIED_FROM_PREVIOUS';
 
@@ -288,6 +288,38 @@ export interface Settlement {
   amount: number; // Số nguyên VND > 0.
   date: string; // YYYY-MM-DD.
   note?: string;
+  createdAt: string;
+  deletedAt: string | null;
+}
+
+// US12 (E14, E15): vay mượn bạn bè. Chỉ lưu tên gọi, không thu SĐT.
+export type DebtDirection = 'I_OWE' | 'OWED_TO_ME';
+export type DebtStatus = 'OPEN' | 'PARTIALLY_PAID' | 'SETTLED' | 'FORGIVEN';
+/** BR-74: OVERDUE chỉ tính động khi hiển thị, KHÔNG lưu vào cột `status`. */
+export type DebtDisplayStatus = DebtStatus | 'OVERDUE';
+
+export interface Debt {
+  id: string;
+  direction: DebtDirection;
+  counterpartyName: string; // 1..40 ký tự (chỉ tên gọi, không thu SĐT).
+  principal: number; // Số nguyên VND 1..99_999_999.
+  startDate: string; // YYYY-MM-DD.
+  dueDate: string | null; // YYYY-MM-DD | null (>= startDate nếu có).
+  note?: string; // <= 100 ký tự.
+  affectsWallet: boolean; // Mặc định false (dành cho đa ví US13a); dù bật/tắt vẫn không đổi hạn mức ngày (BR-72/73).
+  status: DebtStatus;
+  forgiveTransactionId: string | null; // BR-75: id giao dịch chi Khác nếu bật khi xoá nợ OWED_TO_ME.
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface DebtPayment {
+  id: string;
+  debtId: string;
+  amount: number; // Số nguyên VND 1..99_999_999.
+  date: string; // YYYY-MM-DD.
+  note?: string; // <= 100 ký tự.
   createdAt: string;
   deletedAt: string | null;
 }

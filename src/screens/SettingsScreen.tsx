@@ -198,6 +198,8 @@ export function SettingsScreen() {
         </Text>
         <View style={styles.card}>
           <ListRow label="Chia tiền nhóm" onPress={() => router.push('/groups')} />
+          <View style={styles.divider} />
+          <ListRow label="Vay mượn bạn bè" onPress={() => router.push('/debts')} />
         </View>
 
         <Text style={[styles.caption, styles.otherTitle]} accessibilityRole="header">

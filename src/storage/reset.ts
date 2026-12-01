@@ -32,5 +32,8 @@ export async function deleteAllData(): Promise<void> {
     await db.runAsync('DELETE FROM category_merges');
     await db.runAsync('DELETE FROM categories');
     await db.execAsync(SEED_SYSTEM_CATEGORIES_SQL);
+    // US12: xoá cả khoản vay mượn và các lần trả trong cùng một transaction.
+    await db.runAsync('DELETE FROM debt_payments');
+    await db.runAsync('DELETE FROM debts');
   });
 }

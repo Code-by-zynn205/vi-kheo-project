@@ -16,6 +16,7 @@ import { setBudget } from '@/storage/budgets';
 import { getCategoryBudget, upsertCategoryBudget } from '@/storage/categoryBudgets';
 import { createCategory, getCategory, listCategories, undoCategoryMerge } from '@/storage/categories';
 import { initStorage } from '@/storage/db';
+import { CURRENT_SCHEMA_VERSION } from '@/storage/migrations';
 import { createRecurringRule } from '@/storage/recurring';
 import { saveTransactionWithSplits } from '@/storage/splits';
 import { getTransaction, saveTransaction } from '@/storage/transactions';
@@ -291,14 +292,14 @@ function transactionPresentation(row, expectedName) {
 
 test('US23 AC1 · migration v8 → v9 giữ giao dịch cũ và có đủ 6 danh mục chi, 1 danh mục thu hệ thống', async () => {
   // Dùng schema trước v9 của fixture, bỏ đúng ba bảng bổ sung ở v9 trước khi ghi dữ liệu cũ.
-  await db.execAsync('DROP TABLE category_budgets; DROP TABLE category_merges; DROP TABLE categories; PRAGMA user_version = 8;');
+  await db.execAsync('DROP TABLE IF EXISTS debt_payments; DROP TABLE IF EXISTS debts; DROP TABLE category_budgets; DROP TABLE category_merges; DROP TABLE categories; PRAGMA user_version = 8;');
   const ids = ['an_uong', 'di_chuyen', 'nha_tro', 'hoc_tap', 'mua_sam', 'khac'];
   for (const id of ids) await saveTransaction(entry(`old-${id}`, id, 25_000));
   await saveTransaction(entry('old-income', null, 50_000, { type: 'INCOME' }));
   const original = await db.getAllAsync('SELECT * FROM transactions ORDER BY id');
   await initStorage(db);
 
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 9 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
   expect(await db.getAllAsync('SELECT * FROM transactions ORDER BY id')).toEqual(original);
   expect((await listCategories({ includeHidden: true })).map(({ id, kind, isSystem }) => [id, kind, isSystem])).toEqual([
     ...ids.map((id) => [id, 'EXPENSE', true]), ['thu_nhap', 'INCOME', true],

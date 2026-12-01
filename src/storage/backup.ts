@@ -1,5 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { stripVietnameseDiacritics, MAX_TAGS_PER_TRANSACTION } from '@/logic/tagSearch';
+import { computeStoredDebtStatus } from '@/logic/debt';
 import { upgradeBackupPayload, type BackupData, type BackupPayload } from '@/logic/backup';
 import { SYSTEM_CATEGORIES, isPristineSystemCategories } from '@/logic/categories';
 import type {
@@ -9,6 +10,9 @@ import type {
   Category,
   CategoryBudget,
   CategoryId,
+  Debt,
+  DebtPayment,
+  DebtStatus,
   GoalContribution,
   RecurringOccurrence,
   RecurringRule,
@@ -33,6 +37,14 @@ import { getDb, type SqlDb } from './db';
 import { CATEGORY_COLUMNS, toCategory, type CategoryRow } from './categories';
 import { CATEGORY_BUDGET_COLUMNS, toCategoryBudget } from './categoryBudgets';
 import { CURRENT_SCHEMA_VERSION } from './migrations';
+import {
+  DEBT_COLUMNS,
+  DEBT_PAYMENT_COLUMNS,
+  toDebt,
+  toDebtPayment,
+  type DebtPaymentRow,
+  type DebtRow,
+} from './debts';
 import {
   GOAL_COLUMNS,
   GOAL_CONTRIBUTION_COLUMNS,
@@ -162,7 +174,7 @@ function toTransaction(row: TransactionRow): Transaction {
     deletedAt: row.deleted_at,
   };
   if (row.note !== null) t.note = row.note;
-  if (row.source === 'RECURRING' || row.source === 'SPLIT') t.source = row.source;
+  if (row.source === 'RECURRING' || row.source === 'SPLIT' || row.source === 'DEBT') t.source = row.source;
   if (row.recurring_occurrence_id !== null) t.recurringOccurrenceId = row.recurring_occurrence_id;
   // US22: chỉ gắn khi khác mặc định để dữ liệu thường giữ nguyên hình dạng cũ.
   if (row.exclude_from_report === 1) t.excludeFromReport = true;
@@ -194,6 +206,12 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
   );
   const goalContributionRows = await db.getAllAsync<GoalContributionRow>(
     `SELECT ${GOAL_CONTRIBUTION_COLUMNS} FROM goal_contributions ORDER BY date ASC, created_at ASC, id ASC`,
+  );
+  const debtRows = await db.getAllAsync<DebtRow>(
+    `SELECT ${DEBT_COLUMNS} FROM debts ORDER BY created_at ASC, id ASC`,
+  );
+  const debtPaymentRows = await db.getAllAsync<DebtPaymentRow>(
+    `SELECT ${DEBT_PAYMENT_COLUMNS} FROM debt_payments ORDER BY date ASC, created_at ASC, id ASC`,
   );
   const splitRows = await db.getAllAsync<SplitRow>(
     'SELECT id, transaction_id, category_id, amount, note FROM transaction_splits ORDER BY transaction_id ASC, rowid ASC',
@@ -305,6 +323,9 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
     // để file/checksum của dữ liệu chưa dùng hai tính năng này giữ nguyên như `<= v8`.
     ...(categories.length > 0 && !isPristineSystemCategories(categories) ? { categories } : {}),
     ...(categoryBudgetRows.length > 0 ? { categoryBudgets: categoryBudgetRows.map(toCategoryBudget) } : {}),
+    // US12: chỉ xuất khi có dữ liệu, để file/checksum của người chưa dùng vay mượn giữ nguyên.
+    ...(debtRows.length > 0 ? { debts: debtRows.map(toDebt) } : {}),
+    ...(debtPaymentRows.length > 0 ? { debtPayments: debtPaymentRows.map(toDebtPayment) } : {}),
   };
   return { data, schemaVersion: version?.user_version ?? CURRENT_SCHEMA_VERSION, exportedAt: now.toISOString() };
 }
@@ -626,6 +647,74 @@ async function importSettlement(db: SqlDb, s: Settlement): Promise<void> {
   }
 }
 
+/** US12: khoản vay nhập theo `id`; bản trong file chỉ ghi đè khi `updatedAt` mới hơn. */
+async function importDebt(db: SqlDb, d: Debt): Promise<void> {
+  const values = [
+    d.direction, d.counterpartyName, d.principal, d.startDate, d.dueDate ?? null, d.note ?? null,
+    Number(d.affectsWallet), d.status, d.forgiveTransactionId ?? null, d.createdAt, d.updatedAt, d.deletedAt ?? null,
+  ];
+  const existing = await db.getFirstAsync<{ updated_at: string }>('SELECT updated_at FROM debts WHERE id = ?', [d.id]);
+  if (!existing) {
+    await db.runAsync(`INSERT INTO debts (${DEBT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+      d.id,
+      ...values,
+    ]);
+  } else if (isNewer(d.updatedAt, existing.updated_at)) {
+    await db.runAsync(
+      `UPDATE debts SET direction = ?, counterparty_name = ?, principal = ?, start_date = ?, due_date = ?, note = ?,
+         affects_wallet = ?, status = ?, forgive_transaction_id = ?, created_at = ?, updated_at = ?, deleted_at = ?
+       WHERE id = ?`,
+      [...values, d.id],
+    );
+  }
+}
+
+/**
+ * US12: lần trả bất biến; chỉ thêm khi chưa có `id`, và nhận dấu xoá mềm từ file (xoá thắng, như `goalContributions`).
+ * KHÔNG chặn quá gốc ở đây: bất biến BR-70/71 được kiểm một lần SAU khi áp dụng đủ `debts` + `debtPayments`
+ * (`verifyDebtInvariant`), vì thứ tự nhập từng bản ghi không phản ánh trạng thái cuối cùng.
+ */
+async function importDebtPayment(db: SqlDb, p: DebtPayment): Promise<void> {
+  const existing = await db.getFirstAsync<{ deleted_at: string | null }>(
+    'SELECT deleted_at FROM debt_payments WHERE id = ?',
+    [p.id],
+  );
+  if (!existing) {
+    await db.runAsync(`INSERT INTO debt_payments (${DEBT_PAYMENT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)`, [
+      p.id, p.debtId, p.amount, p.date, p.note ?? null, p.createdAt, p.deletedAt ?? null,
+    ]);
+    return;
+  }
+  if (existing.deleted_at === null && p.deletedAt) {
+    await db.runAsync('UPDATE debt_payments SET deleted_at = ? WHERE id = ?', [p.deletedAt, p.id]);
+  }
+}
+
+async function sumActiveDebtPayments(db: SqlDb, debtId: string): Promise<number> {
+  const row = await db.getFirstAsync<{ paid: number | null }>(
+    'SELECT COALESCE(SUM(amount), 0) AS paid FROM debt_payments WHERE debt_id = ? AND deleted_at IS NULL',
+    [debtId],
+  );
+  return row?.paid ?? 0;
+}
+
+/**
+ * BR-70/71, EC-13, EC-20: hậu kiểm sau khi đã áp dụng đủ khoản vay và lần trả của file, trong cùng transaction.
+ * Tổng đã trả còn hiệu lực > gốc → ném `ERR_DEBT_OVERPAY` (rollback cả lần khôi phục). Ngược lại đồng bộ
+ * `debts.status` theo tổng đã trả (FORGIVEN giữ nguyên). Khoản đã xoá mềm không cần kiểm.
+ */
+async function verifyDebtInvariant(db: SqlDb, debtId: string): Promise<void> {
+  const debt = await db.getFirstAsync<{ principal: number; status: DebtStatus }>(
+    'SELECT principal, status FROM debts WHERE id = ? AND deleted_at IS NULL',
+    [debtId],
+  );
+  if (!debt) return;
+  const paid = await sumActiveDebtPayments(db, debtId);
+  if (paid > debt.principal) throw new Error('ERR_DEBT_OVERPAY');
+  const nextStatus = computeStoredDebtStatus(debt.principal, paid, debt.status);
+  if (nextStatus !== debt.status) await db.runAsync('UPDATE debts SET status = ? WHERE id = ?', [nextStatus, debtId]);
+}
+
 /**
  * EC-13, BR-93: khôi phục nguyên tử trong một `withTransactionAsync`. Lỗi ở bất kỳ bước nào
  * thì rollback toàn bộ. Khoản trùng `id`/`month` chỉ bị ghi đè khi bản trong file có `updatedAt` mới hơn.
@@ -652,6 +741,8 @@ export async function importSnapshotAtomic(
   const settlements = upgraded.data.settlements ?? [];
   const categories = upgraded.data.categories ?? [];
   const categoryBudgets = upgraded.data.categoryBudgets ?? [];
+  const debts = upgraded.data.debts ?? [];
+  const debtPayments = upgraded.data.debtPayments ?? [];
 
   const db = getDb();
   let importedTransactions = 0;
@@ -666,7 +757,9 @@ export async function importSnapshotAtomic(
     goalContributions.length +
     splitGroups.length +
     splitExpenses.length +
-    settlements.length;
+    settlements.length +
+    debts.length +
+    debtPayments.length;
 
   await db.withTransactionAsync(async () => {
     // US23: danh mục nhập trước giao dịch để mọi `category_id` trong file đều có danh mục tương ứng.
@@ -753,6 +846,16 @@ export async function importSnapshotAtomic(
     for (const share of splitShares) await importSplitShare(db, share);
     for (const settlement of settlements) await importSettlement(db, settlement);
     for (const budget of categoryBudgets) await importCategoryBudget(db, budget, newId);
+    const touchedDebtIds = new Set<string>();
+    for (const debt of debts) {
+      await importDebt(db, debt);
+      touchedDebtIds.add(debt.id);
+    }
+    for (const payment of debtPayments) {
+      await importDebtPayment(db, payment);
+      touchedDebtIds.add(payment.debtId);
+    }
+    for (const debtId of touchedDebtIds) await verifyDebtInvariant(db, debtId);
 
     await restoreSettings(db, settings);
 

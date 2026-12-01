@@ -269,6 +269,50 @@ test('US11: lỗi giữa chừng rollback cả bảng mục tiêu (cùng một w
   expect(await count('monthly_budgets')).toBe(2);
 });
 
+async function seedDebts(): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO debts (id, direction, counterparty_name, principal, start_date, created_at, updated_at)
+     VALUES ('d1', 'I_OWE', 'Nam', 500000, '2026-11-20', ?, ?)`,
+    [stamp, stamp],
+  );
+  await db.runAsync(
+    `INSERT INTO debts (id, direction, counterparty_name, principal, start_date, status, created_at, updated_at, deleted_at)
+     VALUES ('d2', 'OWED_TO_ME', 'Bình', 200000, '2026-11-21', 'FORGIVEN', ?, ?, ?)`,
+    [stamp, stamp, stamp],
+  );
+  await db.runAsync(
+    "INSERT INTO debt_payments (id, debt_id, amount, date, created_at) VALUES ('p1', 'd1', 200000, '2026-11-25', ?)",
+    [stamp],
+  );
+}
+
+test('US12: xoá toàn bộ dữ liệu cũng xoá khoản vay mượn (kể cả xoá mềm) và các lần trả', async () => {
+  await seedDebts();
+  expect(await count('debts')).toBe(2);
+  expect(await count('debt_payments')).toBe(1);
+
+  await deleteAllData();
+
+  expect(await count('debts')).toBe(0);
+  expect(await count('debt_payments')).toBe(0);
+  expect(await count('transactions')).toBe(0);
+});
+
+test('US12: lỗi khi xoá bảng khoản vay rollback toàn bộ, kể cả giao dịch, ngân sách và lần trả', async () => {
+  await seedDebts();
+  await db.execAsync(`
+    CREATE TRIGGER fail_debts_delete BEFORE DELETE ON debts
+    BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;
+  `);
+
+  await expect(deleteAllData()).rejects.toThrow('simulated failure');
+
+  expect(await count('debts')).toBe(2);
+  expect(await count('debt_payments')).toBe(1);
+  expect(await count('transactions')).toBe(5);
+  expect(await count('monthly_budgets')).toBe(2);
+});
+
 test('US23 + US14: xoá toàn bộ dữ liệu xoá danh mục tự tạo, lịch sử gộp, hạn mức và seed lại 7 danh mục hệ thống', async () => {
   const ids = ['c-1', 'c-2', 'm-1', 'b-1', 'b-2'];
   const newId = () => ids.shift() as string;

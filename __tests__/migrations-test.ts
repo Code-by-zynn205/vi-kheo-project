@@ -14,12 +14,12 @@ beforeEach(async () => {
 
 afterEach(() => db.close());
 
-test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 9', async () => {
+test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 10', async () => {
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 0 });
   await initStorage(db);
   expect(getDb()).toBe(db);
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
-  expect(CURRENT_SCHEMA_VERSION).toBe(9);
+  expect(CURRENT_SCHEMA_VERSION).toBe(10);
   expect(await db.getAllAsync(
     "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
   )).toEqual([
@@ -28,6 +28,8 @@ test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version 
     { name: 'categories' },
     { name: 'category_budgets' },
     { name: 'category_merges' },
+    { name: 'debt_payments' },
+    { name: 'debts' },
     { name: 'goal_contributions' },
     { name: 'monthly_budgets' },
     { name: 'recurring_occurrences' },
@@ -556,15 +558,16 @@ describe('migration v7 → v8 (US15: chia tiền nhóm)', () => {
   });
 });
 
-describe('migration v8 → v9 (US23 + US14: danh mục tự tạo, gộp 24h, hạn mức danh mục)', () => {
+describe('migration v8 → v9 → v10 (US23 + US14: danh mục tự tạo, gộp 24h, hạn mức danh mục)', () => {
   async function downgradeToV8(): Promise<void> {
     await migrate(db);
     await db.execAsync(`
+      DROP TABLE debts; DROP TABLE debt_payments;
       DROP TABLE categories; DROP TABLE category_merges; DROP TABLE category_budgets; PRAGMA user_version = 8;
     `);
   }
 
-  test('DB v8 có dữ liệu → v9: giữ nguyên dữ liệu, seed 7 danh mục hệ thống, bảng gộp/hạn mức rỗng, chạy lại không lỗi', async () => {
+  test('DB v8 có dữ liệu → v10: giữ nguyên dữ liệu, seed 7 danh mục hệ thống, bảng gộp/hạn mức rỗng, chạy lại không lỗi', async () => {
     await downgradeToV8();
     await db.runAsync(
       `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
@@ -575,7 +578,7 @@ describe('migration v8 → v9 (US23 + US14: danh mục tự tạo, gộp 24h, h�
     await migrate(db);
     await migrate(db);
 
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 9 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
     expect(await db.getAllAsync('SELECT * FROM transactions')).toEqual(before);
     expect(await db.getAllAsync('SELECT * FROM category_merges')).toEqual([]);
     expect(await db.getAllAsync('SELECT * FROM category_budgets')).toEqual([]);
@@ -644,5 +647,91 @@ describe('migration v8 → v9 (US23 + US14: danh mục tự tạo, gộp 24h, h�
     await expect(migrate(db)).rejects.toThrow();
     expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 8 });
     expect(await db.getAllAsync("SELECT name FROM sqlite_master WHERE name IN ('category_budgets', 'category_merges')")).toEqual([]);
+  });
+});
+
+describe('migration v9 → v10 (US12: vay mượn bạn bè)', () => {
+  test('CURRENT_SCHEMA_VERSION = 10; DB v9 có dữ liệu → v10: giữ nguyên dữ liệu, thêm 2 bảng rỗng và 2 chỉ mục, chạy lại không lỗi', async () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(10);
+    await migrate(db);
+    await db.execAsync('DROP TABLE debts; DROP TABLE debt_payments; PRAGMA user_version = 9;');
+    await db.runAsync(
+      `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
+       VALUES ('t1', 'EXPENSE', 35000, 'an_uong', 'phở', '2026-11-26', 'c1', 'u1', NULL)`,
+    );
+    const before = await db.getAllAsync('SELECT * FROM transactions');
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 9 });
+
+    await migrate(db);
+
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
+    expect(await db.getAllAsync('SELECT * FROM transactions')).toEqual(before);
+    expect(await db.getAllAsync('SELECT * FROM debts')).toEqual([]);
+    expect(await db.getAllAsync('SELECT * FROM debt_payments')).toEqual([]);
+    expect(await db.getAllAsync('PRAGMA index_info(idx_debts_direction_status)')).toEqual([
+      expect.objectContaining({ name: 'direction' }),
+      expect.objectContaining({ name: 'status' }),
+    ]);
+    expect(await db.getAllAsync('PRAGMA index_info(idx_debt_payments_debt)')).toEqual([
+      expect.objectContaining({ name: 'debt_id' }),
+      expect.objectContaining({ name: 'date' }),
+    ]);
+
+    await migrate(db);
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
+    expect(await db.getAllAsync('SELECT * FROM transactions')).toEqual(before);
+  });
+
+  const DEBT_INSERT =
+    "INSERT INTO debts (id, direction, counterparty_name, principal, start_date, created_at, updated_at) VALUES ('d', ?, ?, ?, '2026-11-30', 'x', 'x')";
+
+  test('khoản vay hợp lệ nhận mặc định OPEN, affects_wallet = 0, due_date/note/forgive/deleted = NULL', async () => {
+    await migrate(db);
+    await db.runAsync(DEBT_INSERT, ['I_OWE', 'Nam', 500000]);
+    expect(
+      await db.getFirstAsync(
+        'SELECT status, affects_wallet, due_date, note, forgive_transaction_id, deleted_at FROM debts',
+      ),
+    ).toEqual({ status: 'OPEN', affects_wallet: 0, due_date: null, note: null, forgive_transaction_id: null, deleted_at: null });
+  });
+
+  test.each([
+    ['chiều sai', ['KHAC', 'Nam', 1000]],
+    ['tên rỗng', ['I_OWE', '', 1000]],
+    ['tên 41 ký tự', ['I_OWE', 'a'.repeat(41), 1000]],
+    ['gốc 0', ['I_OWE', 'Nam', 0]],
+    ['gốc vượt 99.999.999', ['I_OWE', 'Nam', 100000000]],
+  ] as const)('SQLite từ chối khoản vay có %s bằng CHECK', async (_name, params) => {
+    await migrate(db);
+    await expect(db.runAsync(DEBT_INSERT, [...params])).rejects.toThrow('CHECK constraint failed');
+  });
+
+  test('SQLite từ chối status ngoài 4 giá trị (OVERDUE không được lưu — BR-74)', async () => {
+    await migrate(db);
+    await expect(
+      db.runAsync(
+        "INSERT INTO debts (id, direction, counterparty_name, principal, start_date, status, created_at, updated_at) VALUES ('d', 'I_OWE', 'Nam', 1000, '2026-11-30', 'OVERDUE', 'x', 'x')",
+      ),
+    ).rejects.toThrow('CHECK constraint failed');
+    for (const status of ['OPEN', 'PARTIALLY_PAID', 'SETTLED', 'FORGIVEN']) {
+      await db.runAsync(
+        "INSERT INTO debts (id, direction, counterparty_name, principal, start_date, status, created_at, updated_at) VALUES (?, 'I_OWE', 'Nam', 1000, '2026-11-30', ?, 'x', 'x')",
+        [`d-${status}`, status],
+      );
+    }
+  });
+
+  test.each([
+    ['số tiền 0', 0, null],
+    ['số tiền vượt mức', 100000000, null],
+    ['ghi chú 101 ký tự', 1000, 'x'.repeat(101)],
+  ] as const)('SQLite từ chối lần trả có %s bằng CHECK', async (_name, amount, note) => {
+    await migrate(db);
+    await expect(
+      db.runAsync(
+        "INSERT INTO debt_payments (id, debt_id, amount, date, note, created_at) VALUES ('p', 'd', ?, '2026-11-30', ?, 'x')",
+        [amount, note],
+      ),
+    ).rejects.toThrow('CHECK constraint failed');
   });
 });
