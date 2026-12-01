@@ -1302,6 +1302,63 @@ describe('US12: vay mượn bạn bè trong sao lưu (tương thích ngược)',
     expect(await db.getFirstAsync('SELECT deleted_at FROM debt_payments WHERE id = ?', ['p2'])).toEqual({ deleted_at: NEW });
   });
 
+  async function seedMergeDebt(paid: number, status: string) {
+    await db.runAsync(
+      `INSERT INTO debts (id, direction, counterparty_name, principal, start_date, status, created_at, updated_at)
+       VALUES ('dm', 'I_OWE', 'Nam', 500000, '2026-11-20', ?, ?, ?)`,
+      [status, OLD, MID],
+    );
+    await db.runAsync(
+      "INSERT INTO debt_payments (id, debt_id, amount, date, created_at) VALUES ('pa', 'dm', ?, '2026-11-25', ?)",
+      [paid, MID],
+    );
+  }
+  const payment = (id: string, amount: number) => ({
+    id, debtId: 'dm', amount, date: '2026-11-27', createdAt: NEW, deletedAt: null,
+  });
+
+  test('BR-70/71: gộp hai lần trả 300k + 300k cho gốc 500k bị từ chối ERR_DEBT_OVERPAY và rollback toàn bộ', async () => {
+    await seedMergeDebt(300_000, 'PARTIALLY_PAID');
+    const before = await debtDump(db);
+    const data = baseData({ transactions: [tx('t-merge')], debtPayments: [payment('pb', 300_000)] });
+
+    await expect(importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW)).rejects.toThrow('ERR_DEBT_OVERPAY');
+
+    expect(await debtDump(db)).toEqual(before);
+    expect(await getTransaction('t-merge')).toBeNull();
+    expect(await db.getFirstAsync('SELECT COUNT(*) AS n FROM backup_records')).toEqual({ n: 0 });
+  });
+
+  test('BR-70/71: gộp hai lần trả hợp lệ 200k + 300k tự nâng debts.status lên SETTLED', async () => {
+    await seedMergeDebt(200_000, 'PARTIALLY_PAID');
+
+    await importSnapshotAtomic(
+      toPayload(baseData({ debtPayments: [payment('pb', 300_000)] })), CURRENT_SCHEMA_VERSION, NOW, () => 'rec-merge',
+    );
+
+    expect(await db.getFirstAsync('SELECT status, updated_at FROM debts WHERE id = ?', ['dm'])).toEqual({
+      status: 'SETTLED', updated_at: MID,
+    });
+    expect(await db.getFirstAsync('SELECT SUM(amount) AS paid FROM debt_payments WHERE debt_id = ?', ['dm'])).toEqual({
+      paid: 500_000,
+    });
+  });
+
+  test('BR-70/71: gộp lần trả vào khoản đang OPEN → PARTIALLY_PAID; lần trả đã xoá mềm không tính vào gốc', async () => {
+    await db.runAsync(
+      `INSERT INTO debts (id, direction, counterparty_name, principal, start_date, status, created_at, updated_at)
+       VALUES ('dm', 'I_OWE', 'Nam', 500000, '2026-11-20', 'OPEN', ?, ?)`,
+      [OLD, MID],
+    );
+    const data = baseData({
+      debtPayments: [payment('pb', 100_000), { ...payment('pc', 900_000), deletedAt: NEW }],
+    });
+
+    await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW, () => 'rec-merge-2');
+
+    expect(await db.getFirstAsync('SELECT status FROM debts WHERE id = ?', ['dm'])).toEqual({ status: 'PARTIALLY_PAID' });
+  });
+
   test('file sao lưu <= v8 (không có debts) khôi phục không đụng khoản vay trên máy', async () => {
     await seedDebts();
     const before = await debtDump(db);

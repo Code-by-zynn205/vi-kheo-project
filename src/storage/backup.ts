@@ -1,5 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { stripVietnameseDiacritics, MAX_TAGS_PER_TRANSACTION } from '@/logic/tagSearch';
+import { computeStoredDebtStatus } from '@/logic/debt';
 import { upgradeBackupPayload, type BackupData, type BackupPayload } from '@/logic/backup';
 import type {
   BackupKind,
@@ -8,6 +9,7 @@ import type {
   CategoryId,
   Debt,
   DebtPayment,
+  DebtStatus,
   GoalContribution,
   RecurringOccurrence,
   RecurringRule,
@@ -590,19 +592,53 @@ async function importDebt(db: SqlDb, d: Debt): Promise<void> {
   }
 }
 
-/** US12: lần trả bất biến; chỉ thêm khi chưa có `id`, và nhận dấu xoá mềm từ file (xoá thắng, như `goalContributions`). */
-async function importDebtPayment(db: SqlDb, p: DebtPayment): Promise<void> {
+/**
+ * US12: lần trả bất biến; chỉ thêm khi chưa có `id`, và nhận dấu xoá mềm từ file (xoá thắng, như `goalContributions`).
+ * BR-70/71: lần trả mới còn hiệu lực làm tổng đã trả vượt gốc → ném `ERR_DEBT_OVERPAY` (rollback cả lần khôi phục, EC-13).
+ * Trả về `debt_id` khi vừa chèn một lần trả còn hiệu lực (để đồng bộ lại `debts.status`), ngược lại `null`.
+ */
+async function importDebtPayment(db: SqlDb, p: DebtPayment): Promise<string | null> {
   const existing = await db.getFirstAsync<{ deleted_at: string | null }>(
     'SELECT deleted_at FROM debt_payments WHERE id = ?',
     [p.id],
   );
   if (!existing) {
+    const active = !p.deletedAt;
+    if (active) {
+      const debt = await db.getFirstAsync<{ principal: number }>('SELECT principal FROM debts WHERE id = ?', [p.debtId]);
+      if (debt) {
+        const paid = await sumActiveDebtPayments(db, p.debtId);
+        if (paid + p.amount > debt.principal) throw new Error('ERR_DEBT_OVERPAY');
+      }
+    }
     await db.runAsync(`INSERT INTO debt_payments (${DEBT_PAYMENT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)`, [
       p.id, p.debtId, p.amount, p.date, p.note ?? null, p.createdAt, p.deletedAt ?? null,
     ]);
-  } else if (existing.deleted_at === null && p.deletedAt) {
+    return active ? p.debtId : null;
+  }
+  if (existing.deleted_at === null && p.deletedAt) {
     await db.runAsync('UPDATE debt_payments SET deleted_at = ? WHERE id = ?', [p.deletedAt, p.id]);
   }
+  return null;
+}
+
+async function sumActiveDebtPayments(db: SqlDb, debtId: string): Promise<number> {
+  const row = await db.getFirstAsync<{ paid: number | null }>(
+    'SELECT COALESCE(SUM(amount), 0) AS paid FROM debt_payments WHERE debt_id = ? AND deleted_at IS NULL',
+    [debtId],
+  );
+  return row?.paid ?? 0;
+}
+
+/** BR-70/71: sau khi gộp lần trả, `debts.status` phải khớp tổng đã trả (OPEN / PARTIALLY_PAID / SETTLED; FORGIVEN giữ nguyên). */
+async function resyncDebtStatus(db: SqlDb, debtId: string): Promise<void> {
+  const debt = await db.getFirstAsync<{ principal: number; status: DebtStatus }>(
+    'SELECT principal, status FROM debts WHERE id = ?',
+    [debtId],
+  );
+  if (!debt) return;
+  const status = computeStoredDebtStatus(debt.principal, await sumActiveDebtPayments(db, debtId), debt.status);
+  if (status !== debt.status) await db.runAsync('UPDATE debts SET status = ? WHERE id = ?', [status, debtId]);
 }
 
 /**
@@ -731,7 +767,12 @@ export async function importSnapshotAtomic(
     for (const share of splitShares) await importSplitShare(db, share);
     for (const settlement of settlements) await importSettlement(db, settlement);
     for (const debt of debts) await importDebt(db, debt);
-    for (const payment of debtPayments) await importDebtPayment(db, payment);
+    const affectedDebtIds = new Set<string>();
+    for (const payment of debtPayments) {
+      const debtId = await importDebtPayment(db, payment);
+      if (debtId !== null) affectedDebtIds.add(debtId);
+    }
+    for (const debtId of affectedDebtIds) await resyncDebtStatus(db, debtId);
 
     await restoreSettings(db, settings);
 

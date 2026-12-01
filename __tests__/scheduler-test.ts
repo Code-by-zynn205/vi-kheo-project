@@ -368,6 +368,22 @@ describe('subscribeReminderTap', () => {
     expect(onTap).not.toHaveBeenCalled();
   });
 
+  test('US12: onTap nhận data.target của thông báo (vd. /debts); thiếu hoặc sai kiểu → undefined', async () => {
+    const withData = (identifier: string, data: unknown) =>
+      ({ notification: { request: { identifier, content: { data } } } }) as unknown as Notifications.NotificationResponse;
+    const { emit } = setup(null);
+    const onTap = jest.fn();
+
+    subscribeReminderTap(onTap);
+    await flush();
+    emit(withData('d1', { target: '/debts' }));
+    emit(withData('d2', {}));
+    emit(withData('d3', { target: 42 }));
+    emit(response('d4'));
+
+    expect(onTap.mock.calls).toEqual([['/debts'], [undefined], [undefined], [undefined]]);
+  });
+
   test('đọc thông báo cuối lỗi → không ném, listener vẫn dùng được', async () => {
     const { emit } = setup(null);
     notifications.getLastNotificationResponseAsync.mockRejectedValue(new Error('boom'));
@@ -551,6 +567,25 @@ describe('syncReminders — nhắc vay mượn 09:00 (US12 AC5, BR-123, BR-127)'
 
   beforeEach(() => {
     seq = 0;
+  });
+
+  test('máy nâng cấp: syncReminders tạo lại kênh debt-reminders (1 lần) trước khi hẹn nhắc vay mượn', async () => {
+    await lend();
+
+    await syncReminders(local(11, 16, 8));
+
+    const debtChannelCalls = notifications.setNotificationChannelAsync.mock.calls.filter(
+      ([id]) => id === DEBT_REMINDER_CHANNEL_ID,
+    );
+    expect(debtChannelCalls).toEqual([['debt-reminders', { name: 'Nhắc vay mượn', importance: 3 }]]);
+    expect(notifications.setNotificationChannelAsync).toHaveBeenCalledTimes(1);
+    expect(mockCalls.indexOf('channel')).toBeLessThan(mockCalls.indexOf('schedule'));
+  });
+
+  test('không có nhắc vay mượn nào cần hẹn → không tạo kênh', async () => {
+    await syncReminders(local(11, 16, 8));
+
+    expect(notifications.setNotificationChannelAsync).not.toHaveBeenCalled();
   });
 
   test('hằng số kênh và tạo kênh "Nhắc vay mượn" trước khi xin quyền', async () => {
