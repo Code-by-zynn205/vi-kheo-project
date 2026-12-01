@@ -86,15 +86,20 @@ export function DebtPaymentSheet({ visible, remainingAmount, onSubmit, onClose }
 
   const handleKey = (key: AmountKey) => {
     if (busyRef.current) return;
-    setSubmitError(undefined);
-    setOverpayLocked(false);
+    // Chỉ mở khoá khi số tiền thực sự đổi; phím bị từ chối (vượt trần) giữ nguyên khoá.
+    if (applyAmountKey(amount, key).value !== amount) {
+      setSubmitError(undefined);
+      setOverpayLocked(false);
+    }
     onKey(key);
   };
 
   const handleClear = () => {
     if (busyRef.current) return;
-    setSubmitError(undefined);
-    setOverpayLocked(false);
+    if (amount !== 0) {
+      setSubmitError(undefined);
+      setOverpayLocked(false);
+    }
     onClear();
   };
 

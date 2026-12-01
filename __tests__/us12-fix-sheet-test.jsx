@@ -95,3 +95,22 @@ test('lỗi lưu thông thường vẫn cho bấm Lưu lại để thử lại',
   await press('Lưu');
   expect(onSubmit).toHaveBeenCalledTimes(2);
 });
+
+test('ở 99.999.999đ gặp ERR_DEBT_OVERPAY: phím 0 bị từ chối vẫn khoá Lưu, xoá lùi mới mở khoá', async () => {
+  const onSubmit = jest.fn().mockRejectedValue({ code: 'ERR_DEBT_OVERPAY', detail: 'Chỉ còn nợ 300.000đ' });
+  await renderSheet(onSubmit, 99999999);
+
+  await type('99999999');
+  expect(button('Lưu').disabled).toBe(false);
+  await press('Lưu');
+  expect(button('Lưu').disabled).toBe(true);
+
+  // Số tiền không đổi (vượt trần) thì khoá phải được giữ.
+  await press('0');
+  expect(button('Lưu').disabled).toBe(true);
+  expect(onSubmit).toHaveBeenCalledTimes(1);
+
+  // Số tiền thực sự đổi thì mở khoá.
+  await press('Xoá lùi');
+  expect(button('Lưu').disabled).toBe(false);
+});
