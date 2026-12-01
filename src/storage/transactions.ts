@@ -96,6 +96,15 @@ export async function restoreTransaction(id: string, now: Date = new Date()): Pr
   );
 }
 
+/** US21 (AC4, BR-91): xoá vĩnh viễn khoản đã xoá mềm trước `cutoffIso`; không đụng khoản đang hoạt động hay bản xoá chưa đủ hạn. Trả số dòng đã xoá. */
+export async function purgeDeletedTransactions(cutoffIso: string): Promise<number> {
+  const res = await getDb().runAsync(
+    'DELETE FROM transactions WHERE deleted_at IS NOT NULL AND deleted_at < ?',
+    [cutoffIso],
+  );
+  return res.changes ?? 0;
+}
+
 function toTransaction(row: TransactionRow): Transaction {
   return {
     id: row.id,
