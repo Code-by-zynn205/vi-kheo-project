@@ -45,3 +45,15 @@ export interface AppMeta {
   firstOpenDate: string; // YYYY-MM-DD.
   schemaVersion: number;
 }
+
+// US10 (E19): lịch sử sao lưu/khôi phục trên máy; không lưu nội dung giao dịch.
+export type BackupKind = 'EXPORT_JSON_FULL' | 'EXPORT_CSV' | 'IMPORT_JSON';
+
+export interface BackupRecord {
+  id: string;
+  kind: BackupKind;
+  createdAt: string; // ISO 8601.
+  schemaVersion: number;
+  recordCount: number;
+  checksum: string | null; // SHA-256 hex của phần `data` JSON; null với CSV.
+}

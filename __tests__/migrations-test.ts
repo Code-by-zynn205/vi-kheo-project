@@ -1,5 +1,5 @@
 import { getDb, initStorage } from '@/storage/db';
-import { migrate } from '@/storage/migrations';
+import { CURRENT_SCHEMA_VERSION, migrate } from '@/storage/migrations';
 import { makeTestDb } from './helpers/sqljsDb';
 
 let db: Awaited<ReturnType<typeof makeTestDb>>;
@@ -10,15 +10,17 @@ beforeEach(async () => {
 
 afterEach(() => db.close());
 
-test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 2', async () => {
+test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 3', async () => {
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 0 });
   await initStorage(db);
   expect(getDb()).toBe(db);
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 2 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
+  expect(CURRENT_SCHEMA_VERSION).toBe(3);
   expect(await db.getAllAsync(
     "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
   )).toEqual([
     { name: 'app_meta' },
+    { name: 'backup_records' },
     { name: 'monthly_budgets' },
     { name: 'settings' },
     { name: 'transactions' },
@@ -35,10 +37,10 @@ test('migration chạy lại và gọi đồng thời giữ nguyên dữ liệu 
   expect(await db.getFirstAsync('SELECT * FROM app_meta')).toEqual({
     id: 1, install_id: 'install-1', first_open_date: '2026-11-26',
   });
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 2 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 3 });
 });
 
-test('migration v2: DB v1 có dữ liệu được nâng lên v2, giữ nguyên 100% dữ liệu và thêm cột mời nhắc', async () => {
+test('migration v2/v3: DB v1 có dữ liệu được nâng lên v3, giữ nguyên 100% dữ liệu và thêm cột mời nhắc', async () => {
   // Dựng DB đúng schema v1 (chưa có reminder_invite_shown_at) kèm dữ liệu thật.
   await db.execAsync(`
     CREATE TABLE transactions (
@@ -82,8 +84,9 @@ test('migration v2: DB v1 có dữ liệu được nâng lên v2, giữ nguyên 
 
   await migrate(db);
 
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 2 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 3 });
   expect(await snapshot()).toEqual(before);
+  expect(await db.getAllAsync('SELECT * FROM backup_records')).toEqual([]);
   expect(await db.getFirstAsync('SELECT * FROM settings')).toEqual({
     id: 1, reminder_enabled: 1, reminder_time: '20:30', week_starts_on: 'MONDAY',
     onboarding_done_at: '2026-11-20T01:00:00.000Z', reminder_invite_shown_at: null,
@@ -92,9 +95,9 @@ test('migration v2: DB v1 có dữ liệu được nâng lên v2, giữ nguyên 
     expect.objectContaining({ name: 'date' }),
   ]);
 
-  // Chạy lại trên DB đã v2 không lỗi (ALTER không chạy lần hai) và không đổi dữ liệu.
+  // Chạy lại trên DB đã v3 không lỗi (ALTER/CREATE không chạy lần hai) và không đổi dữ liệu.
   await migrate(db);
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 2 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 3 });
   expect(await snapshot()).toEqual(before);
 });
 
