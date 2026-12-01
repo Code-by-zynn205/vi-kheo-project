@@ -21,7 +21,7 @@ import { getSettings, updateSettings } from '@/storage/settings';
 import { createTag, getTransactionTags, listTags, setTransactionTags } from '@/storage/tags';
 import { getTransaction, saveTransaction } from '@/storage/transactions';
 import { getBudget, setBudget } from '@/storage/budgets';
-import type { MonthlyBudget, Transaction } from '@/types';
+import type { GoalContribution, MonthlyBudget, SavingsGoal, Transaction } from '@/types';
 import { makeTestDb } from './helpers/sqljsDb';
 
 jest.mock('expo-crypto', () => ({ randomUUID: jest.requireActual('node:crypto').randomUUID }));
@@ -788,3 +788,184 @@ describe('US22: ghi quá khứ, chia danh mục trong sao lưu (tương thích n
     expect(await db.getAllAsync('SELECT * FROM transaction_splits')).toEqual([]);
   });
 });
+
+describe('US11: mục tiêu tiết kiệm trong sao lưu/khôi phục', () => {
+  const goalA: SavingsGoal = {
+    id: 'goal-a',
+    name: 'Mua laptop',
+    targetAmount: 1_000_000,
+    targetDate: '2027-03-31',
+    reserveMonthly: true,
+    status: 'ACTIVE',
+    lastCelebratedAt: null,
+    createdAt: OLD,
+    updatedAt: MID,
+    deletedAt: null,
+  };
+  const depositA: GoalContribution = {
+    id: 'gc-1',
+    goalId: 'goal-a',
+    amount: 300_000,
+    date: '2026-11-25',
+    direction: 'DEPOSIT',
+    note: 'lương',
+    createdAt: MID,
+    deletedAt: null,
+  };
+
+  async function seedGoalSource(): Promise<void> {
+    await seedSource();
+    await db.runAsync(
+      `INSERT INTO savings_goals (id, name, target_amount, target_date, reserve_monthly, status, last_celebrated_at,
+         created_at, updated_at, deleted_at) VALUES ('goal-a', 'Mua laptop', 1000000, '2027-03-31', 1, 'ACTIVE', NULL, ?, ?, NULL)`,
+      [OLD, MID],
+    );
+    await db.runAsync(
+      `INSERT INTO goal_contributions (id, goal_id, amount, date, direction, note, created_at, deleted_at)
+       VALUES ('gc-1', 'goal-a', 300000, '2026-11-25', 'DEPOSIT', 'lương', ?, NULL)`,
+      [MID],
+    );
+  }
+
+  test('chưa có mục tiêu: export không có hai khoá mới và chuỗi checksum không nhắc tới chúng', async () => {
+    await seedSource();
+    const snapshot = await exportSnapshot(NOW);
+    expect(snapshot.data).not.toHaveProperty('savingsGoals');
+    expect(snapshot.data).not.toHaveProperty('goalContributions');
+    expect(serializeBackupData(snapshot.data)).not.toContain('savingsGoals');
+    expect(serializeBackupData(snapshot.data)).not.toContain('goalContributions');
+  });
+
+  test('mảng rỗng cũng không được serialize (checksum file <= v5 không đổi)', () => {
+    const plain = serializeBackupData(baseGoalData());
+    expect(serializeBackupData(baseGoalData({ savingsGoals: [], goalContributions: [] }))).toBe(plain);
+  });
+
+  test('có mục tiêu: export → parse → import sang máy trống khôi phục đủ, checksum khớp', async () => {
+    await seedGoalSource();
+    const snapshot = await exportSnapshot(NOW);
+    expect(snapshot.data.savingsGoals).toEqual([goalA]);
+    expect(snapshot.data.goalContributions).toEqual([depositA]);
+
+    const raw = JSON.stringify(toPayload(snapshot.data));
+    const parsed = parseBackupJson(raw, CURRENT_SCHEMA_VERSION, verify);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const target = await freshDb();
+    await initStorage(target);
+    const summary = await importSnapshotAtomic(parsed.payload, CURRENT_SCHEMA_VERSION, NOW, () => 'rec-g');
+    expect(summary.totalProcessed).toBe(7); // 3 giao dịch + 2 ngân sách + 1 mục tiêu + 1 đóng góp
+    expect(await target.getAllAsync('SELECT * FROM savings_goals')).toEqual(
+      await db.getAllAsync('SELECT * FROM savings_goals'),
+    );
+    expect(await target.getAllAsync('SELECT * FROM goal_contributions')).toEqual(
+      await db.getAllAsync('SELECT * FROM goal_contributions'),
+    );
+  });
+
+  test('nhập lại cùng file là idempotent; mục tiêu chỉ ghi đè khi updatedAt mới hơn', async () => {
+    await seedGoalSource();
+    const payload = toPayload((await exportSnapshot(NOW)).data);
+    await importSnapshotAtomic(payload, CURRENT_SCHEMA_VERSION, NOW);
+    expect(await db.getAllAsync('SELECT * FROM goal_contributions')).toHaveLength(1);
+
+    const older = toPayload(baseGoalData({ savingsGoals: [{ ...goalA, name: 'Cũ hơn', updatedAt: OLD }] }));
+    await importSnapshotAtomic(older, CURRENT_SCHEMA_VERSION, NOW);
+    expect(await db.getFirstAsync('SELECT name FROM savings_goals WHERE id = ?', ['goal-a'])).toEqual({ name: 'Mua laptop' });
+
+    const newer = toPayload(
+      baseGoalData({ savingsGoals: [{ ...goalA, name: 'Mới hơn', status: 'ACHIEVED', updatedAt: NEW }] }),
+    );
+    await importSnapshotAtomic(newer, CURRENT_SCHEMA_VERSION, NOW);
+    expect(await db.getFirstAsync('SELECT name, status FROM savings_goals WHERE id = ?', ['goal-a'])).toEqual({
+      name: 'Mới hơn',
+      status: 'ACHIEVED',
+    });
+  });
+
+  test('file <= v5 không có mục tiêu vẫn nhập được và giữ nguyên mục tiêu trên máy', async () => {
+    await seedGoalSource();
+    await importSnapshotAtomic(toPayload(baseGoalData(), 5), CURRENT_SCHEMA_VERSION, NOW);
+    expect(await db.getAllAsync('SELECT * FROM savings_goals')).toHaveLength(1);
+    expect(await db.getAllAsync('SELECT * FROM goal_contributions')).toHaveLength(1);
+  });
+
+  test('xoá mềm đóng góp trong file được áp dụng cho bản trên máy', async () => {
+    await seedGoalSource();
+    const payload = toPayload(
+      baseGoalData({ savingsGoals: [goalA], goalContributions: [{ ...depositA, deletedAt: NEW }] }),
+    );
+    await importSnapshotAtomic(payload, CURRENT_SCHEMA_VERSION, NOW);
+    expect(await db.getFirstAsync('SELECT deleted_at FROM goal_contributions WHERE id = ?', ['gc-1'])).toEqual({
+      deleted_at: NEW,
+    });
+  });
+
+  test('lỗi giữa chừng khi nhập mục tiêu: rollback toàn bộ', async () => {
+    await seedSource();
+    const before = await tableDump(db);
+    await db.execAsync(`
+      CREATE TRIGGER fail_goal BEFORE INSERT ON goal_contributions
+      BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;
+    `);
+    const payload = toPayload(baseGoalData({ savingsGoals: [goalA], goalContributions: [depositA] }));
+    await expect(importSnapshotAtomic(payload, CURRENT_SCHEMA_VERSION, NOW)).rejects.toThrow('simulated failure');
+    expect(await tableDump(db)).toEqual(before);
+    expect(await db.getAllAsync('SELECT * FROM savings_goals')).toEqual([]);
+  });
+
+  test.each([
+    ['savingsGoals không phải mảng', { savingsGoals: 'x' }],
+    ['mục tiêu tên rỗng', { savingsGoals: [{ ...goalA, name: '' }] }],
+    ['mục tiêu tên 41 ký tự', { savingsGoals: [{ ...goalA, name: 'x'.repeat(41) }] }],
+    ['mục tiêu số tiền 9.999', { savingsGoals: [{ ...goalA, targetAmount: 9_999 }] }],
+    ['mục tiêu số tiền 1 tỷ', { savingsGoals: [{ ...goalA, targetAmount: 1_000_000_000 }] }],
+    ['mục tiêu trạng thái lạ', { savingsGoals: [{ ...goalA, status: 'DONE' }] }],
+    ['mục tiêu reserveMonthly không phải boolean', { savingsGoals: [{ ...goalA, reserveMonthly: 1 }] }],
+    ['goalContributions không phải mảng', { goalContributions: {} }],
+    ['đóng góp số tiền 0', { goalContributions: [{ ...depositA, amount: 0 }] }],
+    ['đóng góp hướng lạ', { goalContributions: [{ ...depositA, direction: 'REFUND' }] }],
+    ['đóng góp ghi chú 101 ký tự', { goalContributions: [{ ...depositA, note: 'x'.repeat(101) }] }],
+    ['đóng góp thiếu goalId', { goalContributions: [{ ...depositA, goalId: '' }] }],
+  ])('parseBackupJson từ chối file có %s', (_name, extra) => {
+    const file = { ...toPayload(baseGoalData()), data: { ...baseGoalData(), ...extra } };
+    expect(parseBackupJson(JSON.stringify(file), CURRENT_SCHEMA_VERSION)).toEqual({
+      ok: false,
+      code: 'ERR_IMPORT_INVALID_FILE',
+    });
+  });
+
+  test('buildBackupPayload bỏ khoá lạ trong mục tiêu và đóng góp', () => {
+    const data = baseGoalData({
+      savingsGoals: [{ ...goalA, installId: 'x' } as SavingsGoal],
+      goalContributions: [{ ...depositA, secret: 'y' } as GoalContribution],
+    });
+    const json = JSON.stringify(toPayload(data));
+    expect(json).not.toContain('installId');
+    expect(json).not.toContain('secret');
+  });
+
+  test('deleteAllData xoá cả mục tiêu và đóng góp', async () => {
+    await seedGoalSource();
+    await deleteAllData();
+    expect(await db.getAllAsync('SELECT * FROM savings_goals')).toEqual([]);
+    expect(await db.getAllAsync('SELECT * FROM goal_contributions')).toEqual([]);
+  });
+});
+
+function baseGoalData(extra: Partial<BackupData> = {}): BackupData {
+  return {
+    transactions: [],
+    monthlyBudgets: [],
+    settings: {
+      reminderEnabled: false,
+      reminderTime: '21:00',
+      weekStartsOn: 'MONDAY',
+      onboardingDoneAt: null,
+      reminderInviteShownAt: null,
+    },
+    appMeta: { firstOpenDate: '2026-11-01' },
+    ...extra,
+  };
+}

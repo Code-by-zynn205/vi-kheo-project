@@ -1,8 +1,10 @@
 import { MAX_TAG_LENGTH, isTagColorKey } from '@/logic/tagSearch';
 import type {
+  GoalContribution,
   MonthlyBudget,
   RecurringOccurrence,
   RecurringRule,
+  SavingsGoal,
   Settings,
   Tag,
   Transaction,
@@ -28,7 +30,10 @@ export interface BackupData {
   /** US09a: tuỳ chọn để file sao lưu cũ (schemaVersion <= 3) vẫn hợp lệ. */
   recurringRules?: RecurringRule[];
   recurringOccurrences?: RecurringOccurrence[];
-  /** US22b: tuỳ chọn, chỉ xuất khi có phần chia; file `schemaVersion <= 5` không có mảng này vẫn hợp lệ. */
+  /** US11: tuỳ chọn, chỉ xuất khi có dữ liệu; file `schemaVersion <= 5` không có hai mảng này vẫn hợp lệ. */
+  savingsGoals?: SavingsGoal[];
+  goalContributions?: GoalContribution[];
+  /** US22b: tuỳ chọn, chỉ xuất khi có phần chia; file `schemaVersion <= 6` không có mảng này vẫn hợp lệ. */
   transactionSplits?: TransactionSplit[];
 }
 
@@ -53,6 +58,11 @@ const FREQUENCIES: readonly string[] = ['DAILY', 'WEEKLY', 'BIWEEKLY', 'MONTHLY'
 const POSTING_MODES: readonly string[] = ['CONFIRM', 'AUTO'];
 const RULE_STATUSES: readonly string[] = ['ACTIVE', 'PAUSED', 'ENDED'];
 const OCCURRENCE_STATUSES: readonly string[] = ['PENDING', 'POSTED', 'SKIPPED'];
+const GOAL_STATUSES: readonly string[] = ['ACTIVE', 'ACHIEVED', 'CANCELLED'];
+const GOAL_DIRECTIONS: readonly string[] = ['DEPOSIT', 'WITHDRAW'];
+const MIN_GOAL_AMOUNT = 10_000;
+const MAX_GOAL_AMOUNT = 999_999_999;
+const MAX_GOAL_NAME_LENGTH = 40;
 
 /** `date` dạng `YYYYMMDD` hoặc `YYYY-MM-DD` → `vi-kheo-YYYYMMDD.<ext>`. */
 export function buildBackupFileName(date: string, ext: 'json' | 'csv'): string {
@@ -139,6 +149,34 @@ function pickOccurrence(o: RecurringOccurrence) {
   };
 }
 
+function pickGoal(g: SavingsGoal) {
+  return {
+    id: g.id,
+    name: g.name,
+    targetAmount: g.targetAmount,
+    targetDate: g.targetDate ?? null,
+    reserveMonthly: g.reserveMonthly,
+    status: g.status,
+    lastCelebratedAt: g.lastCelebratedAt ?? null,
+    createdAt: g.createdAt,
+    updatedAt: g.updatedAt,
+    deletedAt: g.deletedAt ?? null,
+  };
+}
+
+function pickGoalContribution(c: GoalContribution) {
+  return {
+    id: c.id,
+    goalId: c.goalId,
+    amount: c.amount,
+    date: c.date,
+    direction: c.direction,
+    note: c.note ?? null,
+    createdAt: c.createdAt,
+    deletedAt: c.deletedAt ?? null,
+  };
+}
+
 function pickTag(t: Tag) {
   return { id: t.id, name: t.name, normalizedName: t.normalizedName, color: t.color, createdAt: t.createdAt };
 }
@@ -174,7 +212,14 @@ export function serializeBackupData(data: BackupData): string {
     ...(data.recurringOccurrences && data.recurringOccurrences.length > 0
       ? { recurringOccurrences: data.recurringOccurrences.map(pickOccurrence) }
       : {}),
-    // US22b: chỉ có mặt khi có phần chia, nên file/checksum <= v5 không đổi.
+    // US11: chỉ có mặt khi có mục tiêu/đóng góp, nên file/checksum `<= v5` không đổi.
+    ...(data.savingsGoals && data.savingsGoals.length > 0
+      ? { savingsGoals: data.savingsGoals.map(pickGoal) }
+      : {}),
+    ...(data.goalContributions && data.goalContributions.length > 0
+      ? { goalContributions: data.goalContributions.map(pickGoalContribution) }
+      : {}),
+    // US22b: chỉ có mặt khi có phần chia, nên file/checksum `<= v6` không đổi.
     ...(data.transactionSplits && data.transactionSplits.length > 0
       ? { transactionSplits: data.transactionSplits.map(pickSplit) }
       : {}),
@@ -307,6 +352,39 @@ function isValidOccurrence(v: unknown): boolean {
   );
 }
 
+const isGoalAmount = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_GOAL_AMOUNT;
+
+function isValidGoal(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isStr(v.id) && v.id !== '' &&
+    isStr(v.name) && v.name.length >= 1 && v.name.length <= MAX_GOAL_NAME_LENGTH &&
+    typeof v.targetAmount === 'number' && Number.isInteger(v.targetAmount) &&
+    v.targetAmount >= MIN_GOAL_AMOUNT && v.targetAmount <= MAX_GOAL_AMOUNT &&
+    (v.targetDate === undefined || isNullableStr(v.targetDate)) &&
+    typeof v.reserveMonthly === 'boolean' &&
+    isStr(v.status) && GOAL_STATUSES.includes(v.status) &&
+    (v.lastCelebratedAt === undefined || isNullableStr(v.lastCelebratedAt)) &&
+    isStr(v.createdAt) && isStr(v.updatedAt) &&
+    (v.deletedAt === undefined || isNullableStr(v.deletedAt))
+  );
+}
+
+function isValidGoalContribution(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isStr(v.id) && v.id !== '' &&
+    isStr(v.goalId) && v.goalId !== '' &&
+    isGoalAmount(v.amount) &&
+    isStr(v.date) &&
+    isStr(v.direction) && GOAL_DIRECTIONS.includes(v.direction) &&
+    (v.note === undefined || v.note === null || (isStr(v.note) && v.note.length <= MAX_NOTE_LENGTH)) &&
+    isStr(v.createdAt) &&
+    (v.deletedAt === undefined || isNullableStr(v.deletedAt))
+  );
+}
+
 function isValidSettings(v: unknown): boolean {
   if (!isObj(v)) return false;
   return (
@@ -345,6 +423,9 @@ function isValidData(v: unknown): v is BackupData {
     (v.recurringRules === undefined || (Array.isArray(v.recurringRules) && v.recurringRules.every(isValidRule))) &&
     (v.recurringOccurrences === undefined ||
       (Array.isArray(v.recurringOccurrences) && v.recurringOccurrences.every(isValidOccurrence))) &&
+    (v.savingsGoals === undefined || (Array.isArray(v.savingsGoals) && v.savingsGoals.every(isValidGoal))) &&
+    (v.goalContributions === undefined ||
+      (Array.isArray(v.goalContributions) && v.goalContributions.every(isValidGoalContribution))) &&
     (v.transactionSplits === undefined ||
       (Array.isArray(v.transactionSplits) && v.transactionSplits.every(isValidSplit)))
   );

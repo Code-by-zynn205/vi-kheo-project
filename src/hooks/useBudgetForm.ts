@@ -2,10 +2,12 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { applyAmountKey, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
 import { computeReservedFixedCosts } from '@/logic/reservedFixedCosts';
+import { computeGoalsFundImpact } from '@/logic/savingsGoal';
 import { getBudget, getPreviousBudget } from '@/storage/budgets';
+import { listGoalContributions, listGoals } from '@/storage/goals';
 import { listOccurrencesInMonth, listRecurringRules } from '@/storage/recurring';
 import { listTransactions, listTransactionsForBudgetMonth } from '@/storage/transactions';
-import type { MonthlyBudget, Transaction } from '@/types';
+import type { GoalContribution, MonthlyBudget, SavingsGoal, Transaction } from '@/types';
 import { daysInMonth, monthOf } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
 
@@ -48,6 +50,8 @@ interface BudgetData {
   transactions: Transaction[];
   /** US09b: tổng và số khoản cố định chưa chi trong tháng (0 khi lỗi đọc hoặc chưa có quy tắc). */
   reservedFixed: { total: number; count: number };
+  /** US11: tác động của mục tiêu tiết kiệm lên quỹ chi tiêu tháng (cộng vào `reservedAmount`); 0 khi lỗi đọc hoặc chưa có mục tiêu. */
+  goalImpact: number;
 }
 
 type LoadedBudget = (BudgetData & { failed: false }) | { month: string; failed: true };
@@ -80,6 +84,27 @@ async function readMonthTransactions(month: string, monthStart: string, monthEnd
   return listTransactions(monthStart, monthEnd);
 }
 
+// US11: tổng tác động của mục tiêu lên quỹ tháng (BR-63, AC4, AC6, AC7); đọc best-effort, lỗi coi như không có.
+async function readGoalImpact(month: string, today: string): Promise<number> {
+  let goals: SavingsGoal[] = [];
+  let contributions: GoalContribution[] = [];
+  try {
+    goals = (await listGoals()) ?? [];
+  } catch {
+    goals = [];
+  }
+  try {
+    contributions = (await listGoalContributions()) ?? [];
+  } catch {
+    contributions = [];
+  }
+  try {
+    return computeGoalsFundImpact(goals, contributions, month, today).totalFundImpact;
+  } catch {
+    return 0;
+  }
+}
+
 /**
  * Ngân sách tháng của `today`, ngân sách tháng liền trước và giao dịch tháng này.
  * Đọc lại khi màn hình lấy focus hoặc khi tháng đổi; chỉ nhận kết quả của lần đọc mới nhất
@@ -102,14 +127,16 @@ export function useBudgetData(today: string): BudgetDataState & {
       getPreviousBudget(month),
       readMonthTransactions(month, monthStart, monthEnd),
       readReservedFixed(month),
+      readGoalImpact(month, today),
     ]).then(
-      ([current, previous, transactions, reservedFixed]): LoadedBudget => ({
+      ([current, previous, transactions, reservedFixed, goalImpact]): LoadedBudget => ({
         failed: false,
         month,
         current,
         previous,
         transactions,
         reservedFixed,
+        goalImpact,
       }),
     ).then(
       (data) => {
@@ -119,7 +146,7 @@ export function useBudgetData(today: string): BudgetDataState & {
         if (id === requestId.current) setLoaded({ month, failed: true });
       },
     );
-  }, [month]);
+  }, [month, today]);
 
   useFocusEffect(
     useCallback(() => {
@@ -147,6 +174,7 @@ export function useBudgetData(today: string): BudgetDataState & {
           previous: loaded.previous,
           transactions: loaded.transactions,
           reservedFixed: loaded.reservedFixed,
+          goalImpact: loaded.goalImpact,
         };
 
   return { ...state, reload: load, setCurrent };

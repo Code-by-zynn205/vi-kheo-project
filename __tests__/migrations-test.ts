@@ -14,20 +14,22 @@ beforeEach(async () => {
 
 afterEach(() => db.close());
 
-test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 6', async () => {
+test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 7', async () => {
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 0 });
   await initStorage(db);
   expect(getDb()).toBe(db);
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
-  expect(CURRENT_SCHEMA_VERSION).toBe(6);
+  expect(CURRENT_SCHEMA_VERSION).toBe(7);
   expect(await db.getAllAsync(
     "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
   )).toEqual([
     { name: 'app_meta' },
     { name: 'backup_records' },
+    { name: 'goal_contributions' },
     { name: 'monthly_budgets' },
     { name: 'recurring_occurrences' },
     { name: 'recurring_rules' },
+    { name: 'savings_goals' },
     { name: 'settings' },
     { name: 'tags' },
     { name: 'transaction_splits' },
@@ -55,7 +57,7 @@ test('migration chạy lại và gọi đồng thời giữ nguyên dữ liệu 
   expect(await db.getFirstAsync('SELECT * FROM app_meta')).toEqual({
     id: 1, install_id: 'install-1', first_open_date: '2026-11-26',
   });
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 6 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
 });
 
 test('migration v2/v3/v4/v5: DB v1 có dữ liệu được nâng lên v6, giữ nguyên 100% dữ liệu và thêm cột mời nhắc', async () => {
@@ -107,7 +109,7 @@ test('migration v2/v3/v4/v5: DB v1 có dữ liệu được nâng lên v6, giữ
 
   await migrate(db);
 
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 6 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
   expect(await snapshot()).toEqual(before);
   expect(await db.getAllAsync('SELECT * FROM backup_records')).toEqual([]);
   // v4/v5: dữ liệu cũ nhận mặc định tương thích ngược; bảng định kỳ và nhãn rỗng.
@@ -130,7 +132,7 @@ test('migration v2/v3/v4/v5: DB v1 có dữ liệu được nâng lên v6, giữ
 
   // Chạy lại trên DB đã v5 không lỗi (ALTER/CREATE không chạy lần hai) và không đổi dữ liệu.
   await migrate(db);
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 6 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
   expect(await snapshot()).toEqual(before);
 });
 
@@ -198,10 +200,11 @@ test.each([
   await expect(db.runAsync(source, params)).rejects.toThrow('CHECK constraint failed');
 });
 
-test('US24: DB v4 có dữ liệu được nâng lên v5, thêm tags/transaction_tags rỗng và giữ nguyên dữ liệu cũ', async () => {
+test('US24: DB v4 có dữ liệu được nâng lên v7, thêm tags/transaction_tags rỗng và giữ nguyên dữ liệu cũ', async () => {
   await migrate(db);
   await db.execAsync(`
     DROP TABLE tags; DROP TABLE transaction_tags; DROP TABLE transaction_splits;
+    DROP TABLE goal_contributions; DROP TABLE savings_goals;
     DROP INDEX idx_transactions_budget_month;
     ALTER TABLE transactions DROP COLUMN exclude_from_report;
     ALTER TABLE transactions DROP COLUMN budget_month;
@@ -217,15 +220,15 @@ test('US24: DB v4 có dữ liệu được nâng lên v5, thêm tags/transaction
 
   await migrate(db);
 
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 6 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
   expect(await db.getAllAsync('SELECT * FROM transactions')).toEqual(
     before.map((row) => ({ ...(row as object), exclude_from_report: 0, budget_month: null, has_splits: 0 })),
   );
   expect(await db.getAllAsync('SELECT * FROM tags')).toEqual([]);
   expect(await db.getAllAsync('SELECT * FROM transaction_tags')).toEqual([]);
 
-  await migrate(db); // chạy lại trên v5 không lỗi
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 6 });
+  await migrate(db); // chạy lại trên v7 không lỗi
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
 });
 
 test.each([
@@ -284,7 +287,7 @@ describe('migration v3 → v4 → v5 → v6 (US09a + US09b + US24 + US22)', () =
 
     await migrate(db);
 
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 6 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
     expect(await db.getFirstAsync('SELECT * FROM transactions')).toEqual({
       id: 't1', type: 'EXPENSE', amount: 35000, category_id: 'an_uong', note: 'phở', date: '2026-11-26',
       created_at: 'c1', updated_at: 'u1', deleted_at: null, source: 'MANUAL', recurring_occurrence_id: null,
@@ -299,7 +302,7 @@ describe('migration v3 → v4 → v5 → v6 (US09a + US09b + US24 + US22)', () =
     ]);
 
     await migrate(db);
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 6 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
   });
 
   test('BR-52: UNIQUE(rule_id, due_date) chặn lần phát sinh trùng', async () => {
@@ -326,8 +329,81 @@ describe('migration v3 → v4 → v5 → v6 (US09a + US09b + US24 + US22)', () =
   });
 });
 
-describe('migration v5 → v6 (US22a + US22b)', () => {
-  async function rewindToV5(): Promise<void> {
+describe('migration v5 → v6 → v7 (US11 mục tiêu tiết kiệm)', () => {
+  const STAMP = '2026-11-30T10:00:00.000Z';
+
+  async function buildV5(): Promise<void> {
+    await initStorage(db);
+    // Hạ về v5 bằng cách bỏ bảng/cột US22 và bảng US11 rồi đặt lại user_version.
+    await db.execAsync(`
+      DROP TABLE transaction_splits;
+      DROP INDEX idx_transactions_budget_month;
+      ALTER TABLE transactions DROP COLUMN exclude_from_report;
+      ALTER TABLE transactions DROP COLUMN budget_month;
+      ALTER TABLE transactions DROP COLUMN has_splits;
+      DROP INDEX idx_goal_contributions_goal;
+      DROP TABLE goal_contributions;
+      DROP TABLE savings_goals;
+      PRAGMA user_version = 5;
+    `);
+    await db.runAsync(
+      `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
+       VALUES ('t1', 'EXPENSE', 45000, 'an_uong', NULL, '2026-11-30', ?, ?, NULL)`,
+      [STAMP, STAMP],
+    );
+  }
+
+  test('DB v5 có dữ liệu → v7: giữ nguyên dữ liệu, thêm bảng US11 rỗng và chỉ mục', async () => {
+    await buildV5();
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 5 });
+
+    await migrate(db);
+
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
+    expect(await db.getFirstAsync('SELECT COUNT(*) AS n FROM transactions')).toEqual({ n: 1 });
+    expect(await db.getFirstAsync('SELECT COUNT(*) AS n FROM savings_goals')).toEqual({ n: 0 });
+    expect(await db.getFirstAsync('SELECT COUNT(*) AS n FROM goal_contributions')).toEqual({ n: 0 });
+    expect(await db.getAllAsync('PRAGMA index_info(idx_goal_contributions_goal)')).toEqual([
+      expect.objectContaining({ name: 'goal_id' }),
+      expect.objectContaining({ name: 'date' }),
+    ]);
+    await migrate(db); // chạy lại không lỗi, không đổi dữ liệu
+    expect(await db.getFirstAsync('SELECT COUNT(*) AS n FROM transactions')).toEqual({ n: 1 });
+  });
+
+  test('ràng buộc CHECK của savings_goals và goal_contributions', async () => {
+    await initStorage(db);
+    const insertGoal = (name: string, target: number, status = 'ACTIVE') =>
+      db.runAsync(
+        `INSERT INTO savings_goals (id, name, target_amount, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [`g-${name.length}-${target}-${status}`, name, target, status, STAMP, STAMP],
+      );
+    await insertGoal('Mua laptop', 10_000);
+    await insertGoal('Mua laptop', 999_999_999);
+    await expect(insertGoal('', 50_000)).rejects.toThrow();
+    await expect(insertGoal('x'.repeat(41), 50_000)).rejects.toThrow();
+    await expect(insertGoal('Quá nhỏ', 9_999)).rejects.toThrow();
+    await expect(insertGoal('Quá lớn', 1_000_000_000)).rejects.toThrow();
+    await expect(insertGoal('Sai trạng thái', 50_000, 'DONE')).rejects.toThrow();
+
+    const insertContribution = (amount: number, direction: string, note: string | null = null) =>
+      db.runAsync(
+        `INSERT INTO goal_contributions (id, goal_id, amount, date, direction, note, created_at)
+         VALUES (?, 'g', ?, '2026-12-01', ?, ?, ?)`,
+        [`c-${amount}-${direction}-${note?.length ?? 0}`, amount, direction, note, STAMP],
+      );
+    await insertContribution(1, 'DEPOSIT');
+    await insertContribution(999_999_999, 'WITHDRAW', 'x'.repeat(100));
+    await expect(insertContribution(0, 'DEPOSIT')).rejects.toThrow();
+    await expect(insertContribution(1_000_000_000, 'DEPOSIT')).rejects.toThrow();
+    await expect(insertContribution(5, 'REFUND')).rejects.toThrow();
+    await expect(insertContribution(5, 'DEPOSIT', 'x'.repeat(101))).rejects.toThrow();
+  });
+});
+
+describe('migration v6 → v7 (US22a + US22b)', () => {
+  async function rewindToV6(): Promise<void> {
     await migrate(db);
     await db.execAsync(`
       DROP TABLE transaction_splits;
@@ -335,12 +411,12 @@ describe('migration v5 → v6 (US22a + US22b)', () => {
       ALTER TABLE transactions DROP COLUMN exclude_from_report;
       ALTER TABLE transactions DROP COLUMN budget_month;
       ALTER TABLE transactions DROP COLUMN has_splits;
-      PRAGMA user_version = 5;
+      PRAGMA user_version = 6;
     `);
   }
 
-  test('DB v5 có dữ liệu → v6: giữ 100% dữ liệu, cột mới nhận mặc định, bảng chia rỗng', async () => {
-    await rewindToV5();
+  test('DB v6 có dữ liệu → v7: giữ 100% dữ liệu, cột mới nhận mặc định, bảng chia rỗng', async () => {
+    await rewindToV6();
     await db.runAsync(
       `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
        VALUES ('t1', 'EXPENSE', 35000, 'an_uong', 'phở', '2026-11-26', 'c1', 'u1', NULL)`,
@@ -349,14 +425,14 @@ describe('migration v5 → v6 (US22a + US22b)', () => {
 
     await migrate(db);
 
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 6 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
     expect(await db.getFirstAsync('SELECT * FROM transactions')).toEqual({
       ...before, exclude_from_report: 0, budget_month: null, has_splits: 0,
     });
     expect(await db.getAllAsync('SELECT * FROM transaction_splits')).toEqual([]);
 
-    await migrate(db); // chạy lại trên v6 không lỗi
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 6 });
+    await migrate(db); // chạy lại trên v7 không lỗi
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
   });
 
   test.each([
