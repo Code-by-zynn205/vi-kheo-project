@@ -119,7 +119,7 @@ export function canStepNextMonth(month: string, maxDate: string): boolean;
 
 #### B. `src/components/CalendarSheet.tsx` (mới)
 - Props: `visible: boolean`, `selectedDate: string`, `minDate: string`, `maxDate: string`, `onSelectDate: (date: string) => void`, `onClose: () => void`.
-- Dùng `Modal` (`transparent`, `animationType="slide"`, `onRequestClose={onClose}`) với nền mờ `colors.scrim` và sheet bo góc trên `radius.sheet`, 100% token `src/theme/`, 0 màu hex cứng, 0 emoji.
+- Dùng `Modal` (`transparent`, `animationType="slide"`, `onRequestClose={onClose}`) với nền mờ `colors.scrim` và sheet bo góc trên `radius.card`, 100% token `src/theme/`, 0 màu hex cứng, 0 emoji.
 - Thanh chọn tháng bên trong lịch: mũi tên tháng trước (`disabled={!canStepPrevMonth}`), nhãn `"Tháng mm/yyyy"` (`formatMonthYear`), mũi tên tháng sau (`disabled={!canStepNextMonth}`). Khi mở lịch (`visible` chuyển sang `true`), hiển thị đúng tháng của `selectedDate`.
 - Hàng tiêu đề 7 cột cố định theo BR-05: `T2`, `T3`, `T4`, `T5`, `T6`, `T7`, `CN`.
 - Lưới ngày từ `monthCalendarGrid(displayMonth, minDate, maxDate)`:
