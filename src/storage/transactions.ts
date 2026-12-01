@@ -224,8 +224,8 @@ function toTransaction(row: TransactionRow): Transaction {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at,
-    // US09a: chỉ ghi khi khác mặc định ('MANUAL' / null) để giao dịch thường giữ nguyên hình dạng cũ.
-    ...(row.source === 'RECURRING' ? { source: row.source } : {}),
+    // US09a + US15: chỉ ghi khi khác mặc định ('MANUAL' / null) để giao dịch thường giữ nguyên hình dạng cũ.
+    ...(row.source && row.source !== 'MANUAL' ? { source: row.source } : {}),
     ...(row.recurring_occurrence_id === null ? {} : { recurringOccurrenceId: row.recurring_occurrence_id }),
     // US22: chỉ ghi khi khác mặc định (false / null) để giao dịch thường giữ nguyên hình dạng cũ.
     ...(row.exclude_from_report === 1 ? { excludeFromReport: true } : {}),

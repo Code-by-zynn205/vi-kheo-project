@@ -20,7 +20,7 @@ const DENIED_HINT = 'Bạn có thể bật lại trong cài đặt điện tho�
 const SAVE_ERROR_TEXT = 'Chưa lưu được. Thử lại.';
 
 /**
- * SettingsScreen: mục "Nhắc nhở" (US05), "Về dữ liệu", "Khác" (5 dòng, US10 + US19 + US20) và dòng phiên bản.
+ * SettingsScreen: mục "Nhắc nhở" (US05), "Về dữ liệu", "Tiện ích mở rộng" (US15), "Khác" (5 dòng, US10 + US19 + US20) và dòng phiên bản.
  */
 export function SettingsScreen() {
   const router = useRouter();
@@ -192,6 +192,13 @@ export function SettingsScreen() {
           Về dữ liệu
         </Text>
         <Text style={styles.body}>Dữ liệu chỉ lưu trên điện thoại này. Gỡ app sẽ mất toàn bộ dữ liệu.</Text>
+
+        <Text style={[styles.caption, styles.otherTitle]} accessibilityRole="header">
+          Tiện ích mở rộng
+        </Text>
+        <View style={styles.card}>
+          <ListRow label="Chia tiền nhóm" onPress={() => router.push('/groups')} />
+        </View>
 
         <Text style={[styles.caption, styles.otherTitle]} accessibilityRole="header">
           Khác

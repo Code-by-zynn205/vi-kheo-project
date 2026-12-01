@@ -20,5 +20,11 @@ export async function deleteAllData(): Promise<void> {
     await db.runAsync('DELETE FROM recurring_rules');
     await db.runAsync('DELETE FROM goal_contributions');
     await db.runAsync('DELETE FROM savings_goals');
+    // US15: xoá cả dữ liệu chia tiền nhóm trong cùng một transaction.
+    await db.runAsync('DELETE FROM settlements');
+    await db.runAsync('DELETE FROM split_shares');
+    await db.runAsync('DELETE FROM split_expenses');
+    await db.runAsync('DELETE FROM split_members');
+    await db.runAsync('DELETE FROM split_groups');
   });
 }

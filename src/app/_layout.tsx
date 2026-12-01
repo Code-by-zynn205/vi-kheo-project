@@ -58,6 +58,10 @@ export default function RootLayout() {
         <Stack.Screen name="goals/index" />
         <Stack.Screen name="goals/form" />
         <Stack.Screen name="goals/[id]" />
+        <Stack.Screen name="groups/index" />
+        <Stack.Screen name="groups/form" />
+        <Stack.Screen name="groups/[id]" />
+        <Stack.Screen name="groups/settle" />
       </Stack>
     </BootstrapContext.Provider>
   );

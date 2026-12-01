@@ -42,7 +42,7 @@ export interface TransactionSplitInput {
   note?: string;
 }
 
-export type TransactionSource = 'MANUAL' | 'RECURRING';
+export type TransactionSource = 'MANUAL' | 'RECURRING' | 'SPLIT'; // US15: 'SPLIT' = phần của mình trong khoản chung (BR-84).
 
 export type BudgetSource = 'MANUAL' | 'COPIED_FROM_PREVIOUS';
 
@@ -163,6 +163,60 @@ export interface GoalContribution {
   date: string; // YYYY-MM-DD.
   direction: GoalContributionDirection;
   note?: string; // <= 100 ký tự.
+  createdAt: string;
+  deletedAt: string | null;
+}
+
+// US15 (E16, E17, E18): chia tiền nhóm phòng trọ. Chỉ lưu tên gọi, không thu SĐT/email.
+export type SplitGroupStatus = 'ACTIVE' | 'ARCHIVED';
+export type SplitMethod = 'EQUAL' | 'EXACT' | 'PERCENT';
+
+export interface SplitGroup {
+  id: string;
+  name: string; // 1..40 ký tự.
+  status: SplitGroupStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SplitMember {
+  id: string;
+  groupId: string;
+  displayName: string; // 1..30 ký tự (chỉ tên gọi, không thu SĐT/email).
+  isMe: boolean; // Đúng 1 thành viên isMe = true trong mỗi nhóm.
+  createdAt: string;
+}
+
+export interface SplitExpense {
+  id: string;
+  groupId: string;
+  payerMemberId: string;
+  amount: number; // Số nguyên VND, 1..99_999_999.
+  note?: string; // <= 100 ký tự.
+  categoryId: CategoryId; // Mặc định 'khac' hoặc danh mục chọn để ghi phần của mình.
+  splitMethod: SplitMethod;
+  date: string; // YYYY-MM-DD.
+  myTransactionId: string | null; // BR-84: id giao dịch cá nhân chỉ chứa phần của mình (nếu bật).
+  createdAt: string;
+  deletedAt: string | null;
+}
+
+export interface SplitShare {
+  id: string;
+  expenseId: string;
+  memberId: string;
+  shareAmount: number; // Số nguyên VND >= 0; tổng các share = expense.amount.
+  percent?: number | null; // Dùng khi splitMethod === 'PERCENT'.
+}
+
+export interface Settlement {
+  id: string;
+  groupId: string;
+  fromMemberId: string;
+  toMemberId: string;
+  amount: number; // Số nguyên VND > 0.
+  date: string; // YYYY-MM-DD.
+  note?: string;
   createdAt: string;
   deletedAt: string | null;
 }
