@@ -1,4 +1,5 @@
 import { randomUUID } from 'expo-crypto';
+import { stripVietnameseDiacritics, MAX_TAGS_PER_TRANSACTION } from '@/logic/tagSearch';
 import { upgradeBackupPayload, type BackupData, type BackupPayload } from '@/logic/backup';
 import type {
   BackupKind,
@@ -8,8 +9,11 @@ import type {
   RecurringOccurrence,
   RecurringRule,
   Settings,
+  Tag,
+  TagColorKey,
   Transaction,
   TransactionSource,
+  TransactionTagLink,
   TransactionType,
   WeekStartsOn,
 } from '@/types';
@@ -54,6 +58,14 @@ interface SettingsRow {
   week_starts_on: WeekStartsOn;
   onboarding_done_at: string | null;
   reminder_invite_shown_at: string | null;
+}
+
+interface TagRow {
+  id: string;
+  name: string;
+  normalized_name: string;
+  color: TagColorKey;
+  created_at: string;
 }
 
 interface BackupRecordRow {
@@ -113,6 +125,12 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
   const occurrenceRows = await db.getAllAsync<OccurrenceRow>(
     `SELECT ${RECURRING_OCCURRENCE_COLUMNS} FROM recurring_occurrences ORDER BY due_date ASC, id ASC`,
   );
+  const tagRows = await db.getAllAsync<TagRow>(
+    'SELECT id, name, normalized_name, color, created_at FROM tags ORDER BY created_at ASC, id ASC',
+  );
+  const linkRows = await db.getAllAsync<{ transaction_id: string; tag_id: string }>(
+    'SELECT transaction_id, tag_id FROM transaction_tags ORDER BY transaction_id ASC, tag_id ASC',
+  );
   const settingsRow = await db.getFirstAsync<SettingsRow>(
     `SELECT reminder_enabled, reminder_time, week_starts_on, onboarding_done_at, reminder_invite_shown_at
      FROM settings WHERE id = 1`,
@@ -150,6 +168,18 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
     })),
     settings,
     appMeta: { firstOpenDate: meta?.first_open_date ?? toLocalDate(now) },
+    tags: tagRows.map(
+      (row): Tag => ({
+        id: row.id,
+        name: row.name,
+        normalizedName: row.normalized_name,
+        color: row.color,
+        createdAt: row.created_at,
+      }),
+    ),
+    transactionTags: linkRows.map(
+      (row): TransactionTagLink => ({ transactionId: row.transaction_id, tagId: row.tag_id }),
+    ),
     // US09a: chỉ xuất khi có dữ liệu, để file của người chưa dùng định kỳ giữ nguyên hình dạng cũ.
     ...(ruleRows.length > 0 ? { recurringRules: ruleRows.map(toRule) } : {}),
     ...(occurrenceRows.length > 0 ? { recurringOccurrences: occurrenceRows.map(toOccurrence) } : {}),
@@ -171,6 +201,63 @@ async function insertRecord(db: SqlDb, record: BackupRecord): Promise<void> {
      VALUES (?, ?, ?, ?, ?, ?)`,
     [record.id, record.kind, record.createdAt, record.schemaVersion, record.recordCount, record.checksum],
   );
+}
+
+/**
+ * US24: khôi phục nhãn và liên kết. Nhãn trùng `normalized_name` với nhãn trên máy dùng lại nhãn trên máy (đổi id liên kết).
+ * Liên kết của khoản vừa được ghi từ file thì thay hoàn toàn theo file; khoản giữ bản trên máy (mới hơn) giữ nhãn cũ.
+ */
+async function restoreTags(
+  db: SqlDb,
+  tags: readonly Tag[],
+  links: readonly TransactionTagLink[] | undefined,
+  writtenTransactionIds: ReadonlySet<string>,
+): Promise<void> {
+  const tagIdMap = new Map<string, string>();
+  for (const tag of tags) {
+    const normalizedName = stripVietnameseDiacritics(tag.name);
+    const byId = await db.getFirstAsync<{ id: string }>('SELECT id FROM tags WHERE id = ?', [tag.id]);
+    if (byId) {
+      tagIdMap.set(tag.id, byId.id);
+      continue;
+    }
+    const byName = await db.getFirstAsync<{ id: string }>('SELECT id FROM tags WHERE normalized_name = ?', [
+      normalizedName,
+    ]);
+    if (byName) {
+      tagIdMap.set(tag.id, byName.id);
+      continue;
+    }
+    await db.runAsync('INSERT INTO tags (id, name, normalized_name, color, created_at) VALUES (?, ?, ?, ?, ?)', [
+      tag.id,
+      tag.name,
+      normalizedName,
+      tag.color,
+      tag.createdAt,
+    ]);
+    tagIdMap.set(tag.id, tag.id);
+  }
+
+  if (links === undefined) return;
+  const wanted = new Map<string, string[]>();
+  for (const link of links) {
+    if (!writtenTransactionIds.has(link.transactionId)) continue;
+    const tagId = tagIdMap.get(link.tagId) ?? (await tagExists(db, link.tagId) ? link.tagId : null);
+    if (!tagId) continue;
+    const list = wanted.get(link.transactionId) ?? [];
+    if (!list.includes(tagId) && list.length < MAX_TAGS_PER_TRANSACTION) list.push(tagId);
+    wanted.set(link.transactionId, list);
+  }
+  for (const transactionId of writtenTransactionIds) {
+    await db.runAsync('DELETE FROM transaction_tags WHERE transaction_id = ?', [transactionId]);
+    for (const tagId of wanted.get(transactionId) ?? []) {
+      await db.runAsync('INSERT INTO transaction_tags (transaction_id, tag_id) VALUES (?, ?)', [transactionId, tagId]);
+    }
+  }
+}
+
+async function tagExists(db: SqlDb, id: string): Promise<boolean> {
+  return (await db.getFirstAsync<{ id: string }>('SELECT id FROM tags WHERE id = ?', [id])) !== null;
 }
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -263,13 +350,14 @@ export async function importSnapshotAtomic(
   if (payload.schemaVersion > currentSchemaVersion) throw new Error('ERR_IMPORT_NEWER_SCHEMA');
   const upgraded =
     payload.schemaVersion < currentSchemaVersion ? upgradeBackupPayload(payload, currentSchemaVersion) : payload;
-  const { transactions, monthlyBudgets, settings, appMeta } = upgraded.data;
+  const { transactions, monthlyBudgets, settings, appMeta, tags, transactionTags } = upgraded.data;
   const recurringRules = upgraded.data.recurringRules ?? [];
   const recurringOccurrences = upgraded.data.recurringOccurrences ?? [];
 
   const db = getDb();
   let importedTransactions = 0;
   let importedBudgets = 0;
+  const writtenTransactionIds = new Set<string>();
   const totalProcessed =
     transactions.length + monthlyBudgets.length + recurringRules.length + recurringOccurrences.length;
 
@@ -300,6 +388,7 @@ export async function importSnapshotAtomic(
           [t.id, ...values],
         );
         importedTransactions += 1;
+        writtenTransactionIds.add(t.id);
       } else if (isNewer(t.updatedAt, existing.updated_at)) {
         await db.runAsync(
           `UPDATE transactions SET type = ?, amount = ?, category_id = ?, note = ?, date = ?,
@@ -307,6 +396,7 @@ export async function importSnapshotAtomic(
           [...values, t.id],
         );
         importedTransactions += 1;
+        writtenTransactionIds.add(t.id);
       }
     }
 
@@ -332,6 +422,10 @@ export async function importSnapshotAtomic(
       }
     }
 
+    // File cũ (<= v4) không có hai mảng này: giữ nguyên nhãn trên máy.
+    if (tags !== undefined || transactionTags !== undefined) {
+      await restoreTags(db, tags ?? [], transactionTags, writtenTransactionIds);
+    }
     for (const rule of recurringRules) await importRule(db, rule);
     for (const occ of recurringOccurrences) await importOccurrence(db, occ);
 

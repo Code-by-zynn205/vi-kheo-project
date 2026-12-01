@@ -10,6 +10,7 @@ import { NumericKeypad } from '@/components/NumericKeypad';
 import { QuickCategoryChip } from '@/components/QuickCategoryChip';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { Snackbar } from '@/components/Snackbar';
+import { TagPickerButton, TagPickerSheet } from '@/components/TagPickerSheet';
 import { TopBar } from '@/components/TopBar';
 import { applyAmountKey, canSaveAmount, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
 import { DEFAULT_EXPENSE_CATEGORY } from '@/logic/categories';
@@ -18,6 +19,7 @@ import { shouldInviteReminder } from '@/logic/reminderSchedule';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { syncReminders } from '@/reminder/scheduler';
 import { getSettings, updateSettings } from '@/storage/settings';
+import { setTransactionTags } from '@/storage/tags';
 import { countAllTransactions, saveTransaction } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
@@ -50,6 +52,9 @@ export function AddExpenseScreen() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [noteFocused, setNoteFocused] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // US24: nhãn gắn cho khoản đang nhập (không bắt buộc).
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [tagPickerOpen, setTagPickerOpen] = useState(false);
 
   // Khoá đồng bộ chống bấm Lưu hai lần trước khi state kịp cập nhật (EC-11).
   const savingRef = useRef(false);
@@ -126,6 +131,15 @@ export function AddExpenseScreen() {
         new Date(),
       );
       await saveTransaction(transaction);
+
+      // Nhãn (US24) là best-effort: khoản đã lưu thì lỗi gắn nhãn không được làm hỏng luồng lưu.
+      if (selectedTagIds.length > 0) {
+        try {
+          await setTransactionTags(transaction.id, selectedTagIds);
+        } catch {
+          // Bỏ qua: khoản vẫn được lưu, chỉ thiếu nhãn.
+        }
+      }
     } catch {
       // Giữ nguyên sheet và số đã nhập, mở khoá nút để thử lại (AC13).
       savingRef.current = false;
@@ -196,6 +210,7 @@ export function AddExpenseScreen() {
           onFocus={() => setNoteFocused(true)}
           onBlur={() => setNoteFocused(false)}
         />
+        <TagPickerButton count={selectedTagIds.length} onPress={() => setTagPickerOpen(true)} disabled={saving} />
       </ScrollView>
 
       <View style={styles.footer}>
@@ -216,6 +231,16 @@ export function AddExpenseScreen() {
         onDismiss={() => setSaveFailed(false)}
         placement="top"
         offset={64}
+      />
+
+      <TagPickerSheet
+        visible={tagPickerOpen}
+        selectedIds={selectedTagIds}
+        onDone={(ids) => {
+          setSelectedTagIds(ids);
+          setTagPickerOpen(false);
+        }}
+        onClose={() => setTagPickerOpen(false)}
       />
 
       <ConfirmDialog

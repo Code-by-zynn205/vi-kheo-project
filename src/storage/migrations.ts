@@ -102,7 +102,27 @@ const migrateV3ToV4 = `
   PRAGMA user_version = 4;
 `;
 
-export const CURRENT_SCHEMA_VERSION = 4;
+// US24 (E08): nhãn và liên kết giao dịch–nhãn. Chỉ thêm bảng/chỉ mục, giữ nguyên dữ liệu v1–v4.
+const migrateV4ToV5 = `
+  CREATE TABLE IF NOT EXISTS tags (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 20),
+    normalized_name TEXT NOT NULL UNIQUE,
+    color TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS transaction_tags (
+    transaction_id TEXT NOT NULL,
+    tag_id TEXT NOT NULL,
+    PRIMARY KEY (transaction_id, tag_id)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_transaction_tags_tag ON transaction_tags(tag_id);
+  PRAGMA user_version = 5;
+`;
+
+export const CURRENT_SCHEMA_VERSION = 5;
 
 const pendingMigrations = new WeakMap<SqlDb, Promise<void>>();
 
@@ -126,7 +146,11 @@ export function migrate(db: SqlDb): Promise<void> {
       await db.execAsync(migrateV2ToV3);
       current = 3;
     }
-    if (current === 3) await db.execAsync(migrateV3ToV4);
+    if (current === 3) {
+      await db.execAsync(migrateV3ToV4);
+      current = 4;
+    }
+    if (current === 4) await db.execAsync(migrateV4ToV5);
   }).finally(() => pendingMigrations.delete(db));
 
   pendingMigrations.set(db, migration);

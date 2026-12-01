@@ -17,6 +17,7 @@ import { initStorage } from '@/storage/db';
 import { CURRENT_SCHEMA_VERSION, migrate } from '@/storage/migrations';
 import { deleteAllData } from '@/storage/reset';
 import { getSettings, updateSettings } from '@/storage/settings';
+import { createTag, getTransactionTags, listTags, setTransactionTags } from '@/storage/tags';
 import { getTransaction, saveTransaction } from '@/storage/transactions';
 import { getBudget, setBudget } from '@/storage/budgets';
 import type { MonthlyBudget, Transaction } from '@/types';
@@ -416,7 +417,7 @@ describe('migration v1 → v2 → v3 giữ dữ liệu', () => {
     appMeta: await target.getAllAsync('SELECT * FROM app_meta'),
   });
 
-  test('v1 → v3: dữ liệu v1 còn nguyên, có backup_records rỗng, export/import chạy được', async () => {
+  test('v1 → v4: dữ liệu v1 còn nguyên, có backup_records rỗng, export/import chạy được', async () => {
     const legacy = await freshDb();
     await seedV1(legacy);
     await legacy.execAsync('PRAGMA user_version = 1');
@@ -425,7 +426,7 @@ describe('migration v1 → v2 → v3 giữ dữ liệu', () => {
     await migrate(legacy);
     await initStorage(legacy);
 
-    expect(await legacy.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
+    expect(await legacy.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
     expect(await snapshot(legacy)).toEqual(before);
     expect(await legacy.getFirstAsync('SELECT * FROM settings')).toEqual({
       id: 1, reminder_enabled: 1, reminder_time: '20:30', week_starts_on: 'MONDAY',
@@ -434,11 +435,11 @@ describe('migration v1 → v2 → v3 giữ dữ liệu', () => {
     expect(await legacy.getAllAsync('SELECT * FROM backup_records')).toEqual([]);
 
     const exported = await exportSnapshot(NOW);
-    expect(exported.schemaVersion).toBe(4);
+    expect(exported.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(exported.data.transactions.map((t) => t.id)).toEqual(['b', 'a']);
   });
 
-  test('v2 → v3: dữ liệu v2 còn nguyên', async () => {
+  test('v2 → v4: dữ liệu v2 còn nguyên', async () => {
     const legacy = await freshDb();
     await seedV1(legacy);
     await legacy.execAsync('ALTER TABLE settings ADD COLUMN reminder_invite_shown_at TEXT; PRAGMA user_version = 2;');
@@ -447,11 +448,178 @@ describe('migration v1 → v2 → v3 giữ dữ liệu', () => {
 
     await migrate(legacy);
 
-    expect(await legacy.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
+    expect(await legacy.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
     expect(await snapshot(legacy)).toEqual(before);
     expect(await legacy.getFirstAsync('SELECT reminder_invite_shown_at FROM settings')).toEqual({ reminder_invite_shown_at: MID });
 
     await migrate(legacy); // chạy lại không đổi
     expect(await snapshot(legacy)).toEqual(before);
+  });
+});
+
+describe('US24: nhãn trong sao lưu (tương thích ngược)', () => {
+  const tagA = { id: 'g1', name: 'Đồ Án', normalizedName: 'do an', color: 'primary' as const, createdAt: OLD };
+  const tagB = { id: 'g2', name: 'cuoi-tuan', normalizedName: 'cuoi-tuan', color: 'khac' as const, createdAt: MID };
+
+  function baseData(extra: Partial<BackupData> = {}): BackupData {
+    return {
+      transactions: [tx('t1', { note: 'phở' }), tx('t2')],
+      monthlyBudgets: [],
+      settings: {
+        reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY',
+        onboardingDoneAt: null, reminderInviteShownAt: null,
+      },
+      appMeta: { firstOpenDate: '2026-11-01' },
+      ...extra,
+    };
+  }
+
+  test('file cũ (<= v3) không có tags/transactionTags: parse và import thành công, nhãn trên máy giữ nguyên', async () => {
+    await createTag('giu-lai', { newId: () => 'local' });
+    await saveTransaction(tx('t1', { updatedAt: OLD }));
+    await setTransactionTags('t1', ['local']);
+
+    const old = toPayload(baseData({ transactions: [tx('t1', { updatedAt: NEW }), tx('t2')] }), 3);
+    expect(serializeBackupData(old.data)).not.toContain('tags');
+    const parsed = parseBackupJson(JSON.stringify(old), CURRENT_SCHEMA_VERSION, verify);
+    if (!parsed.ok) throw new Error(`parse lỗi: ${parsed.code}`);
+
+    const summary = await importSnapshotAtomic(parsed.payload, CURRENT_SCHEMA_VERSION, NOW, () => 'rec-old');
+    expect(summary).toEqual({ importedTransactions: 2, importedBudgets: 0, totalProcessed: 2 });
+    expect((await getTransactionTags('t1')).map((t) => t.id)).toEqual(['local']);
+    expect((await listTags()).map((t) => t.id)).toEqual(['local']);
+  });
+
+  test('khoá dữ liệu của file cũ không đổi (checksum cũ vẫn hợp lệ) khi không có hai mảng US24', () => {
+    expect(Object.keys(JSON.parse(serializeBackupData(baseData())))).toEqual([
+      'transactions', 'monthlyBudgets', 'settings', 'appMeta',
+    ]);
+  });
+
+  test('exportSnapshot xuất tags và transactionTags (mảng rỗng khi chưa có), parse + checksum hợp lệ', async () => {
+    const empty = await exportSnapshot(NOW);
+    expect(empty.data.tags).toEqual([]);
+    expect(empty.data.transactionTags).toEqual([]);
+
+    await saveTransaction(tx('t1'));
+    await createTag('Đồ Án', { now: new Date(OLD), newId: () => 'g1' });
+    await createTag('#cuoi-tuan', { now: new Date(MID), newId: () => 'g2', color: 'khac' });
+    await setTransactionTags('t1', ['g2', 'g1']);
+
+    const snapshot = await exportSnapshot(NOW);
+    expect(snapshot.data.tags).toEqual([tagA, tagB]);
+    expect(snapshot.data.transactionTags).toEqual([
+      { transactionId: 't1', tagId: 'g1' },
+      { transactionId: 't1', tagId: 'g2' },
+    ]);
+    const raw = JSON.stringify(toPayload(snapshot.data, snapshot.schemaVersion));
+    expect(parseBackupJson(raw, CURRENT_SCHEMA_VERSION, verify).ok).toBe(true);
+  });
+
+  test('xuất rồi khôi phục lên DB trống: nhãn và liên kết khớp 100%', async () => {
+    await saveTransaction(tx('t1'));
+    await createTag('Đồ Án', { now: new Date(OLD), newId: () => 'g1' });
+    await createTag('cuoi-tuan', { now: new Date(MID), newId: () => 'g2', color: 'khac' });
+    await setTransactionTags('t1', ['g1', 'g2']);
+    const snapshot = await exportSnapshot(NOW);
+    const raw = JSON.stringify(toPayload(snapshot.data, snapshot.schemaVersion));
+    const parsed = parseBackupJson(raw, CURRENT_SCHEMA_VERSION, verify);
+    if (!parsed.ok) throw new Error('parse lỗi');
+    const sourceTags = await db.getAllAsync('SELECT * FROM tags ORDER BY id');
+    const sourceLinks = await db.getAllAsync('SELECT * FROM transaction_tags ORDER BY tag_id');
+
+    const target = await freshDb();
+    await initStorage(target);
+    await importSnapshotAtomic(parsed.payload, CURRENT_SCHEMA_VERSION, NOW, () => 'rec-1');
+
+    expect(await target.getAllAsync('SELECT * FROM tags ORDER BY id')).toEqual(sourceTags);
+    expect(await target.getAllAsync('SELECT * FROM transaction_tags ORDER BY tag_id')).toEqual(sourceLinks);
+  });
+
+  test('nhãn trùng normalized_name với nhãn trên máy dùng lại nhãn trên máy, liên kết trỏ về id máy', async () => {
+    await createTag('do an', { now: new Date(OLD), newId: () => 'local-doan' });
+    const data = baseData({ tags: [tagA], transactionTags: [{ transactionId: 't1', tagId: 'g1' }] });
+    await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW, () => 'rec-dup');
+
+    expect((await listTags()).map((t) => t.id)).toEqual(['local-doan']);
+    expect((await getTransactionTags('t1')).map((t) => t.id)).toEqual(['local-doan']);
+  });
+
+  test('khoản giữ bản trên máy (mới hơn) không bị đổi nhãn; khoản được ghi từ file thì thay nhãn theo file', async () => {
+    await saveTransaction(tx('t1', { updatedAt: NEW }));
+    await saveTransaction(tx('t2', { updatedAt: OLD }));
+    await createTag('may', { now: new Date(OLD), newId: () => 'local' });
+    await setTransactionTags('t1', ['local']);
+    await setTransactionTags('t2', ['local']);
+
+    const data = baseData({
+      transactions: [tx('t1', { updatedAt: MID }), tx('t2', { updatedAt: NEW })],
+      tags: [tagB],
+      transactionTags: [{ transactionId: 't1', tagId: 'g2' }, { transactionId: 't2', tagId: 'g2' }],
+    });
+    await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW, () => 'rec-merge');
+
+    expect((await getTransactionTags('t1')).map((t) => t.id)).toEqual(['local']);
+    expect((await getTransactionTags('t2')).map((t) => t.id)).toEqual(['g2']);
+  });
+
+  test('file có tags nhưng không có transactionTags: không đụng liên kết trên máy', async () => {
+    await saveTransaction(tx('t1', { updatedAt: OLD }));
+    await createTag('may', { now: new Date(OLD), newId: () => 'local' });
+    await setTransactionTags('t1', ['local']);
+
+    const data = baseData({ transactions: [tx('t1', { updatedAt: NEW })], tags: [tagA] });
+    await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW, () => 'rec-partial');
+
+    expect((await getTransactionTags('t1')).map((t) => t.id)).toEqual(['local']);
+    expect((await listTags()).map((t) => t.id).sort()).toEqual(['g1', 'local']);
+  });
+
+  test('liên kết trỏ tới nhãn không tồn tại bị bỏ qua; mỗi khoản tối đa 5 nhãn', async () => {
+    const many = ['a', 'b', 'c', 'd', 'e', 'f'].map((n, i) => ({
+      id: `m${i}`, name: n, normalizedName: n, color: 'primary' as const, createdAt: OLD,
+    }));
+    const data = baseData({
+      tags: many,
+      transactionTags: [
+        { transactionId: 't1', tagId: 'ghost' },
+        ...many.map((m) => ({ transactionId: 't2', tagId: m.id })),
+      ],
+    });
+    await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW, () => 'rec-cap');
+
+    expect(await getTransactionTags('t1')).toEqual([]);
+    expect(await getTransactionTags('t2')).toHaveLength(5);
+  });
+
+  test('lỗi giữa chừng khi khôi phục nhãn: rollback toàn bộ', async () => {
+    await createTag('may', { now: new Date(OLD), newId: () => 'local' });
+    const before = await tableDump(db);
+    const beforeTags = await db.getAllAsync('SELECT * FROM tags');
+    await db.execAsync(`
+      CREATE TRIGGER fail_tag BEFORE INSERT ON tags WHEN NEW.id = 'g2'
+      BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;
+    `);
+    const data = baseData({ tags: [tagA, tagB], transactionTags: [{ transactionId: 't1', tagId: 'g1' }] });
+
+    await expect(importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW)).rejects.toThrow('simulated failure');
+    expect(await tableDump(db)).toEqual(before);
+    expect(await db.getAllAsync('SELECT * FROM tags')).toEqual(beforeTags);
+    expect(await db.getAllAsync('SELECT * FROM transaction_tags')).toEqual([]);
+  });
+
+  test.each([
+    ['tags không phải mảng', { tags: 'x' }],
+    ['nhãn tên rỗng', { tags: [{ ...tagA, name: '' }] }],
+    ['nhãn tên dài hơn 20 ký tự', { tags: [{ ...tagA, name: 'a'.repeat(21) }] }],
+    ['nhãn màu không hợp lệ', { tags: [{ ...tagA, color: '#ff0000' }] }],
+    ['nhãn thiếu id', { tags: [{ ...tagA, id: '' }] }],
+    ['transactionTags không phải mảng', { transactionTags: {} }],
+    ['liên kết thiếu tagId', { transactionTags: [{ transactionId: 't1' }] }],
+  ])('parseBackupJson từ chối file có %s', (_name, extra) => {
+    const file = { ...toPayload(baseData()), data: { ...baseData(), ...extra } };
+    expect(parseBackupJson(JSON.stringify(file), CURRENT_SCHEMA_VERSION)).toEqual({
+      ok: false, code: 'ERR_IMPORT_INVALID_FILE',
+    });
   });
 });

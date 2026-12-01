@@ -19,12 +19,14 @@ import { NoteInput } from '@/components/NoteInput';
 import { NumericKeypad } from '@/components/NumericKeypad';
 import { QuickCategoryChip } from '@/components/QuickCategoryChip';
 import { Snackbar } from '@/components/Snackbar';
+import { TagPickerButton, TagPickerSheet } from '@/components/TagPickerSheet';
 import { TopBar } from '@/components/TopBar';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { applyAmountKey, canSaveAmount, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
 import { DEFAULT_EXPENSE_CATEGORY } from '@/logic/categories';
 import { isEdited } from '@/logic/editForm';
 import { syncReminders } from '@/reminder/scheduler';
+import { getTransactionTags, setTransactionTags } from '@/storage/tags';
 import { deleteTransaction, getTransaction, updateTransaction } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
@@ -37,6 +39,11 @@ const AMOUNT_ERROR_MS = 3000;
 const AMOUNT_ERROR_TEXT = `Số tiền tối đa ${formatMoney(MAX_AMOUNT)}`;
 const SAVE_ERROR_TEXT = 'Chưa lưu được. Thử lại.';
 const DELETE_ERROR_TEXT = 'Chưa xoá được. Thử lại.';
+
+/** So sánh hai danh sách id nhãn không phụ thuộc thứ tự. */
+function sameTagIds(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id) => b.includes(id));
+}
 
 type ReturnPath = '/' | '/history' | 'back';
 
@@ -122,6 +129,10 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [noteFocused, setNoteFocused] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // US24: nhãn hiện có đọc best-effort khi mở. Chưa đọc xong (hoặc đọc lỗi) thì khoá nút "Gắn nhãn" để không ghi đè nhãn cũ.
+  const [originalTagIds, setOriginalTagIds] = useState<string[] | null>(null);
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [tagPickerOpen, setTagPickerOpen] = useState(false);
 
   // Khoá đồng bộ chống bấm đúp Lưu / Xoá trước khi state kịp cập nhật.
   const busyRef = useRef(false);
@@ -133,6 +144,24 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
   useEffect(() => () => clearTimeout(amountErrorTimer.current), []);
 
   useEffect(() => {
+    let cancelled = false;
+    getTransactionTags(tx.id).then(
+      (tags) => {
+        if (cancelled) return;
+        const ids = tags.map((tag) => tag.id);
+        setOriginalTagIds(ids);
+        setSelectedTagIds(ids);
+      },
+      () => {
+        // Best-effort: không đọc được nhãn thì vẫn sửa được phần còn lại, chỉ khoá việc gắn nhãn.
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [tx.id]);
+
+  useEffect(() => {
     if (typeof findNodeHandle !== 'function' || typeof AccessibilityInfo?.setAccessibilityFocus !== 'function') return;
     const node = amountRef.current ? findNodeHandle(amountRef.current) : null;
     if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
@@ -140,10 +169,12 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
 
   // Review Focus #5: sửa rồi hoàn về giá trị gốc thì không còn là "đã sửa".
   const draftCategory: CategoryId | null = isExpense ? categoryId : null;
-  const dirty = isEdited(
+  const contentEdited = isEdited(
     { amount: tx.amount, categoryId: originalCategory, note: tx.note },
     { amount, categoryId: draftCategory, note },
   );
+  const tagsChanged = originalTagIds !== null && !sameTagIds(originalTagIds, selectedTagIds);
+  const dirty = contentEdited || tagsChanged;
 
   const showFailure = (message: string) => {
     failureCount.current += 1;
@@ -197,7 +228,8 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
     setFailure(null);
 
     try {
-      await updateTransaction({ ...tx, amount, categoryId: draftCategory, note });
+      if (contentEdited) await updateTransaction({ ...tx, amount, categoryId: draftCategory, note });
+      if (tagsChanged) await setTransactionTags(tx.id, selectedTagIds);
     } catch {
       // Giữ nguyên bản nháp đang sửa, mở khoá để thử lại.
       busyRef.current = false;
@@ -271,6 +303,11 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
           onFocus={() => setNoteFocused(true)}
           onBlur={() => setNoteFocused(false)}
         />
+        <TagPickerButton
+          count={selectedTagIds.length}
+          onPress={() => setTagPickerOpen(true)}
+          disabled={busy || originalTagIds === null}
+        />
       </ScrollView>
 
       <View style={styles.footer}>
@@ -297,6 +334,16 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
         onDismiss={() => setFailure(null)}
         placement="top"
         offset={64}
+      />
+
+      <TagPickerSheet
+        visible={tagPickerOpen}
+        selectedIds={selectedTagIds}
+        onDone={(ids) => {
+          setSelectedTagIds(ids);
+          setTagPickerOpen(false);
+        }}
+        onClose={() => setTagPickerOpen(false)}
       />
 
       <ConfirmDialog

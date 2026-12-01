@@ -14,12 +14,12 @@ beforeEach(async () => {
 
 afterEach(() => db.close());
 
-test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 4', async () => {
+test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 5', async () => {
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 0 });
   await initStorage(db);
   expect(getDb()).toBe(db);
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
-  expect(CURRENT_SCHEMA_VERSION).toBe(4);
+  expect(CURRENT_SCHEMA_VERSION).toBe(5);
   expect(await db.getAllAsync(
     "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
   )).toEqual([
@@ -29,10 +29,15 @@ test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version 
     { name: 'recurring_occurrences' },
     { name: 'recurring_rules' },
     { name: 'settings' },
+    { name: 'tags' },
+    { name: 'transaction_tags' },
     { name: 'transactions' },
   ]);
   expect(await db.getAllAsync('PRAGMA index_info(idx_transactions_date)')).toEqual([
     expect.objectContaining({ name: 'date' }),
+  ]);
+  expect(await db.getAllAsync('PRAGMA index_info(idx_transaction_tags_tag)')).toEqual([
+    expect.objectContaining({ name: 'tag_id' }),
   ]);
 });
 
@@ -43,10 +48,10 @@ test('migration chạy lại và gọi đồng thời giữ nguyên dữ liệu 
   expect(await db.getFirstAsync('SELECT * FROM app_meta')).toEqual({
     id: 1, install_id: 'install-1', first_open_date: '2026-11-26',
   });
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 5 });
 });
 
-test('migration v2/v3/v4: DB v1 có dữ liệu được nâng lên v4, giữ nguyên 100% dữ liệu và thêm cột mời nhắc', async () => {
+test('migration v2/v3/v4/v5: DB v1 có dữ liệu được nâng lên v5, giữ nguyên 100% dữ liệu và thêm cột mời nhắc', async () => {
   // Dựng DB đúng schema v1 (chưa có reminder_invite_shown_at) kèm dữ liệu thật.
   await db.execAsync(`
     CREATE TABLE transactions (
@@ -95,10 +100,10 @@ test('migration v2/v3/v4: DB v1 có dữ liệu được nâng lên v4, giữ ng
 
   await migrate(db);
 
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 5 });
   expect(await snapshot()).toEqual(before);
   expect(await db.getAllAsync('SELECT * FROM backup_records')).toEqual([]);
-  // v4: dữ liệu cũ nhận mặc định tương thích ngược; bảng định kỳ rỗng.
+  // v4/v5: dữ liệu cũ nhận mặc định tương thích ngược; bảng định kỳ và nhãn rỗng.
   expect(await db.getAllAsync('SELECT id, source, recurring_occurrence_id FROM transactions ORDER BY id')).toEqual([
     { id: 't1', source: 'MANUAL', recurring_occurrence_id: null },
     { id: 't2', source: 'MANUAL', recurring_occurrence_id: null },
@@ -106,6 +111,8 @@ test('migration v2/v3/v4: DB v1 có dữ liệu được nâng lên v4, giữ ng
   expect(await db.getFirstAsync('SELECT reserve_fixed_costs FROM monthly_budgets')).toEqual({ reserve_fixed_costs: 0 });
   expect(await db.getAllAsync('SELECT * FROM recurring_rules')).toEqual([]);
   expect(await db.getAllAsync('SELECT * FROM recurring_occurrences')).toEqual([]);
+  expect(await db.getAllAsync('SELECT * FROM tags')).toEqual([]);
+  expect(await db.getAllAsync('SELECT * FROM transaction_tags')).toEqual([]);
   expect(await db.getFirstAsync('SELECT * FROM settings')).toEqual({
     id: 1, reminder_enabled: 1, reminder_time: '20:30', week_starts_on: 'MONDAY',
     onboarding_done_at: '2026-11-20T01:00:00.000Z', reminder_invite_shown_at: null,
@@ -114,9 +121,9 @@ test('migration v2/v3/v4: DB v1 có dữ liệu được nâng lên v4, giữ ng
     expect.objectContaining({ name: 'date' }),
   ]);
 
-  // Chạy lại trên DB đã v4 không lỗi (ALTER/CREATE không chạy lần hai) và không đổi dữ liệu.
+  // Chạy lại trên DB đã v5 không lỗi (ALTER/CREATE không chạy lần hai) và không đổi dữ liệu.
   await migrate(db);
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 5 });
   expect(await snapshot()).toEqual(before);
 });
 
@@ -184,7 +191,46 @@ test.each([
   await expect(db.runAsync(source, params)).rejects.toThrow('CHECK constraint failed');
 });
 
-describe('migration v3 → v4 (US09a + US09b)', () => {
+test('US24: DB v4 có dữ liệu được nâng lên v5, thêm tags/transaction_tags rỗng và giữ nguyên dữ liệu cũ', async () => {
+  await migrate(db);
+  await db.execAsync('DROP TABLE tags; DROP TABLE transaction_tags; PRAGMA user_version = 4;');
+  await db.runAsync(
+    `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+    ['t1', 'EXPENSE', 35000, 'an_uong', 'phở', '2026-11-26', 'c1', 'u1'],
+  );
+  const before = await db.getAllAsync('SELECT * FROM transactions');
+
+  await migrate(db);
+
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 5 });
+  expect(await db.getAllAsync('SELECT * FROM transactions')).toEqual(before);
+  expect(await db.getAllAsync('SELECT * FROM tags')).toEqual([]);
+  expect(await db.getAllAsync('SELECT * FROM transaction_tags')).toEqual([]);
+
+  await migrate(db); // chạy lại trên v5 không lỗi
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 5 });
+});
+
+test.each([
+  ['tên nhãn rỗng', 'INSERT INTO tags VALUES (?, ?, ?, ?, ?)', ['g1', '', 'x', 'primary', 'c']],
+  ['tên nhãn dài hơn 20 ký tự', 'INSERT INTO tags VALUES (?, ?, ?, ?, ?)', ['g1', 'a'.repeat(21), 'x', 'primary', 'c']],
+] as const)('US24: SQLite từ chối %s bằng CHECK', async (_name, source, params) => {
+  await migrate(db);
+  await expect(db.runAsync(source, params)).rejects.toThrow('CHECK constraint failed');
+});
+
+test('US24: normalized_name UNIQUE và PRIMARY KEY (transaction_id, tag_id) chặn trùng', async () => {
+  await migrate(db);
+  await db.runAsync('INSERT INTO tags VALUES (?, ?, ?, ?, ?)', ['g1', 'Đồ Án', 'do an', 'primary', 'c']);
+  await expect(db.runAsync('INSERT INTO tags VALUES (?, ?, ?, ?, ?)', ['g2', 'do an', 'do an', 'khac', 'c']))
+    .rejects.toThrow('UNIQUE constraint failed');
+  await db.runAsync('INSERT INTO transaction_tags VALUES (?, ?)', ['t1', 'g1']);
+  await expect(db.runAsync('INSERT INTO transaction_tags VALUES (?, ?)', ['t1', 'g1']))
+    .rejects.toThrow('UNIQUE constraint failed');
+});
+
+describe('migration v3 → v4 → v5 (US09a + US09b + US24)', () => {
   const v3Schema = `
     CREATE TABLE transactions (
       id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK (type IN ('EXPENSE', 'INCOME')),
@@ -212,7 +258,7 @@ describe('migration v3 → v4 (US09a + US09b)', () => {
     PRAGMA user_version = 3;
   `;
 
-  test('DB v3 có dữ liệu → v4: giữ 100% dữ liệu, thêm bảng định kỳ, cột source / recurring_occurrence_id / reserve_fixed_costs', async () => {
+  test('DB v3 có dữ liệu → v5: giữ 100% dữ liệu, thêm bảng định kỳ, bảng nhãn và cột v4', async () => {
     await db.execAsync(v3Schema);
     await db.runAsync(
       `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
@@ -222,7 +268,7 @@ describe('migration v3 → v4 (US09a + US09b)', () => {
 
     await migrate(db);
 
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 5 });
     expect(await db.getFirstAsync('SELECT * FROM transactions')).toEqual({
       id: 't1', type: 'EXPENSE', amount: 35000, category_id: 'an_uong', note: 'phở', date: '2026-11-26',
       created_at: 'c1', updated_at: 'u1', deleted_at: null, source: 'MANUAL', recurring_occurrence_id: null,
@@ -236,7 +282,7 @@ describe('migration v3 → v4 (US09a + US09b)', () => {
     ]);
 
     await migrate(db);
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 4 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 5 });
   });
 
   test('BR-52: UNIQUE(rule_id, due_date) chặn lần phát sinh trùng', async () => {

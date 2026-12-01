@@ -28,8 +28,8 @@ Mỗi User Story trước khi code phải có PRD (`AGENTS.md` quy tắc 1). B�
 | 11 | US21 – Hoàn thiện biên R1 (Q17, Q18, `NewMonth`) & dọn xoá mềm 30 ngày | [US21-r1-polish-purge.md](US21-r1-polish-purge.md) | 4 | Done (PR #19) | [Xong](../plans/2026-12-01-US21-r1-polish-purge.md) |
 | 12 | US16 – Chuỗi ngày ghi chép liên tục (Streak) | [US16-logging-streak.md](US16-logging-streak.md) | 4 | Done (PR #19) | [Xong](../plans/2026-12-01-US16-logging-streak.md) |
 | 13 | US10 – Sao lưu & khôi phục dữ liệu (JSON/CSV) | [US10-backup-restore.md](US10-backup-restore.md) | 4 | Done (PR #21) | [Xong](../plans/2026-12-01-US10-backup-restore.md) |
-| 14 | US09a – Quy tắc giao dịch định kỳ & xác nhận phát sinh | [US09a-recurring-rules.md](US09a-recurring-rules.md) | 5 | Đang làm | [Đang làm](../plans/2026-12-01-US09a-recurring-rules.md) |
-| 15 | US09b – Dành sẵn khoản cố định trong hạn mức ngày | [US09b-reserve-fixed-costs.md](US09b-reserve-fixed-costs.md) | 5 | Đang làm | [Đang làm](../plans/2026-12-01-US09b-reserve-fixed-costs.md) |
+| 14 | US09a – Quy tắc giao dịch định kỳ & xác nhận phát sinh | [US09a-recurring-rules.md](US09a-recurring-rules.md) | 5 | Done (PR #23) | [Xong](../plans/2026-12-01-US09a-recurring-rules.md) |
+| 15 | US09b – Dành sẵn khoản cố định trong hạn mức ngày | [US09b-reserve-fixed-costs.md](US09b-reserve-fixed-costs.md) | 5 | Done (PR #23) | [Xong](../plans/2026-12-01-US09b-reserve-fixed-costs.md) |
 | 16 | US25 – Báo cáo nâng cao (chi tiết danh mục, chọn kỳ, thu–chi) | [US25-advanced-reports.md](US25-advanced-reports.md) | 5 | Done (PR #20) | [Xong](../plans/2026-12-01-US25-advanced-reports.md) |
 
 ## 3. Sprint 6 – 8b (R2.2 & R2.3 – đã đủ đặc tả màn hình, PRD, Spec & Plan ngày 01/12)
@@ -39,7 +39,7 @@ Mỗi User Story trước khi code phải có PRD (`AGENTS.md` quy tắc 1). B�
 | 17 | US11 – Mục tiêu tiết kiệm | [US11-savings-goals.md](US11-savings-goals.md) | 6 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US11-savings-goals.md) |
 | 18 | US22a – Ghi quá khứ ≤ 60 ngày, loại báo cáo & thu tháng sau | [US22a-past-date-entry.md](US22a-past-date-entry.md) | 6 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US22a-past-date-entry.md) |
 | 19 | US22b – Chia một giao dịch vào nhiều danh mục | [US22b-split-categories.md](US22b-split-categories.md) | 6 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US22b-split-categories.md) |
-| 20 | US24 – Gắn nhãn `#tag`, tìm kiếm & lọc giao dịch | [US24-tags-search-filter.md](US24-tags-search-filter.md) | 6 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US24-tags-search-filter.md) |
+| 20 | US24 – Gắn nhãn `#tag`, tìm kiếm & lọc giao dịch | [US24-tags-search-filter.md](US24-tags-search-filter.md) | 6 | Done (PR #22) | [Xong](../plans/2026-12-01-US24-tags-search-filter.md) |
 | 21 | US23 – Danh mục tự tạo 2 cấp, gộp danh mục & danh mục thu | [US23-custom-categories.md](US23-custom-categories.md) | 7 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US23-custom-categories.md) |
 | 22 | US14 – Hạn mức chi theo từng danh mục | [US14-category-budgets.md](US14-category-budgets.md) | 7 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US14-category-budgets.md) |
 | 23 | US26 – Đổi giờ nhắc, chế độ ngân sách tháng & Dark Mode | [US26-preferences-dark-mode.md](US26-preferences-dark-mode.md) | 7 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US26-preferences-dark-mode.md) |

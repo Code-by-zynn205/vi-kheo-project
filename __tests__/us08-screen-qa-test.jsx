@@ -357,7 +357,7 @@ test('AC6: ngày không có khoản nào hiện đúng thông báo và không c�
   expectSummary('Chi 0đ · Thu +0đ');
   expect(text(emptyMessage)).toBeDefined();
   expect(visible('button').map((node) => node.getAttribute('aria-label'))).toEqual([
-    'Quay lại', 'Ngày trước', dateButton('Thứ Năm, 19/11'), 'Ngày sau',
+    'Quay lại', 'Lọc', 'Ngày trước', dateButton('Thứ Năm, 19/11'), 'Ngày sau',
   ]);
 });
 
