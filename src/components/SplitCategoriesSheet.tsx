@@ -65,8 +65,8 @@ export function SplitCategoriesSheet({
   const [amountError, setAmountError] = useState<string | undefined>();
   const keyCounter = useRef(0);
   const errorTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const initialRef = useRef({ initialSplits, defaultCategoryId });
-  initialRef.current = { initialSplits, defaultCategoryId };
+  const initialRef = useRef({ initialSplits, defaultCategoryId, totalAmount });
+  initialRef.current = { initialSplits, defaultCategoryId, totalAmount };
 
   useEffect(() => () => clearTimeout(errorTimer.current), []);
 
@@ -82,7 +82,7 @@ export function SplitCategoriesSheet({
       const first = fallback ?? DEFAULT_EXPENSE_CATEGORY;
       const second = CATEGORIES.find((c) => c.id !== first)?.id ?? DEFAULT_EXPENSE_CATEGORY;
       draft = [
-        { key: nextKey(), categoryId: first, amount: 0, note: '' },
+        { key: nextKey(), categoryId: first, amount: Math.max(0, initialRef.current.totalAmount), note: '' },
         { key: nextKey(), categoryId: second, amount: 0, note: '' },
       ];
     }
@@ -345,7 +345,7 @@ interface SplitSummaryProps {
 
 /** Tóm tắt "Đã chia k danh mục" kèm nút "Chỉnh chia" và "Bỏ chia nhỏ" (thay QuickCategoryChip khi đã chia). */
 export function SplitSummary({ splits, stale, onEdit, onClear, disabled = false }: SplitSummaryProps) {
-  const names = splits.map((s) => categoryName(s.categoryId)).join(', ');
+  const names = splits.map((s) => `${categoryName(s.categoryId)} ${formatMoney(s.amount)}`).join(', ');
   return (
     <View style={styles.summaryCard}>
       <Text style={styles.summaryCardText}>{`Đã chia ${splits.length} danh mục: ${names}`}</Text>
