@@ -1,5 +1,7 @@
 import * as Notifications from 'expo-notifications';
+import { buildRecurringReminderSlots } from '@/logic/recurring';
 import { computeReminderSlots } from '@/logic/reminderSchedule';
+import { listRecurringRules } from '@/storage/recurring';
 import { getSettings } from '@/storage/settings';
 import { listEntryDates } from '@/storage/transactions';
 import { toLocalDate } from '@/utils/date';
@@ -9,11 +11,17 @@ import { toLocalDate } from '@/utils/date';
 export const REMINDER_CHANNEL_ID = 'daily-reminder';
 export const REMINDER_TITLE = 'Ví Khéo';
 export const REMINDER_BODY = 'Hôm nay bạn có khoản chi nào chưa ghi không?';
+/** US09a (BR-122): kênh riêng cho nhắc khoản định kỳ 20:00, tách khỏi nhắc ghi chép 21:00 của US05. */
+export const RECURRING_REMINDER_CHANNEL_ID = 'recurring-reminders';
 
 /** Android 13+ chỉ hiện hộp xin quyền khi đã có ít nhất một kênh, nên tạo kênh trước (ADR-04 §6.1). */
 export async function ensureReminderPermission(): Promise<'granted' | 'denied'> {
   await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
     name: 'Nhắc ghi chép',
+    importance: Notifications.AndroidImportance.DEFAULT,
+  });
+  await Notifications.setNotificationChannelAsync(RECURRING_REMINDER_CHANNEL_ID, {
+    name: 'Nhắc khoản định kỳ',
     importance: Notifications.AndroidImportance.DEFAULT,
   });
   const result = await Notifications.requestPermissionsAsync();
@@ -42,24 +50,58 @@ function slotToDate(slot: string): Date {
 async function runSyncReminders(now: Date): Promise<void> {
   const settings = await getSettings();
   await Notifications.cancelAllScheduledNotificationsAsync();
-  if (!settings.reminderEnabled) return;
+
+  // US09a: quy tắc định kỳ bật nhắc trước hạn; lỗi đọc thì bỏ qua để nhắc ghi chép US05 vẫn chạy.
+  let recurringRules: Awaited<ReturnType<typeof listRecurringRules>> = [];
+  try {
+    recurringRules = (await listRecurringRules()).filter(
+      (rule) => rule.status === 'ACTIVE' && rule.remindDaysBefore > 0,
+    );
+  } catch {
+    recurringRules = [];
+  }
+  if (!settings.reminderEnabled && recurringRules.length === 0) return;
 
   const permission = await Notifications.getPermissionsAsync();
   if (permission.status !== 'granted') return;
 
   const today = toLocalDate(now);
-  const todayDates = await listEntryDates(today, today);
-  const hasEntryToday = todayDates.includes(today);
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  const slots = computeReminderSlots({ enabled: true, today, nowMinutes, hasEntryToday });
+  const reservedSlotsPerDate: Record<string, number> = {};
 
-  for (const slot of slots) {
+  if (settings.reminderEnabled) {
+    const todayDates = await listEntryDates(today, today);
+    const hasEntryToday = todayDates.includes(today);
+    const slots = computeReminderSlots({ enabled: true, today, nowMinutes, hasEntryToday });
+
+    for (const slot of slots) {
+      await Notifications.scheduleNotificationAsync({
+        content: { title: REMINDER_TITLE, body: REMINDER_BODY, data: { target: '/add' } },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: slotToDate(slot),
+          channelId: REMINDER_CHANNEL_ID,
+        },
+      });
+      const date = slot.slice(0, 10);
+      reservedSlotsPerDate[date] = (reservedSlotsPerDate[date] ?? 0) + 1;
+    }
+  }
+
+  // BR-122, BR-127: nhắc định kỳ lúc 20:00, tối đa 1 thông báo định kỳ/ngày và tổng không quá 3/ngày.
+  const recurringSlots = buildRecurringReminderSlots({
+    rules: recurringRules,
+    today,
+    nowMinutes,
+    reservedSlotsPerDate,
+  });
+  for (const slot of recurringSlots) {
     await Notifications.scheduleNotificationAsync({
-      content: { title: REMINDER_TITLE, body: REMINDER_BODY, data: { target: '/add' } },
+      content: { title: slot.title, body: slot.body, data: { target: '/recurring' } },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: slotToDate(slot),
-        channelId: REMINDER_CHANNEL_ID,
+        date: slotToDate(slot.slot),
+        channelId: RECURRING_REMINDER_CHANNEL_ID,
       },
     });
   }

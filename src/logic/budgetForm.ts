@@ -7,6 +7,7 @@ export interface BudgetPreviewInput {
   amount: number;
   transactions: readonly Transaction[]; // giao dịch tháng hiện tại; hàm tự bỏ deletedAt !== null
   today: string; // 'YYYY-MM-DD'
+  reservedAmount?: number; // US09b: tiền dành sẵn cho khoản cố định (mặc định 0)
 }
 
 export interface BudgetPreviewResult {
@@ -28,7 +29,7 @@ export function budgetSource(
 
 /** Khung xem trước khi nhập ngân sách (AC1, AC8). Hàm thuần, nhận `today` làm tham số. */
 export function budgetPreview(input: BudgetPreviewInput): BudgetPreviewResult {
-  const { amount, transactions, today } = input;
+  const { amount, transactions, today, reservedAmount = 0 } = input;
   const month = monthOf(today);
   const monthStart = `${month}-01`;
   const monthEnd = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
@@ -45,6 +46,7 @@ export function budgetPreview(input: BudgetPreviewInput): BudgetPreviewResult {
     incomeThisMonth,
     spentBeforeToday,
     today,
+    reservedAmount,
   });
 
   return { dayLimit, spentThisMonth, daysLeft };
@@ -52,7 +54,7 @@ export function budgetPreview(input: BudgetPreviewInput): BudgetPreviewResult {
 
 /** Tháng lấy tại `now` — thời điểm bấm lưu, không phải lúc mở màn (Review Focus #2). */
 export function createMonthlyBudget(
-  input: { amount: number; source: BudgetSource },
+  input: { amount: number; source: BudgetSource; reserveFixedCosts?: boolean },
   now: Date,
 ): MonthlyBudget {
   const iso = now.toISOString();
@@ -62,5 +64,7 @@ export function createMonthlyBudget(
     source: input.source,
     createdAt: iso,
     updatedAt: iso,
+    // US09b: chỉ ghi khi caller truyền; vắng mặt = giữ giá trị đã lưu (mặc định false).
+    ...(input.reserveFixedCosts === undefined ? {} : { reserveFixedCosts: input.reserveFixedCosts }),
   };
 }

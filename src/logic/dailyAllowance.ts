@@ -7,18 +7,19 @@ export interface DayLimitInput {
   incomeThisMonth: number; // integer VND >= 0
   spentBeforeToday: number; // integer VND >= 0 (chi từ ngày 1 đến d-1)
   today: string; // 'YYYY-MM-DD'
+  reservedAmount?: number; // US09b: tiền dành sẵn cho khoản cố định (mặc định 0)
 }
 
 export interface DayLimitResult {
-  fundAtStartOfDay: number; // budget + incomeThisMonth - spentBeforeToday (có thể âm)
+  fundAtStartOfDay: number; // budget + incomeThisMonth - spentBeforeToday - reservedAmount (có thể âm)
   daysLeft: number; // daysInMonth(monthOf(today)) - day + 1 (>= 1)
   dayLimit: number; // max(0, làm tròn xuống tới 1.000đ của fundAtStartOfDay / daysLeft)
 }
 
 /** Hạn mức chi của hôm nay (budget-logic §4.2). Hàm thuần, không đọc giờ hệ thống. */
 export function computeDayLimit(input: DayLimitInput): DayLimitResult {
-  const { budget, incomeThisMonth, spentBeforeToday, today } = input;
-  const fundAtStartOfDay = budget + incomeThisMonth - spentBeforeToday;
+  const { budget, incomeThisMonth, spentBeforeToday, today, reservedAmount = 0 } = input;
+  const fundAtStartOfDay = budget + incomeThisMonth - spentBeforeToday - reservedAmount;
   const daysLeft = daysInMonth(monthOf(today)) - Number(today.slice(8, 10)) + 1;
   const dayLimit =
     fundAtStartOfDay <= 0 ? 0 : Math.floor(Math.floor(fundAtStartOfDay / daysLeft) / 1000) * 1000;
@@ -32,6 +33,13 @@ export interface DailyAllowanceInput {
   budget: MonthlyBudget | null;
   transactions: readonly Transaction[];
   today: string; // 'YYYY-MM-DD'
+  /** US09b: khi `budget.reserveFixedCosts` bật thì truyền `reserved.total`; khi tắt thì 0 (mặc định). */
+  reservedAmount?: number;
+  /**
+   * US09b (TC22): id các khoản chi cố định đã `POSTED`. Khoản có `date === today` được tính vào phần đã ra quỹ
+   * đầu ngày thay vì "chi hôm nay", nên ngày đóng tiền trọ không bị trừ 2 lần và hạn mức không nhảy.
+   */
+  reservedTodayTransactionIds?: ReadonlySet<string>;
 }
 
 export interface DailyAllowance {
@@ -55,7 +63,7 @@ export interface MonthUsage {
 
 /** Số tiền hôm nay còn được tiêu và trạng thái (budget-logic §4.2). Hàm thuần, không đọc giờ hệ thống. */
 export function computeDailyAllowance(input: DailyAllowanceInput): DailyAllowance {
-  const { budget, transactions, today } = input;
+  const { budget, transactions, today, reservedAmount = 0, reservedTodayTransactionIds } = input;
   if (budget === null) {
     return { status: 'NO_BUDGET', dayLimit: null, remainingToday: null, overBy: 0 };
   }
@@ -65,7 +73,19 @@ export function computeDailyAllowance(input: DailyAllowanceInput): DailyAllowanc
   const monthEnd = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
   const spentBeforeToday =
     today === monthStart ? 0 : sumByType(transactions, 'EXPENSE', monthStart, addDays(today, -1));
-  const spentToday = sumByType(transactions, 'EXPENSE', today, today);
+  let spentToday = sumByType(transactions, 'EXPENSE', today, today);
+  let reservedToday = 0;
+  if (reservedTodayTransactionIds && reservedTodayTransactionIds.size > 0) {
+    for (const t of transactions) {
+      if (
+        t.type === 'EXPENSE' && t.deletedAt === null && t.date === today &&
+        reservedTodayTransactionIds.has(t.id)
+      ) {
+        reservedToday += t.amount;
+      }
+    }
+    spentToday -= reservedToday;
+  }
   const incomeThisMonth = sumByType(transactions, 'INCOME', monthStart, monthEnd);
 
   const { fundAtStartOfDay, dayLimit } = computeDayLimit({
@@ -73,6 +93,7 @@ export function computeDailyAllowance(input: DailyAllowanceInput): DailyAllowanc
     incomeThisMonth,
     spentBeforeToday,
     today,
+    reservedAmount: reservedAmount + reservedToday,
   });
 
   if (fundAtStartOfDay <= 0) {

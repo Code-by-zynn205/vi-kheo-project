@@ -164,3 +164,48 @@ describe('saveOnboardingBudget (EC-13 / B3: ghi nguyên tử 2 bảng)', () => {
     expect((await getSettings()).onboardingDoneAt).toBeNull();
   });
 });
+
+describe('reserveFixedCosts (US09b)', () => {
+  const reserveOf = async (month: string) => {
+    const row = await getDb().getFirstAsync<{ reserve_fixed_costs: number }>(
+      'SELECT reserve_fixed_costs FROM monthly_budgets WHERE month = ?',
+      [month],
+    );
+    return row?.reserve_fixed_costs;
+  };
+
+  test('caller cũ (không có reserveFixedCosts): cột = 0 và getBudget giữ nguyên hình dạng cũ', async () => {
+    await setBudget(budget('2026-11', 3_000_000));
+    expect(await reserveOf('2026-11')).toBe(0);
+    expect(await getBudget('2026-11')).not.toHaveProperty('reserveFixedCosts');
+  });
+
+  test('lưu reserveFixedCosts = true rồi đọc lại đúng, tắt lại về false', async () => {
+    await setBudget(budget('2026-11', 3_000_000, { reserveFixedCosts: true }));
+    expect(await reserveOf('2026-11')).toBe(1);
+    expect((await getBudget('2026-11'))?.reserveFixedCosts).toBe(true);
+
+    await setBudget(budget('2026-11', 3_000_000, { reserveFixedCosts: false, updatedAt: '2026-11-02T08:00:00.000Z' }));
+    expect(await reserveOf('2026-11')).toBe(0);
+    expect((await getBudget('2026-11'))?.reserveFixedCosts ?? false).toBe(false);
+  });
+
+  test('ghi đè ngân sách bằng caller cũ (không truyền cờ) giữ nguyên cờ dành sẵn đã lưu', async () => {
+    await setBudget(budget('2026-11', 3_000_000, { reserveFixedCosts: true }));
+    await setBudget(budget('2026-11', 2_800_000, { updatedAt: '2026-11-05T08:00:00.000Z' }));
+    expect(await getBudget('2026-11')).toMatchObject({ amount: 2_800_000, reserveFixedCosts: true });
+  });
+
+  test('cờ của tháng này không lan sang tháng khác', async () => {
+    await setBudget(budget('2026-10', 2_000_000, { reserveFixedCosts: true }));
+    await setBudget(budget('2026-11', 3_000_000));
+    expect((await getBudget('2026-10'))?.reserveFixedCosts).toBe(true);
+    expect((await getBudget('2026-11'))?.reserveFixedCosts ?? false).toBe(false);
+  });
+
+  test('saveOnboardingBudget ghi cả cờ dành sẵn', async () => {
+    await saveOnboardingBudget(budget('2026-11', 3_000_000, { reserveFixedCosts: true }), '2026-11-01T09:00:00.000Z');
+    expect((await getBudget('2026-11'))?.reserveFixedCosts).toBe(true);
+    expect((await getSettings()).onboardingDoneAt).toBe('2026-11-01T09:00:00.000Z');
+  });
+});

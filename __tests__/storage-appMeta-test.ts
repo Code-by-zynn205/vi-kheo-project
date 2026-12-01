@@ -14,15 +14,15 @@ afterEach(() => db.close());
 
 test('AC18: lưu installId và ngày mở đầu tiên, đọc schemaVersion từ SQLite', async () => {
   const first = await ensureAppMeta('2026-11-26', () => 'install-1');
-  expect(first).toEqual({ installId: 'install-1', firstOpenDate: '2026-11-26', schemaVersion: 3 });
+  expect(first).toEqual({ installId: 'install-1', firstOpenDate: '2026-11-26', schemaVersion: 4 });
 
   await initStorage(db);
   const newId = jest.fn(() => 'install-2');
   expect(await ensureAppMeta('2026-11-27', newId)).toEqual(first);
   expect(newId).not.toHaveBeenCalled();
 
-  await db.execAsync('PRAGMA user_version = 4');
-  expect(await ensureAppMeta('2026-11-28', newId)).toEqual({ ...first, schemaVersion: 4 });
+  await db.execAsync('PRAGMA user_version = 5');
+  expect(await ensureAppMeta('2026-11-28', newId)).toEqual({ ...first, schemaVersion: 5 });
 });
 
 test('hai lời gọi đồng thời cùng nhận bản ghi cài đặt đã lưu', async () => {

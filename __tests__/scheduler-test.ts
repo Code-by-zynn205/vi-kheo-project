@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import {
+  RECURRING_REMINDER_CHANNEL_ID,
   REMINDER_BODY,
   REMINDER_CHANNEL_ID,
   REMINDER_TITLE,
@@ -10,6 +11,7 @@ import {
 } from '@/reminder/scheduler';
 import { initStorage } from '@/storage/db';
 import { getSettings, updateSettings } from '@/storage/settings';
+import { createRecurringRule, setRecurringRuleStatus, type RecurringRuleInput } from '@/storage/recurring';
 import { countAllTransactions, saveTransaction } from '@/storage/transactions';
 import type { Transaction } from '@/types';
 import { makeTestDb } from './helpers/sqljsDb';
@@ -270,11 +272,22 @@ describe('ensureReminderPermission / getReminderPermissionStatus', () => {
   test('tạo kênh Android TRƯỚC khi xin quyền (ADR-04 §6.1)', async () => {
     expect(await ensureReminderPermission()).toBe('granted');
 
-    expect(mockCalls).toEqual(['channel', 'request']);
+    expect(mockCalls).toEqual(['channel', 'channel', 'request']);
     expect(notifications.setNotificationChannelAsync).toHaveBeenCalledWith('daily-reminder', {
       name: 'Nhắc ghi chép',
       importance: 3,
     });
+  });
+
+  test('US09a: tạo thêm kênh "Nhắc khoản định kỳ" (recurring-reminders) trước khi xin quyền', async () => {
+    await ensureReminderPermission();
+
+    expect(RECURRING_REMINDER_CHANNEL_ID).toBe('recurring-reminders');
+    expect(notifications.setNotificationChannelAsync).toHaveBeenCalledWith('recurring-reminders', {
+      name: 'Nhắc khoản định kỳ',
+      importance: 3,
+    });
+    expect(mockCalls.indexOf('request')).toBeGreaterThan(mockCalls.lastIndexOf('channel'));
   });
 
   test('bị từ chối hoặc chưa quyết định → denied', async () => {
@@ -374,5 +387,150 @@ describe('countAllTransactions (US05, AC6)', () => {
     await saveTransaction(entry('c', '2026-11-25'));
 
     expect(await countAllTransactions()).toBe(3);
+  });
+});
+
+describe('syncReminders — nhắc khoản định kỳ 20:00 (US09a AC9, BR-122, BR-127)', () => {
+  let seq = 0;
+  const rent = (patch: Partial<RecurringRuleInput> = {}): RecurringRuleInput => ({
+    type: 'EXPENSE', amount: 1_200_000, categoryId: 'nha_tro', note: 'Tiền trọ', frequency: 'MONTHLY',
+    startDate: '2026-11-05', dayOfMonth: 5, remindDaysBefore: 2, isFixedCost: true, ...patch,
+  });
+  const addRule = (patch: Partial<RecurringRuleInput> = {}) => {
+    seq += 1;
+    return createRecurringRule(rent(patch), new Date(2026, 10, 1), () => `rule-${seq}`);
+  };
+  const recurringOnly = () =>
+    mockScheduled.filter((item) => item.trigger.channelId === RECURRING_REMINDER_CHANNEL_ID);
+
+  beforeEach(() => {
+    seq = 0;
+  });
+
+  test('AC9: remindDaysBefore = 2, hạn 05/11 → hẹn 03/11 lúc 20:00 trên kênh recurring-reminders, mở /recurring', async () => {
+    await addRule();
+
+    await syncReminders(local(11, 2, 19));
+
+    expect(recurringOnly()).toHaveLength(1);
+    expect(mockScheduled).toHaveLength(1); // nhắc ghi chép đang tắt
+    expect(mockScheduled[0]).toEqual({
+      content: {
+        title: 'Khoản định kỳ sắp tới hạn',
+        body: 'Tiền trọ 1.200.000đ tới hạn ngày 05/11.',
+        data: { target: '/recurring' },
+      },
+      trigger: { type: 'date', date: local(11, 3, 20, 0), channelId: 'recurring-reminders' },
+    });
+    expect(notifications.getPermissionsAsync).toHaveBeenCalledTimes(1);
+  });
+
+  test('bật nhắc ghi chép 21:00: vẫn đúng 7 thông báo US05 như cũ + 1 thông báo định kỳ lúc 20:00', async () => {
+    await updateSettings({ reminderEnabled: true });
+    await addRule();
+
+    await syncReminders(local(11, 2, 19));
+
+    expect(mockScheduled).toHaveLength(8);
+    expect(mockScheduled.filter((item) => item.trigger.channelId === REMINDER_CHANNEL_ID)).toHaveLength(7);
+    expect(recurringOnly().map((item) => item.trigger.date)).toEqual([local(11, 3, 20, 0)]);
+    expect(mockScheduled[0].content).toEqual({
+      title: 'Ví Khéo', body: 'Hôm nay bạn có khoản chi nào chưa ghi không?', data: { target: '/add' },
+    });
+  });
+
+  test('không có quy tắc bật nhắc (remindDaysBefore = 0) → hành vi US05 giữ nguyên 100%', async () => {
+    await updateSettings({ reminderEnabled: true });
+    await addRule({ remindDaysBefore: 0 });
+
+    await syncReminders(local(11, 26, 20));
+
+    expect(mockScheduled).toHaveLength(7);
+    expect(recurringOnly()).toHaveLength(0);
+    expect(notifications.getPermissionsAsync).toHaveBeenCalledTimes(1);
+  });
+
+  test('chỉ có quy tắc tắt nhắc và nhắc ghi chép tắt → không hỏi quyền, không hẹn', async () => {
+    await addRule({ remindDaysBefore: 0 });
+
+    await syncReminders(local(11, 2, 19));
+
+    expect(notifications.cancelAllScheduledNotificationsAsync).toHaveBeenCalledTimes(1);
+    expect(notifications.getPermissionsAsync).not.toHaveBeenCalled();
+    expect(mockScheduled).toHaveLength(0);
+  });
+
+  test('chưa được cấp quyền → không hẹn nhắc định kỳ', async () => {
+    await addRule();
+    notifications.getPermissionsAsync.mockResolvedValue({ status: 'denied' } as Notifications.NotificationPermissionsStatus);
+
+    await syncReminders(local(11, 2, 19));
+
+    expect(mockScheduled).toHaveLength(0);
+  });
+
+  test('ngày nhắc là hôm nay nhưng đã qua 20:00 → bỏ; trước 20:00 → hẹn hôm nay', async () => {
+    await addRule();
+
+    await syncReminders(local(11, 3, 20, 30));
+    expect(mockScheduled).toHaveLength(0);
+
+    await syncReminders(local(11, 3, 19, 59));
+    expect(mockScheduled.map((item) => item.trigger.date)).toEqual([local(11, 3, 20, 0)]);
+  });
+
+  test('hạn quá xa ngoài cửa sổ 7 ngày → chưa hẹn', async () => {
+    await addRule({ startDate: '2026-11-20', dayOfMonth: 20 });
+
+    await syncReminders(local(11, 2, 19));
+
+    expect(mockScheduled).toHaveLength(0);
+  });
+
+  test('BR-127: hai khoản cùng ngày nhắc → gộp thành 1 thông báo định kỳ (kỳ gần nhất, nêu số khoản còn lại)', async () => {
+    await updateSettings({ reminderEnabled: true });
+    await addRule();
+    await addRule({ note: 'Tiền điện', amount: 250_000, startDate: '2026-11-06', dayOfMonth: 6, remindDaysBefore: 3 });
+
+    await syncReminders(local(11, 2, 19));
+
+    const recurring = recurringOnly();
+    expect(recurring).toHaveLength(1);
+    expect(recurring[0].trigger.date).toEqual(local(11, 3, 20, 0));
+    expect(recurring[0].content).toMatchObject({ body: expect.stringContaining('Tiền trọ 1.200.000đ tới hạn ngày 05/11') });
+    expect(recurring[0].content).toMatchObject({ body: expect.stringContaining('Còn 1 khoản khác') });
+    // Tổng thông báo trong ngày 03/11: 1 nhắc ghi chép 21:00 + 1 nhắc định kỳ 20:00 ≤ 3.
+    const on3rd = mockScheduled.filter((item) => item.trigger.date.getDate() === 3 && item.trigger.date.getMonth() === 10);
+    expect(on3rd).toHaveLength(2);
+  });
+
+  test('quy tắc tạm dừng không được nhắc; tiếp tục lại thì nhắc', async () => {
+    const rule = await addRule();
+    await setRecurringRuleStatus(rule.id, 'PAUSED', new Date(2026, 10, 1));
+
+    await syncReminders(local(11, 2, 19));
+    expect(mockScheduled).toHaveLength(0);
+
+    await setRecurringRuleStatus(rule.id, 'ACTIVE', new Date(2026, 10, 2));
+    await syncReminders(local(11, 2, 19));
+    expect(recurringOnly()).toHaveLength(1);
+  });
+
+  test('gọi liên tiếp không nhân đôi thông báo định kỳ', async () => {
+    await addRule();
+
+    await syncReminders(local(11, 2, 19));
+    await syncReminders(local(11, 2, 19, 1));
+
+    expect(mockScheduled).toHaveLength(1);
+  });
+
+  test('đọc quy tắc lỗi → nhắc ghi chép US05 vẫn chạy', async () => {
+    await updateSettings({ reminderEnabled: true });
+    await db.execAsync('DROP TABLE recurring_rules');
+
+    await syncReminders(local(11, 26, 20));
+
+    expect(mockScheduled).toHaveLength(7);
   });
 });

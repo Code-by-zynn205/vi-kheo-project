@@ -18,7 +18,12 @@ export interface Transaction {
   createdAt: string; // ISO 8601.
   updatedAt: string; // ISO 8601.
   deletedAt: string | null;
+  // US09a (R2, tương thích ngược): vắng mặt = 'MANUAL' / null.
+  source?: TransactionSource;
+  recurringOccurrenceId?: string | null; // Lần phát sinh định kỳ đã sinh ra khoản này (EC-16).
 }
+
+export type TransactionSource = 'MANUAL' | 'RECURRING';
 
 export type BudgetSource = 'MANUAL' | 'COPIED_FROM_PREVIOUS';
 
@@ -28,6 +33,7 @@ export interface MonthlyBudget {
   source: BudgetSource;
   createdAt: string;
   updatedAt: string;
+  reserveFixedCosts?: boolean; // US09b: dành sẵn khoản cố định (mặc định false, công thức 10.2).
 }
 
 export type WeekStartsOn = 'MONDAY';
@@ -56,4 +62,44 @@ export interface BackupRecord {
   schemaVersion: number;
   recordCount: number;
   checksum: string | null; // SHA-256 hex của phần `data` JSON; null với CSV.
+}
+
+// US09a (E10, E11): quy tắc định kỳ và các lần phát sinh.
+export type RecurringFrequency = 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY' | 'YEARLY';
+export type RecurringPostingMode = 'CONFIRM' | 'AUTO';
+export type RecurringRuleStatus = 'ACTIVE' | 'PAUSED' | 'ENDED';
+export type RecurringOccurrenceStatus = 'PENDING' | 'POSTED' | 'SKIPPED';
+
+export interface RecurringRule {
+  id: string;
+  type: TransactionType;
+  amount: number; // Số nguyên VND, 1..99_999_999.
+  amountIsEstimate: boolean;
+  categoryId: CategoryId | null; // EXPENSE phải có danh mục; INCOME là null.
+  note?: string; // Đã trim, tối đa 100 ký tự.
+  frequency: RecurringFrequency;
+  interval: number; // >= 1, mặc định 1.
+  startDate: string; // YYYY-MM-DD.
+  endDate: string | null; // YYYY-MM-DD | null.
+  maxOccurrences: number | null; // >= 1 | null.
+  dayOfMonth: number | null; // 1..31 cho MONTHLY (và tuỳ chọn cho YEARLY), null nếu không dùng.
+  postingMode: RecurringPostingMode; // Mặc định 'CONFIRM'.
+  remindDaysBefore: number; // Số nguyên 0..7.
+  isFixedCost: boolean; // Dùng cho US09b.
+  nextDueDate: string | null; // YYYY-MM-DD | null (null khi ENDED).
+  generatedCount: number; // Số kỳ đã tới hạn tính đến nay.
+  status: RecurringRuleStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RecurringOccurrence {
+  id: string;
+  ruleId: string;
+  dueDate: string; // YYYY-MM-DD; duy nhất theo (ruleId, dueDate) — BR-52.
+  expectedAmount: number; // Số nguyên VND.
+  status: RecurringOccurrenceStatus;
+  transactionId: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
