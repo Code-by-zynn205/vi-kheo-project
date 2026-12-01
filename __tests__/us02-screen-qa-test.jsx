@@ -309,9 +309,9 @@ test('AC2/AC3/AC12: tab mở route Budget, hiện số hiện tại, cập nhậ
   await open('/');
   expect(control('Trang chủ', 'tab')).toBeDefined();
   expect(control('Ngân sách', 'tab')).toBeDefined();
-  expect(control('Báo cáo', 'tab')).toBeUndefined();
+  expect(control('Báo cáo', 'tab')).toBeDefined();
   const options = mockLoadScreen('(tabs)')().props.children.map(({ props }) => props);
-  expect(options.find(({ name }) => name === 'report').options.href).toBeNull();
+  expect(options.find(({ name }) => name === 'report').options).toEqual({ title: 'Báo cáo' });
   expect(options.find(({ name }) => name === 'budget').options.href).not.toBeNull();
   await tab('Ngân sách');
   expect(router.navigate).toHaveBeenLastCalledWith('/budget');
