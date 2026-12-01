@@ -1293,7 +1293,7 @@ describe('US12: vay mượn bạn bè trong sao lưu (tương thích ngược)',
     await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW, () => 'rec-debt-merge');
 
     expect(await db.getFirstAsync('SELECT counterparty_name, status, updated_at FROM debts WHERE id = ?', ['d1'])).toEqual({
-      counterparty_name: 'Đổi tên', status: 'SETTLED', updated_at: NEW,
+      counterparty_name: 'Đổi tên', status: 'OPEN', updated_at: NEW, // EC-20: cả hai lần trả bị xoá mềm → tổng thực trả 0
     });
     expect(await db.getFirstAsync('SELECT counterparty_name FROM debts WHERE id = ?', ['d2'])).toEqual({
       counterparty_name: 'Bình',
@@ -1356,6 +1356,75 @@ describe('US12: vay mượn bạn bè trong sao lưu (tương thích ngược)',
 
     await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW, () => 'rec-merge-2');
 
+    expect(await db.getFirstAsync('SELECT status FROM debts WHERE id = ?', ['dm'])).toEqual({ status: 'PARTIALLY_PAID' });
+  });
+
+  test('QA2 ca 1: bản sao mới hơn hạ gốc 500k → 200k khi máy đã trả 300k bị từ chối ERR_DEBT_OVERPAY và rollback', async () => {
+    await seedMergeDebt(300_000, 'PARTIALLY_PAID');
+    const before = await debtDump(db);
+    const data = baseData({
+      transactions: [tx('t-lower')],
+      debts: [{
+        id: 'dm', direction: 'I_OWE', counterpartyName: 'Nam', principal: 200_000, startDate: '2026-11-20',
+        affectsWallet: false, status: 'PARTIALLY_PAID', dueDate: null, forgiveTransactionId: null, deletedAt: null,
+        createdAt: OLD, updatedAt: NEW,
+      }],
+    });
+
+    await expect(importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW)).rejects.toThrow('ERR_DEBT_OVERPAY');
+
+    expect(await debtDump(db)).toEqual(before);
+    expect(await getTransaction('t-lower')).toBeNull();
+    expect(await db.getFirstAsync('SELECT COUNT(*) AS n FROM backup_records')).toEqual({ n: 0 });
+  });
+
+  test('QA2 ca 2: khoản đã SETTLED (200k + 300k), file xoá mềm lần 200k (debt.updatedAt cũ hơn) → tự về PARTIALLY_PAID', async () => {
+    await seedMergeDebt(200_000, 'SETTLED');
+    await db.runAsync(
+      "INSERT INTO debt_payments (id, debt_id, amount, date, created_at) VALUES ('pb', 'dm', 300000, '2026-11-26', ?)",
+      [MID],
+    );
+    const data = baseData({
+      debts: [{
+        id: 'dm', direction: 'I_OWE', counterpartyName: 'Nam', principal: 500_000, startDate: '2026-11-20',
+        affectsWallet: false, status: 'SETTLED', dueDate: null, forgiveTransactionId: null, deletedAt: null,
+        createdAt: OLD, updatedAt: OLD, // cũ hơn máy → giữ bản máy
+      }],
+      debtPayments: [{ id: 'pa', debtId: 'dm', amount: 200_000, date: '2026-11-25', createdAt: MID, deletedAt: NEW }],
+    });
+
+    await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW, () => 'rec-qa2-2');
+
+    expect(await db.getFirstAsync('SELECT status, updated_at FROM debts WHERE id = ?', ['dm'])).toEqual({
+      status: 'PARTIALLY_PAID', updated_at: MID,
+    });
+    expect(
+      await db.getFirstAsync('SELECT SUM(amount) AS paid FROM debt_payments WHERE debt_id = ? AND deleted_at IS NULL', ['dm']),
+    ).toEqual({ paid: 300_000 });
+  });
+
+  test('QA2 ca 3: lần trả thay thế 300k (ngày sớm hơn) + lần cũ 300k bị xoá mềm trong cùng file → nhập thành công', async () => {
+    await db.runAsync(
+      `INSERT INTO debts (id, direction, counterparty_name, principal, start_date, status, created_at, updated_at)
+       VALUES ('dm', 'I_OWE', 'Nam', 500000, '2026-11-20', 'PARTIALLY_PAID', ?, ?)`,
+      [OLD, MID],
+    );
+    await db.runAsync(
+      "INSERT INTO debt_payments (id, debt_id, amount, date, created_at) VALUES ('p1', 'dm', 300000, '2026-11-26', ?)",
+      [MID],
+    );
+    const data = baseData({
+      debtPayments: [
+        { id: 'p2', debtId: 'dm', amount: 300_000, date: '2026-11-25', createdAt: NEW, deletedAt: null },
+        { id: 'p1', debtId: 'dm', amount: 300_000, date: '2026-11-26', createdAt: MID, deletedAt: NEW },
+      ],
+    });
+
+    await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW, () => 'rec-qa2-3');
+
+    expect(
+      await db.getFirstAsync('SELECT SUM(amount) AS paid FROM debt_payments WHERE debt_id = ? AND deleted_at IS NULL', ['dm']),
+    ).toEqual({ paid: 300_000 });
     expect(await db.getFirstAsync('SELECT status FROM debts WHERE id = ?', ['dm'])).toEqual({ status: 'PARTIALLY_PAID' });
   });
 
