@@ -12,5 +12,6 @@ export async function deleteAllData(): Promise<void> {
     await db.runAsync('DELETE FROM settings');
     await db.runAsync('INSERT INTO settings (id) VALUES (1)');
     await db.runAsync('DELETE FROM app_meta');
+    await db.runAsync('DELETE FROM backup_records');
   });
 }

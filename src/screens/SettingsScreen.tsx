@@ -20,7 +20,7 @@ const DENIED_HINT = 'Bạn có thể bật lại trong cài đặt điện tho�
 const SAVE_ERROR_TEXT = 'Chưa lưu được. Thử lại.';
 
 /**
- * SettingsScreen: mục "Nhắc nhở" (US05), "Về dữ liệu", "Khác" (4 dòng, US19 + US20) và dòng phiên bản.
+ * SettingsScreen: mục "Nhắc nhở" (US05), "Về dữ liệu", "Khác" (5 dòng, US10 + US19 + US20) và dòng phiên bản.
  */
 export function SettingsScreen() {
   const router = useRouter();
@@ -202,6 +202,8 @@ export function SettingsScreen() {
           <ListRow label="Quyền riêng tư" onPress={() => router.push('/privacy')} />
           <View style={styles.divider} />
           <ListRow label="Giới thiệu" onPress={() => router.push('/about')} />
+          <View style={styles.divider} />
+          <ListRow label="Sao lưu & khôi phục" onPress={() => router.push('/backup')} />
           <View style={styles.divider} />
           <ListRow label="Xoá toàn bộ dữ liệu" tone="danger" onPress={() => router.push('/delete-all-data')} />
         </View>

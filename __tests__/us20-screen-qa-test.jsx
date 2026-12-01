@@ -316,12 +316,13 @@ async function expectResetData() {
   expect(await readData()).toEqual({ transactions: [], budgets: [], settings: resetSettings, appMeta: [] });
 }
 
-test('AC1: mục Khác có đúng bốn dòng theo thứ tự, route và màu dangerText', async () => {
+test('AC1: mục Khác có đúng năm dòng theo thứ tự, route và màu dangerText', async () => {
   await render(<SettingsRoute />);
   const rows = [
     ['Thông tin dùng thử', '/trial-info'],
     ['Quyền riêng tư', '/privacy'],
     ['Giới thiệu', '/about'],
+    ['Sao lưu & khôi phục', '/backup'],
     [deleteTitle, '/delete-all-data'],
   ];
   const card = text('Khác').nextElementSibling;
@@ -334,7 +335,7 @@ test('AC1: mục Khác có đúng bốn dòng theo thứ tự, route và màu da
     await press(label);
     expect(router.push).toHaveBeenLastCalledWith(path);
   }
-  expect(router.push).toHaveBeenCalledTimes(4);
+  expect(router.push).toHaveBeenCalledTimes(5);
 });
 
 test('AC2: route Quyền riêng tư có tiêu đề, đúng bốn thẻ nguyên văn và nút quay lại', async () => {

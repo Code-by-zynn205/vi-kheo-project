@@ -1,0 +1,453 @@
+import { createHash } from 'node:crypto';
+import {
+  buildBackupPayload,
+  parseBackupJson,
+  serializeBackupData,
+  type BackupData,
+  type BackupPayload,
+} from '@/logic/backup';
+import { ensureAppMeta } from '@/storage/appMeta';
+import {
+  exportSnapshot,
+  getLastBackupRecord,
+  importSnapshotAtomic,
+  recordBackup,
+} from '@/storage/backup';
+import { initStorage } from '@/storage/db';
+import { CURRENT_SCHEMA_VERSION, migrate } from '@/storage/migrations';
+import { deleteAllData } from '@/storage/reset';
+import { getSettings, updateSettings } from '@/storage/settings';
+import { getTransaction, saveTransaction } from '@/storage/transactions';
+import { getBudget, setBudget } from '@/storage/budgets';
+import type { MonthlyBudget, Transaction } from '@/types';
+import { makeTestDb } from './helpers/sqljsDb';
+
+jest.mock('expo-crypto', () => ({ randomUUID: jest.requireActual('node:crypto').randomUUID }));
+
+type TestDb = Awaited<ReturnType<typeof makeTestDb>>;
+
+const OLD = '2026-11-20T08:00:00.000Z';
+const MID = '2026-11-25T08:00:00.000Z';
+const NEW = '2026-11-30T08:00:00.000Z';
+const NOW = new Date('2026-12-01T03:00:00.000Z');
+
+let db: TestDb;
+const extraDbs: TestDb[] = [];
+
+async function freshDb(): Promise<TestDb> {
+  const next = await makeTestDb();
+  extraDbs.push(next);
+  return next;
+}
+
+function tx(id: string, patch: Partial<Transaction> = {}): Transaction {
+  return {
+    id,
+    type: 'EXPENSE',
+    amount: 35_000,
+    categoryId: 'an_uong',
+    date: '2026-11-30',
+    createdAt: OLD,
+    updatedAt: OLD,
+    deletedAt: null,
+    ...patch,
+  };
+}
+
+function budget(month: string, amount: number, updatedAt: string): MonthlyBudget {
+  return { month, amount, source: 'MANUAL', createdAt: OLD, updatedAt };
+}
+
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+const verify = (dataJson: string, expected: string) => sha256(dataJson) === expected;
+
+function toPayload(data: BackupData, schemaVersion = CURRENT_SCHEMA_VERSION): BackupPayload {
+  return buildBackupPayload(data, schemaVersion, NOW.toISOString(), sha256(serializeBackupData(data)));
+}
+
+async function seedSource(): Promise<void> {
+  await saveTransaction(tx('t1', { note: 'phở', updatedAt: MID }));
+  await saveTransaction(tx('t2', { type: 'INCOME', categoryId: null, amount: 2_000_000 }));
+  await saveTransaction(tx('t3', { amount: 10_000, deletedAt: MID, updatedAt: MID }));
+  await setBudget(budget('2026-10', 2_500_000, OLD));
+  await setBudget(budget('2026-11', 3_000_000, MID));
+  await updateSettings({ reminderEnabled: true, reminderTime: '20:30', onboardingDoneAt: OLD, reminderInviteShownAt: MID });
+  await ensureAppMeta('2026-11-01', () => 'install-source');
+}
+
+async function tableDump(target: TestDb) {
+  return {
+    transactions: await target.getAllAsync('SELECT * FROM transactions ORDER BY id'),
+    budgets: await target.getAllAsync('SELECT * FROM monthly_budgets ORDER BY month'),
+    settings: await target.getAllAsync('SELECT * FROM settings'),
+    appMeta: await target.getAllAsync('SELECT * FROM app_meta'),
+    backups: await target.getAllAsync('SELECT * FROM backup_records'),
+  };
+}
+
+beforeEach(async () => {
+  db = await makeTestDb();
+  await initStorage(db);
+});
+
+afterEach(() => {
+  db.close();
+  for (const extra of extraDbs.splice(0)) extra.close();
+});
+
+describe('exportSnapshot', () => {
+  test('đọc đủ dữ liệu gồm xoá mềm, không có install_id, schemaVersion từ SQLite', async () => {
+    await seedSource();
+    const snapshot = await exportSnapshot(NOW);
+
+    expect(snapshot.exportedAt).toBe(NOW.toISOString());
+    expect(snapshot.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(snapshot.data.transactions.map((t) => t.id).sort()).toEqual(['t1', 't2', 't3']);
+    expect(snapshot.data.transactions.find((t) => t.id === 't3')?.deletedAt).toBe(MID);
+    expect(snapshot.data.monthlyBudgets.map((b) => b.month)).toEqual(['2026-10', '2026-11']);
+    expect(snapshot.data.settings).toEqual({
+      reminderEnabled: true,
+      reminderTime: '20:30',
+      weekStartsOn: 'MONDAY',
+      onboardingDoneAt: OLD,
+      reminderInviteShownAt: MID,
+    });
+    expect(snapshot.data.appMeta).toEqual({ firstOpenDate: '2026-11-01' });
+    expect(JSON.stringify(snapshot)).not.toContain('install-source');
+    expect(JSON.stringify(snapshot)).not.toMatch(/install/i);
+  });
+});
+
+describe('B1: xuất JSON rồi khôi phục lên DB trống', () => {
+  test('mọi giao dịch, ngân sách, cài đặt và firstOpenDate khớp 100%, file qua parseBackupJson', async () => {
+    await seedSource();
+    const snapshot = await exportSnapshot(NOW);
+    const raw = JSON.stringify(toPayload(snapshot.data, snapshot.schemaVersion));
+    const parsed = parseBackupJson(raw, CURRENT_SCHEMA_VERSION, verify);
+    if (!parsed.ok) throw new Error(`parse lỗi: ${parsed.code}`);
+    const sourceTransactions = await db.getAllAsync('SELECT * FROM transactions ORDER BY id');
+    const sourceBudgets = await db.getAllAsync('SELECT * FROM monthly_budgets ORDER BY month');
+
+    // Máy mới: đã khởi tạo, đã có app_meta với ngày mở hôm nay (muộn hơn file).
+    const target = await freshDb();
+    await initStorage(target);
+    await ensureAppMeta('2026-12-01', () => 'install-target');
+
+    const summary = await importSnapshotAtomic(parsed.payload, CURRENT_SCHEMA_VERSION, NOW, () => 'record-1');
+
+    expect(summary).toEqual({ importedTransactions: 3, importedBudgets: 2, totalProcessed: 5 });
+    expect(await target.getAllAsync('SELECT * FROM transactions ORDER BY id')).toEqual(sourceTransactions);
+    expect(await target.getAllAsync('SELECT * FROM monthly_budgets ORDER BY month')).toEqual(sourceBudgets);
+    expect(await getSettings()).toEqual(snapshot.data.settings);
+    expect(await target.getFirstAsync('SELECT * FROM app_meta')).toEqual({
+      id: 1,
+      install_id: 'install-target', // BR-128: không mang installId của máy cũ
+      first_open_date: '2026-11-01',
+    });
+    expect(await getLastBackupRecord()).toEqual({
+      id: 'record-1',
+      kind: 'IMPORT_JSON',
+      createdAt: NOW.toISOString(),
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      recordCount: 5,
+      checksum: parsed.payload.checksum,
+    });
+  });
+
+  test('DB hoàn toàn chưa có app_meta: tạo mới với firstOpenDate của file và installId của máy', async () => {
+    await seedSource();
+    const snapshot = await exportSnapshot(NOW);
+    const target = await freshDb();
+    await initStorage(target);
+
+    await importSnapshotAtomic(toPayload(snapshot.data), CURRENT_SCHEMA_VERSION, NOW, () => 'new-install');
+
+    expect(await target.getFirstAsync('SELECT * FROM app_meta')).toEqual({
+      id: 1,
+      install_id: 'new-install',
+      first_open_date: '2026-11-01',
+    });
+  });
+});
+
+describe('B4: gộp xung đột theo updatedAt (BR-93)', () => {
+  test('transactions và monthly_budgets: bản file mới hơn thắng, bản file cũ hơn thua, id mới được thêm', async () => {
+    await saveTransaction(tx('newer-in-file', { amount: 1_000, updatedAt: OLD }));
+    await saveTransaction(tx('older-in-file', { amount: 2_000, updatedAt: NEW, note: 'máy' }));
+    await saveTransaction(tx('same-time', { amount: 3_000, updatedAt: MID }));
+    await setBudget(budget('2026-09', 1_000_000, OLD));
+    await setBudget(budget('2026-10', 2_000_000, NEW));
+    await setBudget(budget('2026-08', 500_000, MID));
+    await ensureAppMeta('2026-11-10', () => 'install-local');
+
+    const data: BackupData = {
+      transactions: [
+        tx('newer-in-file', { amount: 9_000, note: 'từ file', updatedAt: NEW, deletedAt: NEW }),
+        tx('older-in-file', { amount: 8_000, updatedAt: OLD }),
+        tx('same-time', { amount: 7_000, updatedAt: MID }),
+        tx('only-in-file', { amount: 6_000, updatedAt: MID }),
+      ],
+      monthlyBudgets: [
+        budget('2026-09', 1_111_111, NEW),
+        budget('2026-10', 2_222_222, OLD),
+        budget('2026-08', 555_555, MID),
+        budget('2026-07', 700_000, OLD),
+      ],
+      settings: { reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null, reminderInviteShownAt: null },
+      appMeta: { firstOpenDate: '2026-11-15' },
+    };
+
+    const summary = await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW, () => 'rec');
+
+    expect(summary).toEqual({ importedTransactions: 2, importedBudgets: 2, totalProcessed: 8 });
+    // Giao dịch: file mới hơn ghi đè mọi cột kể cả deleted_at.
+    expect(await getTransaction('newer-in-file')).toMatchObject({ amount: 9_000, note: 'từ file', updatedAt: NEW, deletedAt: NEW });
+    expect(await getTransaction('older-in-file')).toMatchObject({ amount: 2_000, note: 'máy', updatedAt: NEW });
+    expect(await getTransaction('same-time')).toMatchObject({ amount: 3_000 });
+    expect(await getTransaction('only-in-file')).toMatchObject({ amount: 6_000 });
+    // Ngân sách.
+    expect(await getBudget('2026-09')).toMatchObject({ amount: 1_111_111, updatedAt: NEW });
+    expect(await getBudget('2026-10')).toMatchObject({ amount: 2_000_000, updatedAt: NEW });
+    expect(await getBudget('2026-08')).toMatchObject({ amount: 500_000 });
+    expect(await getBudget('2026-07')).toMatchObject({ amount: 700_000 });
+    expect(await db.getAllAsync('SELECT month FROM monthly_budgets')).toHaveLength(4);
+  });
+
+  test('so sánh theo thời điểm thật, không theo chuỗi, khi hai ISO khác múi giờ', async () => {
+    await saveTransaction(tx('tz', { amount: 1_000, updatedAt: '2026-11-30T10:00:00.000Z' }));
+    const data: BackupData = {
+      transactions: [tx('tz', { amount: 2_000, updatedAt: '2026-11-30T16:30:00.000+07:00' })], // = 09:30Z, cũ hơn
+      monthlyBudgets: [],
+      settings: { reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null, reminderInviteShownAt: null },
+      appMeta: { firstOpenDate: '2026-11-30' },
+    };
+    await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW);
+    expect(await getTransaction('tz')).toMatchObject({ amount: 1_000 });
+  });
+});
+
+describe('firstOpenDate và install_id', () => {
+  const emptyData = (firstOpenDate: string): BackupData => ({
+    transactions: [],
+    monthlyBudgets: [],
+    settings: { reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null, reminderInviteShownAt: null },
+    appMeta: { firstOpenDate },
+  });
+
+  test('file có firstOpenDate sớm hơn → lùi về sớm hơn, giữ install_id máy', async () => {
+    await ensureAppMeta('2026-11-20', () => 'install-local');
+    await importSnapshotAtomic(toPayload(emptyData('2026-11-05')), CURRENT_SCHEMA_VERSION, NOW);
+    expect(await db.getFirstAsync('SELECT * FROM app_meta')).toEqual({
+      id: 1, install_id: 'install-local', first_open_date: '2026-11-05',
+    });
+  });
+
+  test('file có firstOpenDate muộn hơn → giữ ngày sớm hơn trên máy', async () => {
+    await ensureAppMeta('2026-11-20', () => 'install-local');
+    await importSnapshotAtomic(toPayload(emptyData('2026-11-28')), CURRENT_SCHEMA_VERSION, NOW);
+    expect(await db.getFirstAsync('SELECT * FROM app_meta')).toEqual({
+      id: 1, install_id: 'install-local', first_open_date: '2026-11-20',
+    });
+  });
+});
+
+describe('settings khi khôi phục', () => {
+  test('cập nhật nhắc nhở, giữ mốc onboarding trên máy khi file không có, bỏ giờ nhắc sai định dạng', async () => {
+    await updateSettings({ onboardingDoneAt: OLD, reminderTime: '19:00' });
+    const data: BackupData = {
+      transactions: [],
+      monthlyBudgets: [],
+      settings: { reminderEnabled: true, reminderTime: '25:99', weekStartsOn: 'MONDAY', onboardingDoneAt: null, reminderInviteShownAt: MID },
+      appMeta: { firstOpenDate: '2026-11-01' },
+    };
+    await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW);
+    expect(await getSettings()).toEqual({
+      reminderEnabled: true,
+      reminderTime: '19:00',
+      weekStartsOn: 'MONDAY',
+      onboardingDoneAt: OLD,
+      reminderInviteShownAt: MID,
+    });
+  });
+});
+
+describe('nâng cấp schema và từ chối bản mới hơn', () => {
+  test('payload v1 (settings thiếu reminderInviteShownAt) được tự nâng cấp và khôi phục sạch (B5)', async () => {
+    const base = toPayload({
+      transactions: [tx('v1-tx', { note: 'cũ' })],
+      monthlyBudgets: [budget('2026-11', 1_500_000, OLD)],
+      settings: { reminderEnabled: true, reminderTime: '20:00', weekStartsOn: 'MONDAY', onboardingDoneAt: OLD, reminderInviteShownAt: null },
+      appMeta: { firstOpenDate: '2026-11-01' },
+    }, 1);
+    const { reminderInviteShownAt: _omit, ...v1Settings } = base.data.settings;
+    const v1 = { ...base, data: { ...base.data, settings: v1Settings } } as unknown as BackupPayload;
+
+    const summary = await importSnapshotAtomic(v1, CURRENT_SCHEMA_VERSION, NOW, () => 'rec-v1');
+
+    expect(summary).toEqual({ importedTransactions: 1, importedBudgets: 1, totalProcessed: 2 });
+    expect(await getTransaction('v1-tx')).toMatchObject({ note: 'cũ', amount: 35_000 });
+    expect(await getSettings()).toMatchObject({ reminderEnabled: true, reminderTime: '20:00', reminderInviteShownAt: null });
+    expect(await getLastBackupRecord()).toMatchObject({ id: 'rec-v1', schemaVersion: CURRENT_SCHEMA_VERSION });
+  });
+
+  test('schemaVersion lớn hơn bản app → ném lỗi và không đụng DB', async () => {
+    await seedSource();
+    const before = await tableDump(db);
+    const newer = toPayload((await exportSnapshot(NOW)).data, CURRENT_SCHEMA_VERSION + 1);
+    await expect(importSnapshotAtomic(newer)).rejects.toThrow('ERR_IMPORT_NEWER_SCHEMA');
+    expect(await tableDump(db)).toEqual(before);
+  });
+});
+
+describe('EC-13: lỗi giữa chừng rollback toàn bộ', () => {
+  test('trigger làm lỗi ở bước ghi backup_records → mọi thay đổi trước đó bị hoàn tác', async () => {
+    await saveTransaction(tx('local', { amount: 4_000, updatedAt: OLD }));
+    await setBudget(budget('2026-10', 2_000_000, OLD));
+    await updateSettings({ reminderEnabled: false, reminderTime: '19:00' });
+    await ensureAppMeta('2026-11-20', () => 'install-local');
+    await db.execAsync(`
+      CREATE TRIGGER fail_backup_insert BEFORE INSERT ON backup_records
+      BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;
+    `);
+    const before = await tableDump(db);
+
+    const data: BackupData = {
+      transactions: [tx('local', { amount: 9_999, updatedAt: NEW }), tx('brand-new')],
+      monthlyBudgets: [budget('2026-10', 9_000_000, NEW), budget('2026-09', 1_000_000, NEW)],
+      settings: { reminderEnabled: true, reminderTime: '07:00', weekStartsOn: 'MONDAY', onboardingDoneAt: NEW, reminderInviteShownAt: NEW },
+      appMeta: { firstOpenDate: '2026-01-01' },
+    };
+
+    await expect(importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW)).rejects.toThrow('simulated failure');
+
+    expect(await tableDump(db)).toEqual(before);
+    expect(await getTransaction('brand-new')).toBeNull();
+    expect(await getTransaction('local')).toMatchObject({ amount: 4_000 });
+    expect(await getLastBackupRecord()).toBeNull();
+  });
+
+  test('dữ liệu vi phạm CHECK của SQLite (số tiền 0) cũng rollback hết', async () => {
+    await saveTransaction(tx('local'));
+    const before = await tableDump(db);
+    const data: BackupData = {
+      transactions: [tx('ok-first'), tx('bad', { amount: 0 })],
+      monthlyBudgets: [],
+      settings: { reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null, reminderInviteShownAt: null },
+      appMeta: { firstOpenDate: '2026-11-01' },
+    };
+    await expect(importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW)).rejects.toThrow('CHECK constraint failed');
+    expect(await tableDump(db)).toEqual(before);
+  });
+});
+
+describe('recordBackup & getLastBackupRecord', () => {
+  test('chưa có bản ghi → null; lấy dòng mới nhất theo created_at rồi thứ tự ghi', async () => {
+    expect(await getLastBackupRecord()).toBeNull();
+
+    const csv = await recordBackup(
+      { kind: 'EXPORT_CSV', createdAt: MID, schemaVersion: 3, recordCount: 2, checksum: null },
+      () => 'csv-1',
+    );
+    expect(csv).toEqual({ id: 'csv-1', kind: 'EXPORT_CSV', createdAt: MID, schemaVersion: 3, recordCount: 2, checksum: null });
+    await recordBackup({ kind: 'EXPORT_JSON_FULL', createdAt: NEW, schemaVersion: 3, recordCount: 7, checksum: 'abc' }, () => 'json-1');
+    await recordBackup({ kind: 'EXPORT_JSON_FULL', createdAt: OLD, schemaVersion: 3, recordCount: 1, checksum: 'old' }, () => 'json-0');
+
+    expect(await getLastBackupRecord()).toEqual({
+      id: 'json-1', kind: 'EXPORT_JSON_FULL', createdAt: NEW, schemaVersion: 3, recordCount: 7, checksum: 'abc',
+    });
+
+    await recordBackup({ kind: 'IMPORT_JSON', createdAt: NEW, schemaVersion: 3, recordCount: 4, checksum: 'x' }, () => 'import-1');
+    expect(await getLastBackupRecord()).toMatchObject({ id: 'import-1' }); // cùng created_at → ghi sau lên trước
+  });
+
+  test('CHECK chặn kind lạ', async () => {
+    await expect(
+      recordBackup({ kind: 'EXPORT_XML' as 'EXPORT_CSV', createdAt: NEW, schemaVersion: 3, recordCount: 0, checksum: null }),
+    ).rejects.toThrow('CHECK constraint failed');
+  });
+});
+
+test('deleteAllData xoá cả backup_records (BR-129)', async () => {
+  await recordBackup({ kind: 'EXPORT_CSV', createdAt: NEW, schemaVersion: 3, recordCount: 1, checksum: null });
+  expect(await getLastBackupRecord()).not.toBeNull();
+  await deleteAllData();
+  expect(await getLastBackupRecord()).toBeNull();
+});
+
+describe('migration v1 → v2 → v3 giữ dữ liệu', () => {
+  const v1Schema = `
+    CREATE TABLE transactions (
+      id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK (type IN ('EXPENSE', 'INCOME')),
+      amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999), category_id TEXT,
+      note TEXT CHECK (note IS NULL OR length(note) <= 100), date TEXT NOT NULL,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT
+    );
+    CREATE TABLE monthly_budgets (
+      month TEXT PRIMARY KEY, amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999),
+      source TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1), reminder_enabled INTEGER NOT NULL DEFAULT 0,
+      reminder_time TEXT NOT NULL DEFAULT '21:00', week_starts_on TEXT NOT NULL DEFAULT 'MONDAY',
+      onboarding_done_at TEXT
+    );
+    CREATE TABLE app_meta (
+      id INTEGER PRIMARY KEY CHECK (id = 1), install_id TEXT NOT NULL, first_open_date TEXT NOT NULL
+    );
+    CREATE INDEX idx_transactions_date ON transactions(date);
+  `;
+
+  async function seedV1(target: TestDb): Promise<void> {
+    await target.execAsync(v1Schema);
+    await target.runAsync('INSERT INTO transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)', ['a', 'EXPENSE', 35000, 'an_uong', 'phở', '2026-11-26', 'c1', 'u1']);
+    await target.runAsync('INSERT INTO transactions VALUES (?, ?, ?, NULL, NULL, ?, ?, ?, ?)', ['b', 'INCOME', 500000, '2026-11-25', 'c2', 'u2', 'd2']);
+    await target.runAsync('INSERT INTO monthly_budgets VALUES (?, ?, ?, ?, ?)', ['2026-11', 3000000, 'MANUAL', 'c3', 'u3']);
+    await target.runAsync('INSERT INTO settings (id, reminder_enabled, reminder_time, onboarding_done_at) VALUES (1, 1, ?, ?)', ['20:30', OLD]);
+    await target.runAsync('INSERT INTO app_meta VALUES (1, ?, ?)', ['install-1', '2026-11-20']);
+  }
+
+  const snapshot = async (target: TestDb) => ({
+    transactions: await target.getAllAsync('SELECT * FROM transactions ORDER BY id'),
+    budgets: await target.getAllAsync('SELECT * FROM monthly_budgets'),
+    appMeta: await target.getAllAsync('SELECT * FROM app_meta'),
+  });
+
+  test('v1 → v3: dữ liệu v1 còn nguyên, có backup_records rỗng, export/import chạy được', async () => {
+    const legacy = await freshDb();
+    await seedV1(legacy);
+    await legacy.execAsync('PRAGMA user_version = 1');
+    const before = await snapshot(legacy);
+
+    await migrate(legacy);
+    await initStorage(legacy);
+
+    expect(await legacy.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 3 });
+    expect(await snapshot(legacy)).toEqual(before);
+    expect(await legacy.getFirstAsync('SELECT * FROM settings')).toEqual({
+      id: 1, reminder_enabled: 1, reminder_time: '20:30', week_starts_on: 'MONDAY',
+      onboarding_done_at: OLD, reminder_invite_shown_at: null,
+    });
+    expect(await legacy.getAllAsync('SELECT * FROM backup_records')).toEqual([]);
+
+    const exported = await exportSnapshot(NOW);
+    expect(exported.schemaVersion).toBe(3);
+    expect(exported.data.transactions.map((t) => t.id)).toEqual(['b', 'a']);
+  });
+
+  test('v2 → v3: dữ liệu v2 còn nguyên', async () => {
+    const legacy = await freshDb();
+    await seedV1(legacy);
+    await legacy.execAsync('ALTER TABLE settings ADD COLUMN reminder_invite_shown_at TEXT; PRAGMA user_version = 2;');
+    await legacy.runAsync('UPDATE settings SET reminder_invite_shown_at = ?', [MID]);
+    const before = await snapshot(legacy);
+
+    await migrate(legacy);
+
+    expect(await legacy.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 3 });
+    expect(await snapshot(legacy)).toEqual(before);
+    expect(await legacy.getFirstAsync('SELECT reminder_invite_shown_at FROM settings')).toEqual({ reminder_invite_shown_at: MID });
+
+    await migrate(legacy); // chạy lại không đổi
+    expect(await snapshot(legacy)).toEqual(before);
+  });
+});

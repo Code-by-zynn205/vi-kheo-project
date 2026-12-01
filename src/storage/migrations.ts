@@ -45,6 +45,21 @@ const migrateV1ToV2 = `
   PRAGMA user_version = 2;
 `;
 
+// US10 (E19): bảng lịch sử sao lưu. Chỉ thêm bảng, giữ nguyên dữ liệu v1/v2.
+const migrateV2ToV3 = `
+  CREATE TABLE IF NOT EXISTS backup_records (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('EXPORT_JSON_FULL', 'EXPORT_CSV', 'IMPORT_JSON')),
+    created_at TEXT NOT NULL,
+    schema_version INTEGER NOT NULL,
+    record_count INTEGER NOT NULL,
+    checksum TEXT
+  );
+  PRAGMA user_version = 3;
+`;
+
+export const CURRENT_SCHEMA_VERSION = 3;
+
 const pendingMigrations = new WeakMap<SqlDb, Promise<void>>();
 
 export function migrate(db: SqlDb): Promise<void> {
@@ -59,7 +74,11 @@ export function migrate(db: SqlDb): Promise<void> {
       await db.execAsync(createSchemaV1);
       current = 1;
     }
-    if (current === 1) await db.execAsync(migrateV1ToV2);
+    if (current === 1) {
+      await db.execAsync(migrateV1ToV2);
+      current = 2;
+    }
+    if (current === 2) await db.execAsync(migrateV2ToV3);
   }).finally(() => pendingMigrations.delete(db));
 
   pendingMigrations.set(db, migration);

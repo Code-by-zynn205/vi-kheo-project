@@ -200,11 +200,12 @@ test('AC1 / AC8: Home → Cài đặt → Thông tin dùng thử → Cài đặt
     trialTitle,
     'Quyền riêng tư',
     'Giới thiệu',
+    'Sao lưu & khôi phục',
     'Xoá toàn bộ dữ liệu',
     'Phiên bản 2.3.4',
   ]);
   expect([...container.querySelectorAll('button:not([role="switch"])')].map((element) => element.getAttribute('aria-label')))
-    .toEqual(['Quay lại', trialTitle, 'Quyền riêng tư', 'Giới thiệu', 'Xoá toàn bộ dữ liệu']);
+    .toEqual(['Quay lại', trialTitle, 'Quyền riêng tư', 'Giới thiệu', 'Sao lưu & khôi phục', 'Xoá toàn bộ dữ liệu']);
   expect(button(trialTitle).style.minHeight).toBe('48px');
   expect(button('Quay lại').style.width).toBe('48px');
   expect(button('Quay lại').style.height).toBe('48px');
