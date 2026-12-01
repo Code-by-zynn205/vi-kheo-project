@@ -5,8 +5,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AmountInput } from '@/components/AmountInput';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
+import { ListRow } from '@/components/ListRow';
 import { NumericKeypad } from '@/components/NumericKeypad';
 import { Snackbar } from '@/components/Snackbar';
+import { ToggleRow } from '@/components/ToggleRow';
 import { TopBar } from '@/components/TopBar';
 import { useBudgetAmount, useBudgetData } from '@/hooks/useBudgetForm';
 import { useToday } from '@/hooks/useToday';
@@ -32,6 +34,8 @@ export function BudgetScreen() {
   const { amount, setAmount, error, onKey, onClear } = useBudgetAmount();
 
   const [usedSuggestion, setUsedSuggestion] = useState(false);
+  // US09b: công tắc "Dành sẵn"; chỉ gửi lên khi người dùng đã chạm vào (giữ nguyên giá trị đã lưu nếu không).
+  const [reserveFixedCosts, setReserveFixedCosts] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -44,6 +48,7 @@ export function BudgetScreen() {
   const filledMonth = useRef<string | undefined>(undefined);
   // Người dùng đã gõ phím hoặc bấm "Dùng lại số này": bản nháp phải sống sót qua lúc sang tháng (B1).
   const dirty = useRef(false);
+  const reserveTouched = useRef(false);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -79,16 +84,19 @@ export function BudgetScreen() {
   useEffect(() => {
     if (data.status !== 'ok' || filledMonth.current === data.month) return;
     filledMonth.current = data.month;
+    if (!reserveTouched.current) setReserveFixedCosts(Boolean(data.current?.reserveFixedCosts));
     // Sang tháng mới khi đang gõ dở thì giữ nguyên số đang gõ, không ghi đè bằng ngân sách đã lưu.
     if (dirty.current) return;
     setAmount(data.current?.amount ?? 0);
     setUsedSuggestion(false);
   }, [data, setAmount]);
 
+  const reservedFixed = data.status === 'ok' ? data.reservedFixed : { total: 0, count: 0 };
   const preview = budgetPreview({
     amount,
     transactions: data.status === 'ok' ? data.transactions : [],
     today,
+    reservedAmount: reserveFixedCosts ? reservedFixed.total : 0,
   });
 
   const showSuggestion = data.status === 'ok' && current === null && previous !== null;
@@ -119,13 +127,17 @@ export function BudgetScreen() {
       // Tháng của ngân sách lấy tại lúc bấm lưu, không phải lúc mở màn (Review Focus #2).
       const now = new Date();
       const source = budgetSource(amount, previous?.amount ?? null, usedSuggestion);
-      const budget = createMonthlyBudget({ amount, source }, now);
+      const budget = createMonthlyBudget(
+        { amount, source, ...(reserveTouched.current ? { reserveFixedCosts } : {}) },
+        now,
+      );
       await setBudget(budget);
 
       // Cập nhật ngay trạng thái "đã có ngân sách" (ẩn thẻ gợi ý) dù về Home hay ở lại.
       if (budget.month === month) data.setCurrent(budget);
       else data.reload();
       dirty.current = false;
+      reserveTouched.current = false;
 
       if (openedFromHome) {
         setOpenedFromHome(false);
@@ -177,6 +189,26 @@ export function BudgetScreen() {
                 {`Ngân sách thấp hơn số bạn đã chi tháng này (${formatMoney(preview.spentThisMonth)})`}
               </Text>
             ) : null}
+
+            <View style={styles.reserve}>
+              <ToggleRow
+                label="Dành sẵn cho khoản cố định tháng này"
+                value={reserveFixedCosts}
+                onValueChange={(next) => {
+                  if (savingRef.current) return;
+                  reserveTouched.current = true;
+                  setReserveFixedCosts(next);
+                }}
+                disabled={saving}
+              />
+              {reserveFixedCosts ? (
+                <Text style={styles.reserveSummary}>
+                  {`Đang dành sẵn ${formatMoney(reservedFixed.total)} cho ${reservedFixed.count} khoản cố định chưa chi`}
+                </Text>
+              ) : null}
+            </View>
+
+            <ListRow label="Khoản định kỳ" onPress={() => router.push('/recurring')} />
           </ScrollView>
 
           <View style={styles.footer}>
@@ -226,5 +258,7 @@ const styles = StyleSheet.create({
   previewText: { ...typography.sectionTitle, color: colors.textPrimary },
   previewSub: { ...typography.caption, color: colors.textSecondary },
   warning: { ...typography.body, color: colors.warningText },
+  reserve: { gap: spacing.xs },
+  reserveSummary: { ...typography.caption, color: colors.textSecondary },
   footer: { paddingHorizontal: spacing.page, paddingBottom: spacing.sm, gap: spacing.sm },
 });

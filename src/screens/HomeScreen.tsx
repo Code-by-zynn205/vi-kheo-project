@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ConfirmRecurringSheet, PendingRecurringCard } from '@/components/ConfirmRecurringSheet';
 import { DailyAllowanceCard } from '@/components/DailyAllowanceCard';
 import { EmptyState } from '@/components/EmptyState';
 import { Fab } from '@/components/Fab';
@@ -52,6 +53,8 @@ export function HomeScreen() {
   const bootstrap = useBootstrap();
   const today = useToday();
   const data = useTodayTransactions(today);
+  // US09a: sheet xác nhận các khoản định kỳ chờ ghi.
+  const [recurringSheetOpen, setRecurringSheetOpen] = useState(false);
   // Một thanh Snackbar duy nhất; `key` tăng dần để mỗi lần hiện mới (kể cả cùng nội dung) đếm lại đủ 8 giây.
   const [snackbar, setSnackbar] = useState<SnackbarState | null>(null);
   const snackbarCount = useRef(0);
@@ -153,6 +156,12 @@ export function HomeScreen() {
     });
   }, [deletedId, deletedAmount, router, showSnackbar]);
 
+  const pendingCount = data.status === 'ok' ? data.pendingOccurrences.length : 0;
+  // Hết kỳ chờ xác nhận thì đóng sheet (và không giữ trạng thái mở cho lần có kỳ chờ sau).
+  useEffect(() => {
+    if (pendingCount === 0) setRecurringSheetOpen(false);
+  }, [pendingCount]);
+
   const openAdd = () => router.push('/add');
   const openHistory = () => router.push('/history');
   const openBudget = () => router.push({ pathname: '/budget', params: { from: 'home' } });
@@ -168,12 +177,19 @@ export function HomeScreen() {
           allowance={data.allowance}
           monthUsage={data.monthUsage}
           previousBudgetAmount={data.previousBudgetAmount}
+          reservedSummary={data.reservedSummary}
           onSetBudget={openBudget}
         />
         {/* US16: ẩn khi chuỗi < 1; hôm nay chưa ghi mà hôm qua có ghi vẫn hiện (AC2). */}
         <View style={styles.streakSlot}>
           <StreakCard streak={data.streak} />
         </View>
+        {/* US09a: chỉ hiện khi có kỳ định kỳ chờ xác nhận; không có thì không thêm gì vào cây giao diện. */}
+        {data.pendingOccurrences.length > 0 ? (
+          <View style={styles.pendingSlot}>
+            <PendingRecurringCard count={data.pendingOccurrences.length} onView={() => setRecurringSheetOpen(true)} />
+          </View>
+        ) : null}
       </View>
     ) : null;
 
@@ -230,6 +246,16 @@ export function HomeScreen() {
         <View style={styles.fabSlot} pointerEvents="box-none">
           <Fab label="+ Ghi khoản chi" onPress={openAdd} />
         </View>
+      ) : null}
+
+      {data.status === 'ok' && data.pendingOccurrences.length > 0 ? (
+        <ConfirmRecurringSheet
+          visible={recurringSheetOpen}
+          items={data.pendingOccurrences}
+          today={today}
+          onClose={() => setRecurringSheetOpen(false)}
+          onChanged={data.reload}
+        />
       ) : null}
 
       <Snackbar
@@ -290,6 +316,7 @@ const styles = StyleSheet.create({
   cardSlot: { paddingTop: spacing.sm, paddingBottom: spacing.sm },
   // Chỉ chừa khoảng cách khi thẻ chuỗi thật sự hiện: slot rỗng không có chiều cao.
   streakSlot: { marginTop: spacing.sm },
+  pendingSlot: { marginTop: spacing.sm },
   listContent: { paddingHorizontal: spacing.page, paddingBottom: LIST_BOTTOM_PADDING },
   sectionHeader: {
     minHeight: spacing.touch,

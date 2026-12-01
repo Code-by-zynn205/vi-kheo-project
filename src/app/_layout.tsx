@@ -53,6 +53,8 @@ export default function RootLayout() {
         <Stack.Screen name="backup" />
         <Stack.Screen name="report-category" />
         <Stack.Screen name="delete-all-data" />
+        <Stack.Screen name="recurring/index" />
+        <Stack.Screen name="recurring/form" />
       </Stack>
     </BootstrapContext.Provider>
   );
