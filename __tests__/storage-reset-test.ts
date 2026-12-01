@@ -1,0 +1,93 @@
+import { ensureAppMeta } from '@/storage/appMeta';
+import { initStorage } from '@/storage/db';
+import { deleteAllData } from '@/storage/reset';
+import { getSettings, updateSettings } from '@/storage/settings';
+import { makeTestDb } from './helpers/sqljsDb';
+
+let db: Awaited<ReturnType<typeof makeTestDb>>;
+
+const stamp = '2026-11-30T10:00:00.000Z';
+
+async function seed(): Promise<void> {
+  const rows: [string, string, number, string | null][] = [
+    ['t1', 'EXPENSE', 50000, null],
+    ['t2', 'EXPENSE', 30000, null],
+    ['t3', 'INCOME', 2000000, null],
+    ['t4', 'EXPENSE', 20000, null],
+    ['t5', 'EXPENSE', 10000, stamp],
+  ];
+  for (const [id, type, amount, deletedAt] of rows) {
+    await db.runAsync(
+      `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
+       VALUES (?, ?, ?, NULL, NULL, '2026-11-30', ?, ?, ?)`,
+      [id, type, amount, stamp, stamp, deletedAt],
+    );
+  }
+  for (const month of ['2026-10', '2026-11']) {
+    await db.runAsync(
+      `INSERT INTO monthly_budgets (month, amount, source, created_at, updated_at)
+       VALUES (?, 3000000, 'MANUAL', ?, ?)`,
+      [month, stamp, stamp],
+    );
+  }
+  await updateSettings({ reminderEnabled: true, reminderTime: '20:30', onboardingDoneAt: stamp, reminderInviteShownAt: stamp });
+  await ensureAppMeta('2026-11-01', () => 'install-old');
+}
+
+async function count(table: string): Promise<number> {
+  const row = await db.getFirstAsync<{ count: number }>(`SELECT COUNT(*) AS count FROM ${table}`);
+  return row?.count ?? -1;
+}
+
+beforeEach(async () => {
+  db = await makeTestDb();
+  await initStorage(db);
+  await seed();
+});
+
+afterEach(() => db.close());
+
+test('D3 (AC6): xoá sạch giao dịch (kể cả xoá mềm), ngân sách, đặt lại cài đặt và app_meta', async () => {
+  expect(await count('transactions')).toBe(5);
+  await deleteAllData();
+
+  expect(await count('transactions')).toBe(0);
+  expect(await count('monthly_budgets')).toBe(0);
+  expect(await count('app_meta')).toBe(0);
+  expect(await getSettings()).toEqual({
+    reminderEnabled: false,
+    reminderTime: '21:00',
+    weekStartsOn: 'MONDAY', // mặc định thực tế của schema (SPEC ghi 'MON', xem báo cáo)
+    onboardingDoneAt: null,
+    reminderInviteShownAt: null,
+  });
+
+  const fresh = await ensureAppMeta('2026-12-01', () => 'install-new');
+  expect(fresh.installId).toBe('install-new');
+  expect(fresh.installId).not.toBe('install-old');
+  expect(fresh.firstOpenDate).toBe('2026-12-01');
+});
+
+test('D4 (AC7): lỗi ở bước cuối làm rollback toàn bộ, dữ liệu cũ còn nguyên', async () => {
+  await db.execAsync(`
+    CREATE TRIGGER fail_app_meta_delete BEFORE DELETE ON app_meta
+    BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;
+  `);
+  const before = {
+    transactions: await db.getAllAsync('SELECT * FROM transactions ORDER BY id'),
+    budgets: await db.getAllAsync('SELECT * FROM monthly_budgets ORDER BY month'),
+    settings: await db.getAllAsync('SELECT * FROM settings'),
+    appMeta: await db.getAllAsync('SELECT * FROM app_meta'),
+  };
+
+  await expect(deleteAllData()).rejects.toThrow('simulated failure');
+
+  expect(await db.getAllAsync('SELECT * FROM transactions ORDER BY id')).toEqual(before.transactions);
+  expect(await db.getAllAsync('SELECT * FROM monthly_budgets ORDER BY month')).toEqual(before.budgets);
+  expect(await db.getAllAsync('SELECT * FROM settings')).toEqual(before.settings);
+  expect(await db.getAllAsync('SELECT * FROM app_meta')).toEqual(before.appMeta);
+  expect(before.transactions).toHaveLength(5);
+  expect(before.budgets).toHaveLength(2);
+  expect(await getSettings()).toMatchObject({ reminderEnabled: true, reminderTime: '20:30', onboardingDoneAt: stamp });
+  expect((await ensureAppMeta('2026-12-01', () => 'x')).installId).toBe('install-old');
+});

@@ -1,28 +1,28 @@
-# SPEC — US04: Báo cáo theo danh mục
+# SPEC — US20: Quyền riêng tư, giới thiệu và xoá toàn bộ dữ liệu
 
-> **Branch mục tiêu:** `feature/US04-category-report` (tách từ `main` @ `aa493f1`)  
-> **Sprint:** Sprint 3 (story cuối của Sprint 3) · **Story Point:** 5 · **Ưu tiên:** Must  
-> **Phụ trách:** `Coordinator & PR Lead` (SPEC & PR) · `BE & Ops Builder` (`react-native-svg`, `reportByCategory`, `weekRange`/`monthRange`/`formatDateRange`, TC18–TC20) · `FE Builder` (`DonutChart`, `ProgressBar`, `ReportScreen`, tab `Báo cáo`) · `QA & Reviewer` (Cross-review & Automated QA)  
+> **Branch mục tiêu:** `feature/US20-privacy-data` (tách từ `main` @ `a63edc5`)  
+> **Sprint:** Sprint 4 (R1.5) · **Story Point:** 2 · **Ưu tiên:** Should  
+> **Phụ trách:** `Coordinator & PR Lead` (SPEC & PR) · `BE & Ops Builder` (`isDeleteConfirmValid`, `deleteAllData` nguyên tử) · `FE Builder` (`TextField`, `Button` danger, `Icon` warning, `PrivacyScreen`, `AboutScreen`, `DeleteAllDataScreen`, `SettingsScreen` & `_layout` reset) · `QA & Reviewer` (Cross-review & Automated QA)  
 > **Tài liệu nguồn:**
-> - `docs/requirements/US04-category-report.md` (AC1–AC8, BR-04, BR-05, BR-91, TC18–TC20)
-> - `docs/design/screens/ReportScreen.md` (bố cục, trạng thái, chữ giao diện mục 1–4)
-> - `docs/plans/2026-11-26-US04-category-report.md` & `docs/plans/specs/2026-11-26-US04-category-report-design.md`
-> - `docs/architecture/technical-design.md` (mục 1, mục 6 — bổ sung phiên bản `react-native-svg`)
+> - `docs/requirements/US20-privacy-data.md` (AC1–AC7, BR-120, BR-129, EC-10, EC-13, Q20)
+> - `docs/design/screens/SettingsScreen.md`, `PrivacyScreen.md`, `AboutScreen.md`, `DeleteAllDataScreen.md`
+> - `docs/plans/2026-12-01-US20-privacy-data.md` & `docs/plans/specs/2026-12-01-US20-privacy-data-design.md`
+> - `docs/discovery/01-project-intake.md` (Giảng viên: `Nguyễn Thanh Yên Tùng`, Nhóm: `Messi – 10 thành viên`)
 
 ---
 
 ## 1. Mục tiêu & Phạm vi
 
-Mở tab **Báo cáo** trên thanh điều hướng dưới cùng để sinh viên xem chi tiêu theo từng danh mục trong **Tháng này** (mặc định) hoặc **Tuần này** (thứ Hai -> Chủ Nhật, BR-05):
-- Hiển thị dòng khoảng ngày (`"01/11 – 30/11"` hoặc `"16/11 – 22/11"`), biểu đồ vòng `DonutChart` (`react-native-svg`) có tâm `"Tổng chi"` + số tiền, và danh sách danh mục chi nhiều nhất trên cùng (chấm màu `--color-cat-*`, tên danh mục, `ProgressBar`, phần trăm nguyên, số tiền).
-- Chỉ tính khoản chi (`type = 'EXPENSE'`) chưa xoá (`deletedAt === null`) trong khoảng ngày theo `date` (BR-04, BR-91); bỏ khoản thu (`INCOME`) và bỏ danh mục bằng 0đ.
-- Khi chưa có khoản chi nào trong kỳ lọc: hiện `EmptyState` với nút `"+ Ghi khoản chi"` mở `/add`.
+Hoàn thiện mục **"Khác"** trên `SettingsScreen` với đầy đủ 4 dòng (`"Thông tin dùng thử"`, `"Quyền riêng tư"`, `"Giới thiệu"`, `"Xoá toàn bộ dữ liệu"` tone danger) và dựng 3 màn hình còn lại của nhóm Cài đặt:
+1. **`PrivacyScreen` (`/privacy`):** 4 thẻ tĩnh giải thích dữ liệu chỉ lưu trên máy, không thu dữ liệu cá nhân, quy tắc dùng thử và gỡ app.
+2. **`AboutScreen` (`/about`):** Logo 72×72, tên `"Ví Khéo"`, phiên bản động từ `expo-constants` (`"Phiên bản <version>"`), thẻ mô tả app và thẻ thông tin nhóm / môn học / giảng viên.
+3. **`DeleteAllDataScreen` (`/delete-all-data`):** Khung cảnh báo, ô nhập `TextField` yêu cầu gõ chính xác `"XOÁ"` hoặc `"XOA"` chữ hoa (bỏ khoảng trắng đầu/cuối — Q20, BR-129), nút `Button` variant `'danger'` xoá nguyên tử toàn bộ dữ liệu SQLite (`withTransactionAsync`, EC-13), huỷ toàn bộ lịch thông báo (`syncReminders()`, US05), không có Snackbar Hoàn tác, đặt lại bootstrap & điều hướng về luồng mở app lần đầu (`SplashScreen` → `OnboardingScreen`, BR-120) sao cho bấm Back Android không quay lại màn cũ.
 
 ### Ngoài phạm vi (CẤM thêm)
-- Không so sánh giữa các tháng, không xuất file, không báo cáo khoản thu.
-- Không chọn tuần / tháng quá khứ hay tương lai ngoài hiện tại (thuộc `US25` Sprint 5).
-- Không bấm vào hàng danh mục để xem chi tiết giao dịch (thuộc `US25` Sprint 5).
-- Không thêm thư viện biểu đồ trọn gói; chỉ cài `react-native-svg` theo `technical-design.md` mục 6.
+- Không xoá một phần theo tháng hay danh mục.
+- Không tự sao lưu trước khi xoá (sao lưu thuộc US10 Sprint 4).
+- Không thêm link web, đánh giá app hay chia sẻ app trên `AboutScreen`.
+- Không thêm văn bản pháp lý R3.
 
 ---
 
@@ -30,167 +30,154 @@ Mở tab **Báo cáo** trên thanh điều hướng dưới cùng để sinh vi�
 
 | Bot | Nhánh | Owned Paths |
 | :--- | :--- | :--- |
-| `BE & Ops Builder` | `feat/be-us04` | `package.json`, `package-lock.json`, `docs/architecture/technical-design.md`, `src/logic/reportByCategory.ts` (mới), `src/utils/date.ts`, `__tests__/reportByCategory-test.ts` (mới), `__tests__/date-test.ts` |
-| `FE Builder` | `feat/fe-us04` | `src/components/DonutChart.tsx` (mới), `src/components/ProgressBar.tsx` (mở rộng ngược tương thích thêm `color?`), `src/screens/ReportScreen.tsx` (mới), `src/app/(tabs)/report.tsx` (mới), `src/app/(tabs)/_layout.tsx` |
-| `QA & Reviewer` | `test/us04` | `__tests__/us04-screen-qa-test.jsx` (mới), và cập nhật mock ở các file `__tests__/*.jsx` cũ nếu cần |
+| `BE & Ops Builder` | `feat/be-us20` | `src/logic/deleteConfirm.ts` (mới), `src/storage/reset.ts` (mới), `__tests__/deleteConfirm-test.ts` (mới), `__tests__/storage-reset-test.ts` (mới) |
+| `FE Builder` | `feat/fe-us20` | `src/components/TextField.tsx` (mới), `src/components/Button.tsx`, `src/components/Icon.tsx`, `src/screens/PrivacyScreen.tsx` (mới), `src/screens/AboutScreen.tsx` (mới), `src/screens/DeleteAllDataScreen.tsx` (mới), `src/screens/SettingsScreen.tsx`, `src/app/privacy.tsx` (mới), `src/app/about.tsx` (mới), `src/app/delete-all-data.tsx` (mới), `src/app/_layout.tsx` |
+| `QA & Reviewer` | `test/us20` | `__tests__/us20-screen-qa-test.jsx` (mới), và cập nhật mock ở các file `__tests__/*.jsx` cũ nếu cần |
 
-**Cấm:** Không chỉnh sửa `src/storage/**`, `src/reminder/**`, `src/theme/**`, `app.json` (trừ khi Expo thực sự yêu cầu plugin — `react-native-svg` không cần plugin trong `app.json`).
+**Cấm:** Không chỉnh sửa `package.json`, `app.json`, `src/theme/**`, `src/storage/migrations.ts`, `src/reminder/**`. Không thêm thư viện mới.
 
 ---
 
 ## 3. Hợp đồng kỹ thuật chi tiết
 
-### 3.1 BE & Ops Contracts (`feat/be-us04`)
+### 3.1 BE & Ops Contracts (`feat/be-us20`)
 
-#### A. Thư viện `react-native-svg` & `docs/architecture/technical-design.md`
-- Chạy `npm ci` trong worktree `feat-be-us04`, sau đó cài `npx expo install react-native-svg` để tương thích Expo SDK 58 (không dùng junction `node_modules` ở BE worktree).
-- Cập nhật `docs/architecture/technical-design.md`:
-  - Mục 1 (hoặc mục 6): ghi rõ phiên bản `react-native-svg` đã cài (thay dòng chờ ở mục 6) và ghi lịch sử ở mục 7.
-- Kiểm chứng `npx expo config --type public --json` và `EXPO_OFFLINE=1 npx expo export --platform android --output-dir dist` thành công.
-
-#### B. `src/utils/date.ts`
-Bổ sung 3 hàm thuần và kiểu `DateRange` (giữ nguyên toàn bộ hàm hiện có):
-
+#### A. `src/logic/deleteConfirm.ts` (mới)
 ```ts
-export interface DateRange {
-  from: string; // 'YYYY-MM-DD'
-  to: string;   // 'YYYY-MM-DD'
-}
-
-/** Tuần chứa `today`, bắt đầu Thứ Hai và kết thúc Chủ Nhật (BR-05). */
-export function weekRange(today: string): DateRange;
-
-/** Tháng chứa `today`, từ ngày 01 tới ngày cuối tháng (xử lý 28/29/30/31). */
-export function monthRange(today: string): DateRange;
-
-/** Định dạng "01/11 – 30/11" (en-dash U+2013 có khoảng trắng hai bên). */
-export function formatDateRange(range: DateRange): string;
+/**
+ * BR-129 & Q20: chỉ hợp lệ khi chuỗi sau khi bỏ khoảng trắng đầu/cuối
+ * bằng đúng 'XOÁ' (chữ hoa, có dấu ở Á) hoặc 'XOA' (chữ hoa, không dấu).
+ * Không nhận chữ thường ('xoa', 'xoá') hoặc đặt dấu sai vị trí ('XÓA').
+ */
+export function isDeleteConfirmValid(input: string): boolean;
 ```
+- Chuẩn hoá NFC (`input.trim().normalize('NFC')`) trước khi so sánh `=== 'XOÁ' || === 'XOA'` để bàn phím tiếng Việt dùng tổ hợp dấu NFD (`XOA\u0301`) vẫn khớp chính xác `'XOÁ'`, trong khi `'XÓA'` (dấu ở O), `'xoa'`, `'xoá'`, `'XO'`, `''` đều trả `false`!
 
-**Yêu cầu biên:**
-- `weekRange('2026-11-19')` (Thứ Năm, TC19) → `{ from: '2026-11-16', to: '2026-11-22' }`.
-- `weekRange('2026-11-22')` (Chủ Nhật, Review Focus #1) → `{ from: '2026-11-16', to: '2026-11-22' }`.
-- `weekRange('2026-11-16')` (Thứ Hai) → `{ from: '2026-11-16', to: '2026-11-22' }`.
-- Xử lý đúng tuần vắt qua tháng và qua năm (ví dụ `2026-12-31` → `{ from: '2026-12-28', to: '2027-01-03' }`).
-- `monthRange('2026-11-19')` → `{ from: '2026-11-01', to: '2026-11-30' }`; năm nhuận `2028-02-10` → `{ from: '2028-02-01', to: '2028-02-29' }`.
-- `formatDateRange({ from: '2026-11-01', to: '2026-11-30' })` → `'01/11 – 30/11'`.
-
-#### C. `src/logic/reportByCategory.ts` (mới)
+#### B. `src/storage/reset.ts` (mới)
 ```ts
-import type { CategoryId, Transaction } from '@/types';
-import type { DateRange } from '@/utils/date';
-
-export interface CategoryReportRow {
-  categoryId: CategoryId;
-  amount: number;  // số nguyên VND > 0
-  percent: number; // Math.round(amount * 100 / total), số nguyên 0..100
-}
-
-export interface CategoryReport {
-  total: number; // số nguyên VND >= 0
-  rows: CategoryReportRow[];
-}
-
-export function reportByCategory(
-  transactions: readonly Transaction[],
-  range: DateRange,
-): CategoryReport;
+/**
+ * BR-129 & EC-13: xoá toàn bộ dữ liệu người dùng nguyên tử trong `withTransactionAsync`.
+ * Nếu bất kỳ bước nào lỗi, SQLite rollback toàn bộ và dữ liệu cũ còn nguyên vẹn.
+ */
+export async function deleteAllData(): Promise<void>;
 ```
+Các thao tác bên trong `await getDb().withTransactionAsync(async () => { ... })`:
+1. `DELETE FROM transactions`
+2. `DELETE FROM monthly_budgets`
+3. `DELETE FROM settings` và `INSERT INTO settings (id) VALUES (1)` (đặt lại toàn bộ cột về mặc định của schema: `reminder_enabled = 0`, `reminder_time = '21:00'`, `week_starts_on = 'MONDAY'`, `onboarding_done_at = NULL`, `reminder_invite_shown_at = NULL`)
+4. `DELETE FROM app_meta` (để lần khởi chạy / `ensureAppMeta` kế tiếp sinh `installId` mới và `firstOpenDate` mới theo BR-129).
 
-**Quy tắc tính toán (`budget-logic` §4.3, `BR-04`, `BR-91`):**
-1. Chỉ nhận các bản ghi thoả đồng thời: `t.type === 'EXPENSE'`, `t.deletedAt === null`, `t.categoryId !== null`, và `t.date >= range.from && t.date <= range.to`.
-2. Cộng dồn `amount` theo `categoryId`; chỉ giữ các danh mục có tổng `> 0` (AC4: danh mục không có chi không xuất hiện).
-3. `total` = tổng các khoản chi hợp lệ. Nếu `total === 0` → trả `{ total: 0, rows: [] }` (TC20 / AC6).
-4. Mỗi hàng: `percent = Math.round((amount * 100) / total)` (AC5: chấp nhận tổng các `%` lệch `100 ± 1`; Review Focus #3: khoản rất nhỏ như `1.000đ / 1.577.000đ` làm tròn thành `0%` nhưng **vẫn có hàng** vì `amount > 0`).
-5. Sắp xếp `rows`: `amount` giảm dần; nếu hai danh mục bằng tiền nhau thì sắp theo thứ tự gốc trong `CATEGORIES` (`sortOrder` tăng dần — Review Focus #2).
-
-#### D. Bộ test BE bắt buộc (TDD)
-1. `__tests__/reportByCategory-test.ts`:
-   - **TC18** (AC1, AC3, AC4, AC5): tháng 11/2026 có Ăn uống `757.000`, Nhà trọ `505.000`, Di chuyển `142.000`, Học tập `95.000`, Mua sắm `78.000`, khoản thu `1.200.000`, không có Khác → `total = 1.577.000`, 5 hàng đúng thứ tự với `%` lần lượt `48, 32, 9, 6, 5`, không có `khac`, không tính khoản thu.
-   - **TC19** (AC2): `today = '2026-11-19'`, `weekRange` `{ from: '2026-11-16', to: '2026-11-22' }`, gồm Ăn uống `30.000` (16/11), Di chuyển `20.000` (19/11), khoản 15/11 (ngoài tuần), khoản thu trong tuần, khoản đã xoá mềm trong tuần → `total = 50.000`, Ăn uống `60%`, Di chuyển `40%`.
-   - **TC20** (AC6): chỉ có khoản thu trong tuần (hoặc mảng rỗng / chỉ có khoản đã xoá) → `{ total: 0, rows: [] }`.
-   - **AC7:** Mọi khoản chi đều thuộc 1 danh mục (`an_uong`) → 1 hàng `percent = 100`.
-   - **Review Focus #2:** Hai danh mục bằng tiền nhau (ví dụ `di_chuyen` và `an_uong` cùng `100.000đ`) → `an_uong` đứng trước `di_chuyen` theo thứ tự `CATEGORIES`.
-   - **Review Focus #3:** Khoản `1.000đ` (`khac`) trong tổng `1.577.000đ` → có hàng `khac` với `amount = 1000`, `percent = 0`.
-2. `__tests__/date-test.ts`:
-   - `weekRange` (Thứ Năm TC19, Chủ Nhật Review Focus #1, Thứ Hai, vắt qua tháng, vắt qua năm), `monthRange` (tháng 30, 31, tháng 2 thường & nhuận), `formatDateRange`.
+#### C. Bộ test BE bắt buộc (TDD)
+1. `__tests__/deleteConfirm-test.ts`:
+   - **D1 (AC4):** `''`, `'   '`, `'xoa'`, `'xoá'`, `'XO'`, `'XÓA'`, `'XOÁ thêm'` → `false`.
+   - **D2 (AC5):** `'XOÁ'`, `'  XOÁ  '`, `'XOA'`, `'  XOA  '`, và dạng NFD `'XOA\u0301'` → `true`.
+2. `__tests__/storage-reset-test.ts` (dùng SQLite thật `sql.js`):
+   - **D3 (AC6):** Seed 5 giao dịch (gồm cả thu, chi, xoá mềm), 2 ngân sách tháng, `settings` đã bật nhắc + `onboardingDoneAt` khác null + `reminderInviteShownAt` khác null, và `app_meta` có `installId`/`firstOpenDate`. Gọi `deleteAllData()` → bảng `transactions` và `monthly_budgets` có 0 dòng; `getSettings()` trả về mặc định (`reminderEnabled === false`, `onboardingDoneAt === null`, `reminderInviteShownAt === null`, `reminderTime === '21:00'`, `weekStartsOn === 'MONDAY'`); bảng `app_meta` có 0 dòng; sau đó gọi `ensureAppMeta(today)` sinh ra `installId` mới khác `installId` cũ.
+   - **D4 (AC7, Review Focus #1):** Tạo SQLite trigger `BEFORE DELETE ON app_meta` gọi `SELECT RAISE(ABORT, 'simulated failure')` để ép lỗi ở bước cuối của `deleteAllData()` → `deleteAllData()` reject VÀ rollback toàn bộ: 5 giao dịch, 2 ngân sách, `settings` và `app_meta` cũ còn nguyên 100%!
 
 ---
 
-### 3.2 FE Contracts (`feat/fe-us04`)
+### 3.2 FE Contracts (`feat/fe-us20`)
 
-#### A. `src/components/ProgressBar.tsx` (mở rộng ngược tương thích)
-- Thêm prop tuỳ chọn `color?: string` và đặt `tone?: ProgressTone` (mặc định `'safe'`):
-  - `fillColor = color ?? (safePercent > 100 ? colors.danger : TONE_COLORS[tone])`.
-- Giữ nguyên 100% hành vi hiện có cho `DailyAllowanceCard` khi truyền `tone`.
+#### A. `src/components/Button.tsx` & `src/components/Icon.tsx`
+- `Button.tsx`: mở rộng `ButtonVariant = 'primary' | 'secondary' | 'text' | 'dangerText' | 'danger'`.
+  - Khi `variant === 'danger'`: nền `colors.danger` (khi `disabled`: `colors.border`), chữ `colors.onPrimary` (khi `disabled`: `colors.textSecondary`). Giữ nguyên 100% các variant cũ.
+- `Icon.tsx`: thêm `'warning'` vào `IconName` (tam giác / vòng tròn + dấu chấm than vẽ bằng `line`/`ring`/`dot` 24×24 như các icon khác, không emoji, không thư viện mới).
 
-#### B. `src/components/DonutChart.tsx` (mới, dùng `react-native-svg`)
-- Props:
-  ```ts
-  export interface DonutChartProps {
-    rows: readonly CategoryReportRow[];
-    total: number;
-    size?: number; // mặc định 180 hoặc 200
-  }
-  ```
-- Vẽ bằng `react-native-svg` (`Svg`, `Circle` / `Path`):
-  - **Chỉ 1 danh mục (AC7, 100%):** vẽ vòng tròn khép kín một màu (`<Circle>`) bằng `categoryColors[rows[0].categoryId]` để tránh lỗi cung 360 độ có điểm đầu trùng điểm cuối của SVG `Path`.
-  - **Nhiều danh mục:** mỗi danh mục là một cung màu `categoryColors[row.categoryId]` theo tỷ lệ `row.amount / total` (dùng tỷ lệ thật `amount / total` thay vì `percent` đã làm tròn để vòng tròn luôn khép đủ 100%!). Có thể thêm khoảng hở nhỏ tinh tế giữa các cung (hoặc `strokeDasharray` gọn đẹp theo theme, 0 màu hex cứng).
-  - **Tâm biểu đồ:** hiển thị `"Tổng chi"` (`typography.caption`, `colors.textSecondary`) và `formatMoney(total)` (`typography.sectionTitle`, `colors.textPrimary`).
-  - Hỗ trợ `accessibilityRole="image"` & `accessibilityLabel={`Tổng chi ${formatMoney(total)}`}`.
+#### B. `src/components/TextField.tsx` (mới, `design-system` §4.3)
+```ts
+export interface TextFieldProps {
+  label: string;
+  value: string;
+  onChangeText: (text: string) => void;
+  placeholder?: string;
+  helperText?: string;
+  error?: string;
+  editable?: boolean;
+  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  autoCorrect?: boolean;
+  testID?: string;
+}
+```
+- Nhãn trên (`typography.body`, `colors.textPrimary`), ô `TextInput` có `minHeight: spacing.touch` (48px), viền `colors.border` (khi focus: `colors.primary`; khi có `error`: `colors.danger`), nền `colors.bgCard`, chữ `colors.textPrimary`, placeholder `colors.textSecondary`.
+- Dòng phụ dưới: ưu tiên `error` (`colors.dangerText`) hoặc `helperText` (`colors.textSecondary`), kiểu `typography.caption`.
+- 0 màu hex cứng, 0 emoji.
 
-#### C. `src/screens/ReportScreen.tsx` (mới)
-Theo `docs/design/screens/ReportScreen.md` mục 1–4 (0 màu hex cứng, 0 emoji, vùng bấm ≥ 48dp):
-1. **Tiêu đề:** `TopBar` variant `"title"`, `title="Báo cáo"`.
-2. **Bộ lọc & Khoảng ngày:**
-   - `SegmentedControl` 2 lựa chọn: `"Tuần này"` (`'week'`) và `"Tháng này"` (`'month'`), **mặc định `'month'` (`"Tháng này"`)**.
-   - Dòng phụ ngay dưới bộ lọc: `formatDateRange(range)` (kiểu `typography.caption`, `colors.textSecondary`, ví dụ `"01/11 – 30/11"` hoặc `"16/11 – 22/11"`).
-3. **Nạp dữ liệu & Chống race condition (Review Focus #4):**
-   - Dùng `useToday()` cho `today`, tính `range = period === 'week' ? weekRange(today) : monthRange(today)`.
-   - Gọi `listTransactions(range.from, range.to)` khi `period` / `today` đổi và khi màn hình focus (`useFocusEffect`, để sau khi thêm/sửa/xoá giao dịch quay lại tab Báo cáo luôn thấy số mới).
-   - Dùng `requestIdRef` tăng dần cho mỗi lần tải: nếu response về nhưng `reqId !== requestIdRef.current` thì **bỏ qua** (đổi bộ lọc liên tục không bao giờ hiện số của bộ lọc cũ — Review Focus #4).
-   - Khi đọc SQLite lỗi: hiện `EmptyState` (`message="Không tải được báo cáo."`, `actionLabel="Thử lại"`, `onAction` gọi tải lại).
-4. **Trạng thái trống (`report.total === 0`, AC6):**
-   - `EmptyState`:
-     - `period === 'week'`: `message="Chưa có khoản chi nào trong tuần này"`
-     - `period === 'month'`: `message="Chưa có khoản chi nào trong tháng này"`
-     - `actionLabel="+ Ghi khoản chi"` → `router.push('/add')`.
-5. **Trạng thái có dữ liệu (`report.total > 0`, AC1, AC2, AC7, Review Focus #5):**
-   - Card chứa `<DonutChart rows={report.rows} total={report.total} />`.
-   - Danh sách từng danh mục trong `report.rows` (KHÔNG bấm được, không drill-down):
-     - Bố cục 2 dòng an toàn cho màn 360px (Review Focus #5):
-       - Dòng trên: chấm màu tròn (`categoryColors[row.categoryId]`) + tên danh mục (`flex: 1, minWidth: 0, flexShrink: 1`, `numberOfLines={1}`) bên trái; `${row.percent}%` + `formatMoney(row.amount)` (`flexShrink: 0`) bên phải.
-       - Dòng dưới: `<ProgressBar percent={row.percent} color={categoryColors[row.categoryId]} />`.
-     - Đảm bảo 6 danh mục kể cả `"Mua sắm & Sinh hoạt"` và `"Nhà trọ & Điện nước"` không vỡ hàng hay cuộn ngang trên màn rộng 360px.
+#### C. `src/screens/SettingsScreen.tsx` (AC1)
+- Trong mục **"Khác"** (hiện đã có `"Thông tin dùng thử"`), bổ sung đủ 3 `ListRow` còn lại đúng thứ tự:
+  1. `"Thông tin dùng thử"` → `router.push('/trial-info')`
+  2. `"Quyền riêng tư"` → `router.push('/privacy')`
+  3. `"Giới thiệu"` → `router.push('/about')`
+  4. `"Xoá toàn bộ dữ liệu"` (`tone="danger"`) → `router.push('/delete-all-data')`
+- Giữ nguyên 100% mục Ngân sách (US02) và Nhắc nhở (US05).
 
-#### D. `src/app/(tabs)/report.tsx` & `src/app/(tabs)/_layout.tsx` (AC8)
-- Tạo `src/app/(tabs)/report.tsx` export default `ReportScreen`.
-- Trong `src/app/(tabs)/_layout.tsx`: bỏ `href: null` ở `<Tabs.Screen name="report" ... />` và đổi thành `<Tabs.Screen name="report" options={{ title: 'Báo cáo' }} />`.
+#### D. `src/screens/PrivacyScreen.tsx` & `src/app/privacy.tsx` (AC2)
+- `TopBar` back-title: `"Quyền riêng tư"`, nút quay lại gọi `router.back()`.
+- `ScrollView` chứa đúng 4 thẻ tĩnh với chữ **nguyên văn** từ `PrivacyScreen.md` mục 4:
+  1. `"Dữ liệu lưu ở đâu"` · `"Mọi khoản chi, khoản thu, ngân sách chỉ lưu trên điện thoại này. Ví Khéo không có máy chủ, không gửi dữ liệu đi đâu."`
+  2. `"Ví Khéo không thu"` · `"Họ tên, số điện thoại, email, vị trí, danh bạ. Không có quảng cáo."`
+  3. `"Khi bạn tham gia dùng thử"` · `"Nhóm chỉ hỏi số ngày bạn có ghi chép, xem ở màn Thông tin dùng thử. Không hỏi số tiền hay nội dung khoản chi."`
+  4. `"Gỡ app"` · `"Gỡ app sẽ xoá toàn bộ dữ liệu và không khôi phục được."`
+
+#### E. `src/screens/AboutScreen.tsx` & `src/app/about.tsx` (AC3)
+- `TopBar` back-title: `"Giới thiệu"`, nút quay lại gọi `router.back()`.
+- Khối đầu trang:
+  - Logo 72×72 nền `colors.primary`, bo góc `radius.card`, chứa `<Icon name="wallet" size={36} color={colors.onPrimary} />`.
+  - Tên `"Ví Khéo"` (`typography.screenTitle`, `colors.textPrimary`).
+  - Phiên bản động từ `Constants.expoConfig?.version ?? '1.0.0'`: `` `Phiên bản ${version}` `` (`typography.caption`, `colors.textSecondary`).
+- Thẻ mô tả: `"App quản lý chi tiêu tối giản cho sinh viên: ghi một khoản chi trong dưới 5 giây và luôn biết hôm nay còn được tiêu bao nhiêu."`
+- Thẻ thông tin dạng hàng nhãn – giá trị:
+  - `"Nhóm"` · `"Messi – 10 thành viên"`
+  - `"Môn học"` · `"Quản lý dự án Agile/Scrum"`
+  - `"Giảng viên"` · `"Nguyễn Thanh Yên Tùng"`
+
+#### F. `src/screens/DeleteAllDataScreen.tsx`, `src/app/delete-all-data.tsx` & `src/app/_layout.tsx` (AC4–AC7)
+- `TopBar` back-title: `"Xoá toàn bộ dữ liệu"`, nút quay lại gọi `router.back()` (khoá khi đang xoá `deleting`).
+- Khung cảnh báo: nền `colors.warningLight`, viền 1px `colors.danger`, bo góc `radius.card`:
+  - `<Icon name="warning" color={colors.dangerText} />` + câu đậm `"Thao tác này không hoàn tác được"` (`colors.dangerText`).
+  - Mô tả: `"Mọi khoản chi, khoản thu, ngân sách và cài đặt sẽ bị xoá khỏi điện thoại này."` (`colors.textPrimary`).
+- `<TextField>` với:
+  - `label="Gõ XOÁ để xác nhận"`
+  - `helperText="Gõ chính xác, có dấu"`
+  - `autoCapitalize="characters"`, `autoCorrect={false}`, `editable={!deleting}`
+- `<Button>` với:
+  - `label="Xoá toàn bộ dữ liệu"`
+  - `variant="danger"`
+  - `disabled={!isDeleteConfirmValid(confirmText) || deleting}`
+- Xử lý bấm `"Xoá toàn bộ dữ liệu"`:
+  1. Khoá đồng bộ bằng `deletingRef` chống bấm 2 lần cùng tick (Review Focus #2).
+  2. `await deleteAllData()`.
+     - Nếu ném lỗi (AC7): mở khoá `deletingRef`, giữ nguyên màn hình, hiện `Snackbar` `"Chưa xoá được dữ liệu. Thử lại."`.
+  3. Best-effort huỷ toàn bộ lịch thông báo (US05): `try { await syncReminders(); } catch {}`.
+  4. Xoá sạch stack & reset bootstrap về luồng mở app lần đầu (Review Focus #3, BR-120):
+     - Gọi `router.dismissAll?.()` (nếu có) và `router.replace('/onboarding')`, rồi gọi `bootstrap.retry()` (từ `useBootstrap()`).
+     - **KHÔNG** hiển thị bất kỳ Snackbar Hoàn tác nào!
+- Trong `src/app/_layout.tsx`:
+  - Đăng ký 3 route Stack mới: `<Stack.Screen name="privacy" />`, `<Stack.Screen name="about" />`, `<Stack.Screen name="delete-all-data" />`.
+  - **Quan trọng:** Reset `redirectedRef.current = false` mỗi khi `bootstrap.status === 'loading'` để sau `deleteAllData()` + `bootstrap.retry()`, `_layout.tsx` luôn chuyển sang `/onboarding` kể cả khi người dùng đã từng đi qua onboarding trong cùng phiên!
 
 ---
 
 ## 4. Review Focus (Bắt buộc kiểm chứng bởi BE, FE và QA)
 
-1. **Review Focus #1 (Chủ Nhật):** `weekRange('2026-11-22')` → `{ from: '2026-11-16', to: '2026-11-22' }` (`"16/11 – 22/11"`).
-2. **Review Focus #2 (Bằng tiền nhau):** Hai danh mục cùng số tiền → thứ tự ổn định theo `CATEGORIES`.
-3. **Review Focus #3 (Khoản rất nhỏ):** `1.000đ` trong `1.577.000đ` → hiện `0%` nhưng vẫn xuất hiện trong danh sách.
-4. **Review Focus #4 (Đổi bộ lọc nhanh):** Đổi `"Tháng này"` → `"Tuần này"` → `"Tháng này"` khi query đầu chậm hơn query sau → không bao giờ ghi đè bằng số của bộ lọc cũ.
-5. **Review Focus #5 (Màn 360px):** 6 danh mục đầy đủ gồm `"Mua sắm & Sinh hoạt"` và `"Nhà trọ & Điện nước"` không vỡ hàng, mỗi màu luôn đi kèm tên và số liệu.
+1. **Review Focus #1 (Rollback nguyên tử EC-13):** Trigger lỗi ở bước cuối của `deleteAllData()` → rollback 100%, giao dịch / ngân sách / cài đặt / `app_meta` cũ còn nguyên.
+2. **Review Focus #2 (Khoá bấm đúp):** Bấm nhanh `"Xoá toàn bộ dữ liệu"` 2 lần cùng tick chỉ gọi `deleteAllData()` đúng 1 lần; khi đang xoá không thể quay lại hay sửa ô nhập.
+3. **Review Focus #3 (Reset stack & không hoàn tác):** Sau khi xoá thành công: huỷ lịch thông báo best-effort (lỗi scheduler không chặn reset), không có Snackbar Hoàn tác, reset `redirectedRef` + `bootstrap.retry()` + `router.replace('/onboarding')` để Back không quay lại `SettingsScreen`.
+4. **Review Focus #4 (Xác nhận chuỗi BR-129 & Q20):** `"xoa"`, `"xoá"`, `"XO"`, `"XÓA"` vẫn khoá nút; chỉ `"XOÁ"` (kể cả NFD) và `"XOA"` chữ hoa (bỏ khoảng trắng đầu/cuối) mới bật nút.
 
 ---
 
-## 5. Ma trận Tiêu chí Chấp nhận (AC1–AC8)
+## 5. Ma trận Tiêu chí Chấp nhận (AC1–AC7)
 
 | AC | Mô tả ngắn | Lớp kiểm chứng |
 | :--- | :--- | :--- |
-| AC1 | Dữ liệu TC18 (tháng 11/2026), mặc định "Tháng này": `"01/11 – 30/11"`, tâm `"Tổng chi"` `1.577.000đ`, 5 danh mục `48% / 32% / 9% / 6% / 5%` | BE (`reportByCategory-test`) + QA (`us04-screen-qa-test`) |
-| AC2 | Dữ liệu TC19 (Thứ Năm 19/11/2026), chọn "Tuần này": `"16/11 – 22/11"`, tổng `50.000đ`, Ăn uống `60%`, Di chuyển `40%`; bỏ 15/11, thu, đã xoá | BE (`reportByCategory-test`, `date-test`) + QA (`us04-screen-qa-test`) |
-| AC3 | Tháng có khoản thu `1.200.000đ` → không vào tổng, không vào danh sách | BE + QA |
-| AC4 | Danh mục "Khác" bằng 0đ → không hiện hàng "Khác" | BE + QA |
-| AC5 | Phần trăm lẻ (`78.000 / 1.577.000 = 4,95%`) làm tròn `5%`; tổng `%` lệch `100 ± 1` chấp nhận | BE + QA |
-| AC6 | Tuần này chỉ có khoản thu → `EmptyState` `"Chưa có khoản chi nào trong tuần này"` + nút `"+ Ghi khoản chi"` (tháng trống: `"Chưa có khoản chi nào trong tháng này"`) | BE (`TC20`) + QA (`us04-screen-qa-test`) |
-| AC7 | Mọi khoản chi đều là Ăn uống → vòng tròn 1 màu khép kín, danh sách 1 hàng `100%` | BE + QA (`us04-screen-qa-test`) |
-| AC8 | Tab `"Báo cáo"` hiển thị trên thanh điều hướng dưới cùng (`(tabs)/_layout.tsx`) | QA (`us04-screen-qa-test`) |
+| AC1 | `SettingsScreen` mục "Khác" có đủ 4 dòng: Thông tin dùng thử, Quyền riêng tư, Giới thiệu, Xoá toàn bộ dữ liệu (tone danger) | QA (`us20-screen-qa-test`) |
+| AC2 | `PrivacyScreen` có đúng 4 thẻ tĩnh nguyên văn `PrivacyScreen.md`, quay lại `SettingsScreen` | QA (`us20-screen-qa-test`) |
+| AC3 | `AboutScreen` có logo, "Ví Khéo", phiên bản động từ `expo-constants`, mô tả, Nhóm / Môn học / Giảng viên | QA (`us20-screen-qa-test`) |
+| AC4 | `DeleteAllDataScreen` khoá nút khi rỗng / `"xoa"` / `"XO"` / `"XÓA"` | BE (`deleteConfirm-test`) + QA |
+| AC5 | Bật nút variant danger khi gõ `"XOÁ"` hoặc `"XOA"` (chữ hoa, trim) | BE (`deleteConfirm-test`) + QA |
+| AC6 | Xoá nguyên tử mọi bảng + reset settings/app_meta + huỷ lịch nhắc + không có Hoàn tác + reset về `/onboarding` | BE (`storage-reset-test`) + QA |
+| AC7 | Lỗi DB giữa chừng → rollback toàn bộ, giữ dữ liệu cũ, hiện Snackbar `"Chưa xoá được dữ liệu. Thử lại."` và mở khoá nút | BE (`storage-reset-test`) + QA |
 
 ---
 

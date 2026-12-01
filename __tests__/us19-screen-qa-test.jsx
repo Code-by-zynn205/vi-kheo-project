@@ -198,13 +198,13 @@ test('AC1 / AC8: Home → Cài đặt → Thông tin dùng thử → Cài đặt
     'Dữ liệu chỉ lưu trên điện thoại này. Gỡ app sẽ mất toàn bộ dữ liệu.',
     'Khác',
     trialTitle,
+    'Quyền riêng tư',
+    'Giới thiệu',
+    'Xoá toàn bộ dữ liệu',
     'Phiên bản 2.3.4',
   ]);
-  for (const label of ['Quyền riêng tư', 'Giới thiệu', 'Xoá toàn bộ dữ liệu']) {
-    expect(container.textContent).not.toContain(label);
-  }
   expect([...container.querySelectorAll('button:not([role="switch"])')].map((element) => element.getAttribute('aria-label')))
-    .toEqual(['Quay lại', trialTitle]);
+    .toEqual(['Quay lại', trialTitle, 'Quyền riêng tư', 'Giới thiệu', 'Xoá toàn bộ dữ liệu']);
   expect(button(trialTitle).style.minHeight).toBe('48px');
   expect(button('Quay lại').style.width).toBe('48px');
   expect(button('Quay lại').style.height).toBe('48px');
