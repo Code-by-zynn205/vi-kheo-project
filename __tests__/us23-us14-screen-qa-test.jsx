@@ -1,5 +1,6 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Dimensions, processColor, StyleSheet } from 'react-native';
+import { setTimeout as delay } from 'node:timers/promises';
+import { JSDOM } from 'jsdom';
+import { act } from 'react';
 import AddRoute from '@/app/add';
 import BudgetRoute from '@/app/(tabs)/budget';
 import CategoryBudgetRoute from '@/app/category-budgets';
@@ -24,12 +25,73 @@ import { makeTestDb } from './helpers/sqljsDb';
 
 jest.mock('expo-crypto', () => ({ randomUUID: jest.requireActual('node:crypto').randomUUID }));
 jest.mock('@/reminder/scheduler', () => ({ syncReminders: jest.fn(async () => {}) }));
-jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
+// Cùng cách render với QA US22/US25: giữ màn hình, component, hook và SQLite thật.
+jest.mock('react-native', () => {
+  const layout = (style) => JSON.stringify(Object.assign({}, ...[style].flat(Infinity).filter(Boolean)));
+  const View = ({
+    accessibilityLabel, accessibilityRole, accessibilityValue, accessibilityViewIsModal,
+    children, pointerEvents, ref, style,
+  }) => (
+    <div ref={ref} role={accessibilityViewIsModal ? 'dialog' : accessibilityRole === 'image' ? 'img' : accessibilityRole}
+      aria-modal={accessibilityViewIsModal} aria-label={accessibilityLabel}
+      aria-valuenow={accessibilityValue?.now} data-pointer-events={pointerEvents} data-layout={layout(style)}>
+      {children}
+    </div>
+  );
+  const Pressable = ({
+    accessibilityLabel, accessibilityRole, accessibilityState, children, disabled,
+    onPress, onLongPress, style,
+  }) => (
+    <button type="button" role={accessibilityRole ?? 'button'} aria-label={accessibilityLabel}
+      aria-checked={accessibilityState?.checked} aria-selected={accessibilityState?.selected}
+      aria-disabled={accessibilityState?.disabled} disabled={disabled} onClick={onPress}
+      onContextMenu={onLongPress && !disabled ? (event) => {
+        event.preventDefault();
+        onLongPress();
+      } : undefined}
+      data-layout={layout(typeof style === 'function' ? style({ pressed: false }) : style)}>
+      {children}
+    </button>
+  );
+  return {
+    AccessibilityInfo: { setAccessibilityFocus: () => {} },
+    findNodeHandle: () => null,
+    AppState: { addEventListener: () => ({ remove() {} }) },
+    PanResponder: { create: () => ({ panHandlers: {} }) },
+    StyleSheet: { create: (styles) => styles },
+    View,
+    Pressable,
+    Text: ({ accessibilityLabel, accessibilityRole, children, style }) => (
+      <span role={accessibilityRole === 'header' ? 'heading' : accessibilityRole} aria-label={accessibilityLabel}
+        data-layout={layout(style)}>{children}</span>
+    ),
+    TextInput: ({ accessibilityLabel, placeholder, value, onChangeText, onFocus, onBlur, ref }) => (
+      <input ref={ref} aria-label={accessibilityLabel} placeholder={placeholder} value={value} onChange={() => {}}
+        onInput={(event) => onChangeText(event.currentTarget.value)} onFocus={onFocus} onBlur={onBlur} />
+    ),
+    ScrollView: ({ children, style, contentContainerStyle }) => (
+      <View style={style}><View style={contentContainerStyle}>{children}</View></View>
+    ),
+    Modal: ({ visible, children }) => visible ? <div>{children}</div> : null,
+    FlatList: ({ data, renderItem, keyExtractor, ListHeaderComponent, ListFooterComponent }) => (
+      <div>
+        {ListHeaderComponent}
+        {data.map((item, index) => <div key={keyExtractor(item, index)}>{renderItem({ item, index })}</div>)}
+        {ListFooterComponent}
+      </div>
+    ),
+  };
+});
+jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: jest.requireMock('react-native').View }));
+jest.mock('react-native-svg', () => {
+  const Svg = ({ children, width, height }) => <svg width={width} height={height}>{children}</svg>;
+  const Circle = ({ stroke }) => <circle stroke={stroke} />;
+  return { __esModule: true, default: Svg, Svg, Circle };
+});
 
 // Các route và màn hình thật chạy với vòng đời focus và params của ngăn xếp thử nghiệm.
 jest.mock('expo-router', () => {
   const { createContext, useContext, useEffect, useState } = jest.requireActual('react');
-  const { View } = jest.requireActual('react-native');
   const RouteContext = createContext({});
   const asRoute = (target) => typeof target === 'string' ? { pathname: target, params: {} } : target;
   const router = {};
@@ -48,9 +110,9 @@ jest.mock('expo-router', () => {
       const focused = index === stack.length - 1;
       return (
         <RouteContext.Provider key={`${index}:${pathname}`} value={{ focused, params }}>
-          <View accessibilityElementsHidden={!focused} importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'}>
+          <div hidden={!focused}>
             <Route />
-          </View>
+          </div>
         </RouteContext.Provider>
       );
     });
@@ -97,7 +159,23 @@ const SAVE_LIMIT = 'Lưu hạn mức';
 const CARRY_LABEL = 'Chuyển phần dư sang tháng sau';
 const TODAY_AMOUNT = '−35.000đ';
 const CATEGORY_NAVIGATION_WAIT = { timeout: 5_000 };
+const realNow = Date.now;
+let dom;
+let createRoot;
+let container;
+let root;
 let db;
+
+beforeAll(() => {
+  dom = new JSDOM();
+  globalThis.document = dom.window.document;
+  ({ createRoot } = jest.requireActual('react-dom/client'));
+});
+
+afterAll(() => {
+  dom.window.close();
+  delete globalThis.document;
+});
 
 beforeEach(async () => {
   jest.useFakeTimers();
@@ -107,20 +185,76 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await cleanup();
-  db.close();
+  await unmount();
+  db?.close();
   jest.useRealTimers();
-  jest.restoreAllMocks();
 });
 
-const open = (initial) => render(<TestRouter initial={initial} routes={routes} />);
-const button = (name, scope = screen) => scope.getByRole('button', { name });
-const showButton = (name, waitOptions) => screen.findByRole('button', { name }, waitOptions);
-const radio = (name) => screen.getByRole('radio', { name });
-const press = (name, scope = screen) => fireEvent.press(button(name, scope));
-const showText = (text) => screen.findByText(text, { exact: true });
-const typeName = async (name) => fireEvent.changeText(await screen.findByPlaceholderText(NAME_FIELD), name);
-const editCategory = async (name) => fireEvent.press(await showButton(name));
+async function open(initial) {
+  container = document.createElement('main');
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root.render(<TestRouter initial={initial} routes={routes} />));
+  return { unmount };
+}
+
+async function unmount() {
+  if (!root) return;
+  await act(async () => root.unmount());
+  container.remove();
+  root = null;
+}
+
+// Dùng thời gian thực cho việc chờ render, giữ nguyên đồng hồ giả của luồng gộp 24 giờ.
+async function waitFor(check, { timeout = 1_000 } = {}) {
+  const deadline = realNow() + timeout;
+  for (;;) {
+    try {
+      return await check();
+    } catch (error) {
+      if (realNow() >= deadline) throw error;
+      await act(async () => delay(20));
+    }
+  }
+}
+
+const visible = (selector, scope = container) => [...scope.querySelectorAll(selector)]
+  .filter((node) => !node.closest('[hidden], [aria-hidden="true"]'));
+const label = (node) => node.getAttribute('aria-label') ?? node.textContent;
+const matches = (actual, expected) => expected instanceof RegExp ? expected.test(actual) : actual === expected;
+const roleNodes = (role, { name, checked, disabled } = {}, scope) => visible(`[role="${role}"]`, scope)
+  .filter((node) => name === undefined || matches(label(node), name))
+  .filter((node) => checked === undefined || node.getAttribute('aria-checked') === String(checked))
+  .filter((node) => disabled === undefined || (node.disabled || node.getAttribute('aria-disabled') === 'true') === disabled);
+const queryRole = (role, options, scope) => roleNodes(role, options, scope)[0] ?? null;
+const textNodes = (text, scope) => visible('span', scope).filter((node) => matches(node.textContent, text));
+const queryText = (text, scope) => textNodes(text, scope)[0] ?? null;
+const queryLabel = (name, scope) => visible('[aria-label]', scope).find((node) => label(node) === name) ?? null;
+const styleOf = (node) => JSON.parse(node.dataset.layout);
+
+function requireNode(node, name) {
+  if (!node) throw new Error(`Không tìm thấy phần tử đang hiển thị: ${name}`);
+  return node;
+}
+
+const findRole = (role, name, waitOptions) => waitFor(() => requireNode(queryRole(role, { name }), name), waitOptions);
+const button = (name, scope) => requireNode(queryRole('button', { name }, scope), name);
+const showButton = (name, waitOptions) => findRole('button', name, waitOptions);
+const radio = (name, scope) => requireNode(queryRole('radio', { name }, scope), name);
+const click = (control) => act(async () => control.click());
+const press = (name, scope) => click(button(name, scope));
+const showText = (text) => waitFor(() => requireNode(queryText(text), text));
+const editCategory = async (name) => click(await showButton(name));
+const input = (placeholder) => requireNode(visible('input').find((node) => node.placeholder === placeholder) ?? null, placeholder);
+const typeText = (field, value) => act(async () => {
+  field.value = value;
+  field.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+});
+const typeName = (name) => typeText(input(NAME_FIELD), name);
+// Sự kiện riêng mô phỏng nhấn giữ tại ranh giới Pressable, kết nối onLongPress thật của NumericKeypad.
+const longPressBackspace = () => act(async () => {
+  button('Xoá lùi').dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+});
 const openBudget = (month = NOV) => open({ pathname: '/category-budgets', params: { month } });
 const seedCategory = (name, overrides = {}) => createCategory({
   name, kind: 'EXPENSE', iconKey: 'bolt', colorKey: 'hoc_tap', ...overrides,
@@ -142,20 +276,16 @@ async function enterDigits(digits) {
 }
 
 function dialogAt(title) {
-  let node = screen.getByRole('header', { name: title });
-  while (node && !node.props.accessibilityViewIsModal) node = node.parent;
-  expect(node).not.toBeNull();
-  return within(node);
+  return requireNode(queryRole('heading', { name: title })?.closest('[aria-modal="true"]') ?? null, title);
 }
 
 function transactionPresentation(row, expectedName) {
   // Icon dựng bằng View. Dấu nhận diện tia chớp là 6 nét cùng màu đã lưu SQLite.
-  const icon = row.queryAll((node) => node.props.pointerEvents === 'none'
-    && StyleSheet.flatten(node.props.style)?.width === 24)[0];
+  const icon = visible('[data-pointer-events="none"]', row).find((node) => styleOf(node).width === 24);
   return {
-    title: row.props.accessibilityLabel.split(', ')[0],
-    hasName: within(row).queryByText(expectedName) !== null,
-    iconStrokes: icon?.children.map((node) => StyleSheet.flatten(node.props.style).backgroundColor) ?? [],
+    title: label(row).split(', ')[0],
+    hasName: queryText(expectedName, row) !== null,
+    iconStrokes: icon ? [...icon.children].map((node) => styleOf(node).backgroundColor) : [],
   };
 }
 
@@ -174,23 +304,23 @@ test('US23 AC1 · migration v8 → v9 giữ giao dịch cũ và có đủ 6 danh
     ...ids.map((id) => [id, 'EXPENSE', true]), ['thu_nhap', 'INCOME', true],
   ]);
   await open('/categories');
-  expect(await showText('Quản lý danh mục')).toBeVisible();
-  expect(await showButton('Ăn uống')).toBeVisible();
-  expect(screen.getAllByText('Hệ thống')).toHaveLength(6);
+  await showText('Quản lý danh mục');
+  await showButton('Ăn uống');
+  expect(textNodes('Hệ thống')).toHaveLength(6);
   await press('Danh mục thu');
-  expect(await showButton('Thu nhập', CATEGORY_NAVIGATION_WAIT)).toBeVisible();
-  expect(screen.getAllByText('Hệ thống')).toHaveLength(1);
+  await showButton('Thu nhập', CATEGORY_NAVIGATION_WAIT);
+  expect(textNodes('Hệ thống')).toHaveLength(1);
 });
 
 test('US23 AC2 · tạo Cà phê cấp 2, chặn cấp 3 và báo trùng tên cùng cha không phân biệt hoa thường', async () => {
   await open('/add');
   await press('Tuỳ chỉnh');
-  await fireEvent.press(await showButton('+ Thêm', CATEGORY_NAVIGATION_WAIT));
+  await click(await showButton('+ Thêm', CATEGORY_NAVIGATION_WAIT));
   await typeName('Cà phê');
-  await fireEvent.press(await screen.findByRole('radio', { name: 'Ăn uống' }));
-  await fireEvent.press(radio('Biểu tượng Tia chớp'));
+  await click(await findRole('radio', 'Ăn uống'));
+  await click(radio('Biểu tượng Tia chớp'));
   await press('Lưu danh mục');
-  expect(await showButton('Cà phê')).toBeVisible();
+  await showButton('Cà phê');
   const [child] = (await listCategories()).filter(({ name }) => name === 'Cà phê');
   expect(child).toMatchObject({
     id: expect.stringMatching(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu),
@@ -198,27 +328,27 @@ test('US23 AC2 · tạo Cà phê cấp 2, chặn cấp 3 và báo trùng tên c�
   });
 
   await press('+ Thêm');
-  await screen.findByRole('radio', { name: 'Ăn uống' });
-  expect(screen.queryByRole('radio', { name: 'Cà phê' })).toBeNull();
+  await findRole('radio', 'Ăn uống');
+  expect(queryRole('radio', { name: 'Cà phê' })).toBeNull();
   await expect(seedCategory('Cấp ba', { parentId: child.id })).rejects.toThrow('ERR_CATEGORY_MAX_DEPTH');
   await typeName('cÀ PHÊ');
-  await fireEvent.press(radio('Ăn uống'));
+  await click(radio('Ăn uống'));
   await press('Lưu danh mục');
-  expect(await showText('Tên này đã có')).toBeVisible();
+  await showText('Tên này đã có');
   expect((await listCategories()).filter(({ parentId }) => parentId === 'an_uong')).toEqual([child]);
 });
 
 test('US23 AC2 · quay lại từ Tuỳ chỉnh thì màn nhập đang mở phải có chip danh mục vừa tạo', async () => {
   await open('/add');
-  await fireEvent.press(await showButton('Tuỳ chỉnh'));
-  await fireEvent.press(await showButton('+ Thêm', CATEGORY_NAVIGATION_WAIT));
+  await click(await showButton('Tuỳ chỉnh'));
+  await click(await showButton('+ Thêm', CATEGORY_NAVIGATION_WAIT));
   await typeName('Cà phê');
-  await fireEvent.press(await screen.findByRole('radio', { name: 'Ăn uống' }));
+  await click(await findRole('radio', 'Ăn uống'));
   await press('Lưu danh mục');
   await showButton('Cà phê');
   await press('Quay lại');
   await waitFor(() => {
-    const chipNames = screen.getAllByRole('radio').map((chip) => chip.props.accessibilityLabel);
+    const chipNames = roleNodes('radio').map(label);
     expect(chipNames).toContain('Cà phê');
   }, CATEGORY_NAVIGATION_WAIT);
 });
@@ -226,11 +356,11 @@ test('US23 AC2 · quay lại từ Tuỳ chỉnh thì màn nhập đang mở ph�
 test('US23 × US22 · chọn danh mục tự tạo rồi mở Chia danh mục không lỗi render', async () => {
   await seedCategory('Cà phê', { parentId: 'an_uong' });
   await open('/add');
-  await fireEvent.press(await screen.findByRole('radio', { name: 'Cà phê' }));
+  await click(await findRole('radio', 'Cà phê'));
   await enterDigits(['5', '0', 'Ba số không']);
   await press('Chia danh mục');
-  expect(await showText('Chia nhiều danh mục')).toBeVisible();
-  expect(await showButton('Danh mục phần 1: Cà phê')).toBeVisible();
+  await showText('Chia nhiều danh mục');
+  await showButton('Danh mục phần 1: Cà phê');
 });
 
 test('US23 AC3 · xoá danh mục trống và hạn mức, danh mục có 3 giao dịch mở hộp thoại đúng chữ và nút ẩn', async () => {
@@ -241,7 +371,7 @@ test('US23 AC3 · xoá danh mục trống và hạn mức, danh mục có 3 giao
 
   await open('/categories');
   await editCategory(unused.name);
-  await fireEvent.press(await showButton('Xoá danh mục'));
+  await click(await showButton('Xoá danh mục'));
   await showText('Xoá danh mục này?');
   await press('Xoá danh mục', dialogAt('Xoá danh mục này?'));
   await showButton(used.name);
@@ -249,18 +379,18 @@ test('US23 AC3 · xoá danh mục trống và hạn mức, danh mục có 3 giao
   expect(await getCategoryBudget(NOV, unused.id)).toBeNull();
 
   await editCategory(used.name);
-  await fireEvent.press(await showButton('Xoá danh mục'));
+  await click(await showButton('Xoá danh mục'));
   const title = 'Danh mục này đã có 3 giao dịch';
-  expect(await showText(title)).toBeVisible();
+  await showText(title);
   const dialog = dialogAt(title);
-  expect(dialog.getByText('Không thể xoá để giữ lịch sử báo cáo. Bạn có thể ẩn khỏi màn nhập.')).toBeVisible();
-  expect(button('Để sau', dialog)).toBeEnabled();
+  expect(queryText('Không thể xoá để giữ lịch sử báo cáo. Bạn có thể ẩn khỏi màn nhập.', dialog)).not.toBeNull();
+  expect(button('Để sau', dialog).disabled).toBe(false);
   await press('Ẩn danh mục', dialog);
-  expect(await showButton('Đã ẩn (1)')).toBeVisible();
+  await showButton('Đã ẩn (1)');
   expect(await getCategory(used.id)).toMatchObject({ hidden: true });
   await press('Đã ẩn (1)');
-  expect(screen.getByText('Đang ẩn')).toBeVisible();
-  expect(button('Hiện lại Đã dùng')).toBeEnabled();
+  expect(queryText('Đang ẩn')).not.toBeNull();
+  expect(button('Hiện lại Đã dùng').disabled).toBe(false);
   expect(await db.getAllAsync('SELECT category_id FROM transactions')).toEqual(
     Array.from({ length: 3 }, () => ({ category_id: used.id })),
   );
@@ -269,11 +399,13 @@ test('US23 AC3 · xoá danh mục trống và hạn mức, danh mục có 3 giao
 test('US23 AC3 · danh mục hệ thống cho đổi tên và ẩn, không cho xoá hoặc đổi cấu hình', async () => {
   await open('/categories');
   await editCategory('Ăn uống');
-  expect(await showButton('Ẩn danh mục')).toBeEnabled();
-  expect(button('Thu')).toBeDisabled();
-  expect(screen.queryByRole('button', { name: 'Xoá danh mục' })).toBeNull();
+  expect((await showButton('Ẩn danh mục')).disabled).toBe(false);
+  expect(button('Thu').getAttribute('aria-disabled')).toBe('true');
+  await press('Thu');
+  expect(button('Chi').getAttribute('aria-selected')).toBe('true');
+  expect(queryRole('button', { name: 'Xoá danh mục' })).toBeNull();
   await press('Ẩn danh mục');
-  expect(await showButton('Hiện lại danh mục')).toBeEnabled();
+  expect((await showButton('Hiện lại danh mục')).disabled).toBe(false);
   await typeName('Ăn uống mới');
   await press('Lưu danh mục');
   await showButton('Đã ẩn (1)');
@@ -285,9 +417,9 @@ test('US23 AC3 · danh mục hệ thống cho đổi tên và ẩn, không cho x
   await editCategory('Ăn uống mới');
   await showButton('Hiện lại danh mục');
   expect({
-    merge: screen.queryByRole('button', { name: 'Gộp vào danh mục khác' }) !== null,
-    enabledIconChoices: screen.queryAllByRole('radio', { name: /^Biểu tượng /, disabled: false }).length,
-    enabledColorChoices: screen.queryAllByRole('radio', { name: /^Màu /, disabled: false }).length,
+    merge: queryRole('button', { name: 'Gộp vào danh mục khác' }) !== null,
+    enabledIconChoices: roleNodes('radio', { name: /^Biểu tượng /, disabled: false }).length,
+    enabledColorChoices: roleNodes('radio', { name: /^Màu /, disabled: false }).length,
   }).toEqual({ merge: false, enabledIconChoices: 0, enabledColorChoices: 0 });
 });
 
@@ -304,17 +436,18 @@ describe('US23 AC4 · danh mục A ẩn vẫn giữ tên và biểu tượng ở
 
   test('AddExpense bỏ chip A, báo cáo vẫn có A và cung DonutChart lấy màu danh mục', async () => {
     const add = await open('/add');
-    expect(await screen.findByRole('radio', { name: 'Ăn uống' })).toBeVisible();
-    expect(screen.queryByRole('radio', { name: category.name })).toBeNull();
+    await findRole('radio', 'Ăn uống');
+    expect(queryRole('radio', { name: category.name })).toBeNull();
     await add.unmount();
 
     await open('/report');
     await press('Tháng này');
     const row = await showButton(category.name);
-    expect(within(row).getByText('70.000đ')).toBeVisible();
-    expect(within(row).getByText('100%')).toBeVisible();
-    const chart = screen.getByLabelText('Tổng chi 70.000đ');
-    expect(chart.queryAll((node) => node.props.stroke?.payload === processColor(colors.catHocTap))).toHaveLength(1);
+    expect(queryText('70.000đ', row)).not.toBeNull();
+    expect(queryText('100%', row)).not.toBeNull();
+    const chart = requireNode(queryLabel('Tổng chi 70.000đ'), 'Tổng chi 70.000đ');
+    const strokes = visible('circle', chart).map((circle) => circle.getAttribute('stroke'));
+    expect(strokes.filter((stroke) => stroke === colors.catHocTap)).toHaveLength(1);
   });
 
   test.each([
@@ -340,15 +473,15 @@ test('US23 AC5 · báo cáo gộp 50.000đ Cà phê + 100.000đ Ăn uống và c
   await open('/report');
   await press('Tháng này');
   const parent = await showButton('Ăn uống');
-  expect(within(parent).getByText('150.000đ')).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Cà phê' })).toBeNull();
-  await fireEvent.press(parent);
-  expect(await showText('100% tổng chi · 2 khoản')).toBeVisible();
+  expect(queryText('150.000đ', parent)).not.toBeNull();
+  expect(queryRole('button', { name: 'Cà phê' })).toBeNull();
+  await click(parent);
+  await showText('100% tổng chi · 2 khoản');
   const childRow = button(/^Cà phê, .*−50\.000đ$/u);
   expect(transactionPresentation(childRow, coffee.name)).toEqual({
     title: coffee.name, hasName: true, iconStrokes: Array(6).fill(colors.catHocTap),
   });
-  expect(button(/^Ăn uống, .*−100\.000đ$/u)).toBeVisible();
+  expect(button(/^Ăn uống, .*−100\.000đ$/u)).not.toBeNull();
 });
 
 async function seedMerge() {
@@ -374,20 +507,21 @@ async function seedMerge() {
 async function mergeFromScreen(source, target) {
   await open('/categories');
   await editCategory(source.name);
-  await fireEvent.press(await showButton('Gộp vào danh mục khác'));
+  await click(await showButton('Gộp vào danh mục khác'));
   const dialog = dialogAt('Gộp vào danh mục khác');
-  expect(button('Gộp danh mục', dialog)).toBeDisabled();
+  expect(button('Gộp danh mục', dialog).disabled).toBe(true);
   for (const name of [source.name, 'Danh mục thu', 'Đích ẩn']) {
-    expect(dialog.queryByRole('radio', { name })).toBeNull();
+    expect(queryRole('radio', { name }, dialog)).toBeNull();
   }
-  await fireEvent.press(dialog.getByRole('radio', { name: target.name }));
-  expect(dialog.getByText(
+  await click(radio(target.name, dialog));
+  expect(queryText(
     'Mọi giao dịch và hạn mức của Danh mục A sẽ chuyển sang Danh mục B, sau đó Danh mục A sẽ bị ẩn. Bạn có thể hoàn tác trong 24 giờ.',
-  )).toBeVisible();
-  expect(button('Huỷ', dialog)).toBeEnabled();
+    dialog,
+  )).not.toBeNull();
+  expect(button('Huỷ', dialog).disabled).toBe(false);
   await press('Gộp danh mục', dialog);
-  expect(await showText('Đã gộp Danh mục A vào Danh mục B')).toBeVisible();
-  expect(button('Hoàn tác')).toBeEnabled();
+  await showText('Đã gộp Danh mục A vào Danh mục B');
+  expect(button('Hoàn tác').disabled).toBe(false);
   return db.getFirstAsync('SELECT * FROM category_merges');
 }
 
@@ -427,7 +561,7 @@ test('US23 AC6 + US14 AC6 · gộp toàn bộ tham chiếu/hạn mức rồi Ho�
   await press('Hoàn tác');
   await showButton(source.name);
   expect(await mergeSnapshot()).toEqual(before);
-  expect(screen.queryByRole('button', { name: 'Hoàn tác' })).toBeNull();
+  expect(queryRole('button', { name: 'Hoàn tác' })).toBeNull();
   expect(await db.getFirstAsync('SELECT undone_at FROM category_merges WHERE id = ?', [merge.id])).toEqual({
     undone_at: deadline.toISOString(),
   });
@@ -441,32 +575,32 @@ test('US23 AC6 · hết 24 giờ, màn đang mở phải bỏ Hoàn tác và SQL
   await expect(undoCategoryMerge(merge.id)).rejects.toThrow('ERR_MERGE_UNDO_EXPIRED');
   expect(await mergeSnapshot()).toEqual(after);
   expect({
-    banner: screen.queryByText('Đã gộp Danh mục A vào Danh mục B') !== null,
-    undo: screen.queryByRole('button', { name: 'Hoàn tác' }) !== null,
+    banner: queryText('Đã gộp Danh mục A vào Danh mục B') !== null,
+    undo: queryRole('button', { name: 'Hoàn tác' }) !== null,
   }).toEqual({ banner: false, undo: false });
 });
 
 test('US23 AC7 · tạo chip thu Gia đình và Làm thêm, lưu qua màn thêm/sửa, giữ null khi sửa khoản thu cũ', async () => {
   await saveTransaction(entry('old-income', null, 95_000, { type: 'INCOME', date: YESTERDAY }));
   const manage = await open('/categories');
-  await fireEvent.press(await showButton('Danh mục thu'));
+  await click(await showButton('Danh mục thu'));
   for (const name of ['Gia đình', 'Làm thêm']) {
-    await fireEvent.press(await showButton('+ Thêm'));
-    expect(button('Thu').props.accessibilityState.selected).toBe(true);
+    await click(await showButton('+ Thêm'));
+    expect(button('Thu').getAttribute('aria-selected')).toBe('true');
     await typeName(name);
     await press('Lưu danh mục');
-    expect(await showButton(name)).toBeVisible();
+    await showButton(name);
   }
   const income = Object.fromEntries((await listCategories({ kind: 'INCOME' })).map(({ name, id }) => [name, id]));
   await manage.unmount();
 
   const add = await open('/add');
   await press('Thu');
-  expect(await screen.findByRole('radio', { name: 'Gia đình' })).toBeVisible();
-  expect(radio('Làm thêm')).toBeVisible();
-  expect(radio('Thu nhập')).toBeVisible();
-  expect(screen.queryByRole('radio', { name: 'Ăn uống' })).toBeNull();
-  await fireEvent.press(radio('Gia đình'));
+  await findRole('radio', 'Gia đình');
+  expect(queryRole('radio', { name: 'Làm thêm' })).not.toBeNull();
+  expect(queryRole('radio', { name: 'Thu nhập' })).not.toBeNull();
+  expect(queryRole('radio', { name: 'Ăn uống' })).toBeNull();
+  await click(radio('Gia đình'));
   await enterDigits(['1', '5', '0', 'Ba số không']);
   await press('Lưu khoản thu');
   const saved = await waitFor(async () => {
@@ -474,18 +608,18 @@ test('US23 AC7 · tạo chip thu Gia đình và Làm thêm, lưu qua màn thêm/
     expect(row).toMatchObject({ category_id: income['Gia đình'], amount: 150_000 });
     return row;
   });
-  await fireEvent.press(await showButton(/\+150\.000đ$/u));
-  expect((await screen.findByRole('radio', { name: 'Gia đình' })).props.accessibilityState.checked).toBe(true);
-  await fireEvent.press(radio('Làm thêm'));
+  await click(await showButton(/\+150\.000đ$/u));
+  expect((await findRole('radio', 'Gia đình')).getAttribute('aria-checked')).toBe('true');
+  await click(radio('Làm thêm'));
   await press('Lưu thay đổi');
   await waitFor(async () => expect(await getTransaction(saved.id)).toMatchObject({ categoryId: income['Làm thêm'], amount: 150_000 }));
   await add.unmount();
 
   await open('/history');
-  await fireEvent.press(await showButton(/\+95\.000đ$/u));
-  expect(await screen.findByRole('radio', { name: 'Gia đình' })).toBeVisible();
-  expect(screen.queryAllByRole('radio', { checked: true })).toHaveLength(0);
-  await fireEvent.changeText(screen.getByPlaceholderText(INCOME_NOTE), 'Khoản thu cũ');
+  await click(await showButton(/\+95\.000đ$/u));
+  await findRole('radio', 'Gia đình');
+  expect(roleNodes('radio', { checked: true })).toHaveLength(0);
+  await typeText(input(INCOME_NOTE), 'Khoản thu cũ');
   await press('Lưu thay đổi');
   await waitFor(async () => expect(await getTransaction('old-income')).toMatchObject({
     categoryId: null, amount: 95_000, note: 'Khoản thu cũ', type: 'INCOME', date: YESTERDAY,
@@ -494,24 +628,24 @@ test('US23 AC7 · tạo chip thu Gia đình và Làm thêm, lưu qua màn thêm/
 
 test('US14 AC1 · 999đ bị chặn, 1.000đ và 99.999.999đ lưu được, sửa giữ duy nhất một dòng', async () => {
   await openBudget();
-  await fireEvent.press(await showButton('Đặt hạn mức Ăn uống'));
-  expect(await showText('Hạn mức · Ăn uống')).toBeVisible();
+  await click(await showButton('Đặt hạn mức Ăn uống'));
+  await showText('Hạn mức · Ăn uống');
   await enterDigits('999');
-  expect(button(SAVE_LIMIT)).toBeDisabled();
-  expect(screen.getByText('Số tiền tối thiểu 1.000đ')).toBeVisible();
-  await fireEvent(button('Xoá lùi'), 'longPress');
+  expect(button(SAVE_LIMIT).disabled).toBe(true);
+  expect(queryText('Số tiền tối thiểu 1.000đ')).not.toBeNull();
+  await longPressBackspace();
   await enterDigits(['1', 'Ba số không']);
-  expect(button(SAVE_LIMIT)).toBeEnabled();
+  expect(button(SAVE_LIMIT).disabled).toBe(false);
   await press(SAVE_LIMIT);
   await showButton('Hạn mức Ăn uống');
   const saved = await getCategoryBudget(NOV, 'an_uong');
   expect(saved).toMatchObject({ amount: 1_000, rolloverPolicy: 'NONE', alertAtPercent: 70 });
 
   await press('Hạn mức Ăn uống');
-  expect(screen.getByLabelText('Số tiền 1.000đ')).toBeVisible();
-  await fireEvent(button('Xoá lùi'), 'longPress');
+  expect(queryLabel('Số tiền 1.000đ')).not.toBeNull();
+  await longPressBackspace();
   await enterDigits('99999999');
-  expect(screen.getByLabelText('Số tiền 99.999.999đ')).toBeVisible();
+  expect(queryLabel('Số tiền 99.999.999đ')).not.toBeNull();
   await press(SAVE_LIMIT);
   await showText('Đã chi 0đ / 99.999.999đ (Còn 99.999.999đ)');
   expect(await getCategoryBudget(NOV, 'an_uong')).toMatchObject({ id: saved.id, amount: 99_999_999 });
@@ -521,27 +655,27 @@ test('US14 AC1 · 999đ bị chặn, 1.000đ và 99.999.999đ lưu được, s�
 test('US14 AC1 · nhập 100.000.000đ bị chặn, nhấn giữ Xoá lùi rồi lưu được 1.000đ', async () => {
   const maxAmountError = 'Số tiền tối đa 99.999.999đ';
   await openBudget();
-  await fireEvent.press(await showButton('Đặt hạn mức Ăn uống'));
+  await click(await showButton('Đặt hạn mức Ăn uống'));
   await enterDigits('10000000');
-  expect(screen.getByLabelText('Số tiền 10.000.000đ')).toBeVisible();
-  expect(button(SAVE_LIMIT)).toBeEnabled();
+  expect(queryLabel('Số tiền 10.000.000đ')).not.toBeNull();
+  expect(button(SAVE_LIMIT).disabled).toBe(false);
 
   await press('0');
-  expect(await showText(maxAmountError)).toBeVisible();
-  expect(button(SAVE_LIMIT)).toBeDisabled();
+  await showText(maxAmountError);
+  expect(button(SAVE_LIMIT).disabled).toBe(true);
   await press(SAVE_LIMIT);
   expect(await getCategoryBudget(NOV, 'an_uong')).toBeNull();
 
-  await fireEvent(button('Xoá lùi'), 'longPress');
-  expect(screen.getByLabelText('Số tiền 0đ')).toBeVisible();
-  expect(screen.queryByText(maxAmountError, { exact: true })).toBeNull();
-  expect(button(SAVE_LIMIT)).toBeDisabled();
+  await longPressBackspace();
+  expect(queryLabel('Số tiền 0đ')).not.toBeNull();
+  expect(queryText(maxAmountError)).toBeNull();
+  expect(button(SAVE_LIMIT).disabled).toBe(true);
 
   await enterDigits(['1', 'Ba số không']);
-  expect(screen.getByLabelText('Số tiền 1.000đ')).toBeVisible();
-  expect(button(SAVE_LIMIT)).toBeEnabled();
+  expect(queryLabel('Số tiền 1.000đ')).not.toBeNull();
+  expect(button(SAVE_LIMIT).disabled).toBe(false);
   await press(SAVE_LIMIT);
-  expect(await showText('Đã chi 0đ / 1.000đ (Còn 1.000đ)')).toBeVisible();
+  await showText('Đã chi 0đ / 1.000đ (Còn 1.000đ)');
   expect(await getCategoryBudget(NOV, 'an_uong')).toMatchObject({ amount: 1_000 });
 });
 
@@ -549,24 +683,23 @@ test('US14 AC2 · tổng 3.500.000đ > 3.000.000đ, đúng chữ/màu cảnh bá
   await seedMonthlyBudget(3_000_000);
   await seedLimit('an_uong', 2_000_000);
   await open('/budget');
-  await fireEvent.press(await showButton('Hạn mức theo danh mục'));
-  await fireEvent.press(await showButton('Đặt hạn mức Di chuyển'));
+  await click(await showButton('Hạn mức theo danh mục'));
+  await click(await showButton('Đặt hạn mức Di chuyển'));
   await enterDigits(['1', '5', '0', '0', 'Ba số không']);
-  expect(button(SAVE_LIMIT)).toBeEnabled();
+  expect(button(SAVE_LIMIT).disabled).toBe(false);
   await press(SAVE_LIMIT);
   const warning = await showText('Tổng hạn mức danh mục (3.500.000đ) đang lớn hơn ngân sách tháng (3.000.000đ)');
-  expect(warning).toBeVisible();
-  expect(StyleSheet.flatten(warning.props.style).color).toBe(colors.warningText);
-  expect(warning.parent.props.accessibilityRole).toBe('alert');
-  expect(StyleSheet.flatten(warning.parent.props.style).backgroundColor).toBe(colors.warningLight);
+  expect(styleOf(warning).color).toBe(colors.warningText);
+  expect(warning.parentElement.getAttribute('role')).toBe('alert');
+  expect(styleOf(warning.parentElement).backgroundColor).toBe(colors.warningLight);
   expect(await getCategoryBudget(NOV, 'di_chuyen')).toMatchObject({ amount: 1_500_000 });
   await press('Hạn mức Di chuyển');
-  expect(screen.getByLabelText('Số tiền 1.500.000đ')).toBeVisible();
-  expect(button(SAVE_LIMIT)).toBeEnabled();
-  await fireEvent(button('Xoá lùi'), 'longPress');
+  expect(queryLabel('Số tiền 1.500.000đ')).not.toBeNull();
+  expect(button(SAVE_LIMIT).disabled).toBe(false);
+  await longPressBackspace();
   await enterDigits(['1', '6', '0', '0', 'Ba số không']);
   await press(SAVE_LIMIT);
-  expect(await showText('Tổng hạn mức danh mục (3.600.000đ) đang lớn hơn ngân sách tháng (3.000.000đ)')).toBeVisible();
+  await showText('Tổng hạn mức danh mục (3.600.000đ) đang lớn hơn ngân sách tháng (3.000.000đ)');
   expect(await getCategoryBudget(NOV, 'di_chuyen')).toMatchObject({ amount: 1_600_000 });
 });
 
@@ -581,23 +714,22 @@ test.each([
   await saveTransaction(entry('parent-spend', 'an_uong', 600_000));
   await saveTransaction(entry('child-spend', coffee.id, childSpend));
   await openBudget();
-  const budgetRow = await showButton('Hạn mức Ăn uống');
-  const row = within(budgetRow);
-  expect(row.getByLabelText(`Trạng thái: ${status}`)).toBeVisible();
-  expect(row.getByText(copy)).toBeVisible();
-  const [progress] = budgetRow.queryAll((node) => node.props.accessibilityRole === 'progressbar');
-  expect(progress.props.accessibilityValue.now).toBe(percent);
-  expect(screen.queryByRole('button', { name: 'Đặt hạn mức Cà phê' })).toBeNull();
-  if (status === 'Vượt mức') expect(StyleSheet.flatten(row.getByText(copy).props.style).color).toBe(colors.dangerText);
+  const row = await showButton('Hạn mức Ăn uống');
+  expect(queryLabel(`Trạng thái: ${status}`, row)).not.toBeNull();
+  const summary = requireNode(queryText(copy, row), copy);
+  const progress = queryRole('progressbar', {}, row);
+  expect(progress?.getAttribute('aria-valuenow')).toBe(String(percent));
+  expect(queryRole('button', { name: 'Đặt hạn mức Cà phê' })).toBeNull();
+  if (status === 'Vượt mức') expect(styleOf(summary).color).toBe(colors.dangerText);
 });
 
 test('US14 AC4 · bật CARRY_LEFTOVER trong sheet, tháng 12 có 1.150.000đ và chú thích +150.000đ', async () => {
   await saveTransaction(entry('nov-spend', 'an_uong', 850_000));
   await seedLimit('an_uong', 1_000_000, { month: DEC });
   const november = await openBudget();
-  await fireEvent.press(await showButton('Đặt hạn mức Ăn uống'));
-  expect(screen.getByText('Chỉ chuyển phần dư dương; chi lố không trừ sang tháng sau')).toBeVisible();
-  await fireEvent.press(screen.getByRole('switch', { name: CARRY_LABEL, checked: false }));
+  await click(await showButton('Đặt hạn mức Ăn uống'));
+  expect(queryText('Chỉ chuyển phần dư dương; chi lố không trừ sang tháng sau')).not.toBeNull();
+  await click(requireNode(queryRole('switch', { name: CARRY_LABEL, checked: false }), CARRY_LABEL));
   await enterDigits(['1', 'Ba số không', 'Ba số không']);
   await press(SAVE_LIMIT);
   await showButton('Hạn mức Ăn uống');
@@ -605,9 +737,9 @@ test('US14 AC4 · bật CARRY_LEFTOVER trong sheet, tháng 12 có 1.150.000đ v�
   await november.unmount();
 
   await openBudget(DEC);
-  const december = within(await showButton('Hạn mức Ăn uống'));
-  expect(december.getByText('Đã chi 0đ / 1.150.000đ (Còn 1.150.000đ)')).toBeVisible();
-  expect(december.getByText('+150.000đ dư tháng trước')).toBeVisible();
+  const december = await showButton('Hạn mức Ăn uống');
+  expect(queryText('Đã chi 0đ / 1.150.000đ (Còn 1.150.000đ)', december)).not.toBeNull();
+  expect(queryText('+150.000đ dư tháng trước', december)).not.toBeNull();
 });
 
 test('US14 AC5 · tháng 11 vượt 120.000đ, tháng 12 vẫn 500.000đ và không hiện dư tháng trước', async () => {
@@ -615,21 +747,19 @@ test('US14 AC5 · tháng 11 vượt 120.000đ, tháng 12 vẫn 500.000đ và kh�
   await seedLimit('mua_sam', 500_000, { month: DEC });
   await saveTransaction(entry('nov-over', 'mua_sam', 620_000));
   const november = await openBudget();
-  expect(await showText('Đã vượt 120.000đ')).toBeVisible();
+  await showText('Đã vượt 120.000đ');
   await november.unmount();
   await openBudget(DEC);
-  const december = within(await showButton('Hạn mức Mua sắm & Sinh hoạt'));
-  expect(december.getByText('Đã chi 0đ / 500.000đ (Còn 500.000đ)')).toBeVisible();
-  expect(december.queryByText(/dư tháng trước/u)).toBeNull();
+  const december = await showButton('Hạn mức Mua sắm & Sinh hoạt');
+  expect(queryText('Đã chi 0đ / 500.000đ (Còn 500.000đ)', december)).not.toBeNull();
+  expect(queryText(/dư tháng trước/u, december)).toBeNull();
 });
 
 test('M13/M14 · vùng chạm đo theo style và khoảng trống hàng điều khiển ở viewport 360dp', async () => {
   const width = 360;
   const minimum = 48;
-  jest.spyOn(Dimensions, 'get').mockReturnValue({ width, height: 800, scale: 1, fontScale: 1 });
-  const size = (node) => StyleSheet.flatten(node.props.style);
   function expectTarget(node) {
-    const { width, height, minWidth, minHeight } = size(node);
+    const { width, height, minWidth, minHeight } = styleOf(node);
     expect(minWidth ?? width).toBeGreaterThanOrEqual(minimum);
     expect(minHeight ?? height).toBeGreaterThanOrEqual(minimum);
   }
@@ -639,24 +769,24 @@ test('M13/M14 · vùng chạm đo theo style và khoảng trống hàng điều 
   expectTarget(await showButton('Chuyển Ăn uống xuống'));
   expectTarget(button('Chuyển Di chuyển lên'));
   await press('+ Thêm');
-  expectTarget(await screen.findByRole('radio', { name: 'Ăn uống' }));
-  for (const cell of screen.getAllByRole('radio', { name: /^(Biểu tượng |Màu )/u })) expectTarget(cell);
+  expectTarget(await findRole('radio', 'Ăn uống'));
+  for (const cell of roleNodes('radio', { name: /^(Biểu tượng |Màu )/u })) expectTarget(cell);
   expectTarget(button('Lưu danh mục'));
   await manage.unmount();
 
   await openBudget();
   const unbudgeted = await showButton('Đặt hạn mức Ăn uống');
-  expect(size(unbudgeted).minHeight).toBeGreaterThanOrEqual(minimum);
-  await fireEvent.press(unbudgeted);
+  expect(styleOf(unbudgeted).minHeight).toBeGreaterThanOrEqual(minimum);
+  await click(unbudgeted);
   const dialog = dialogAt('Hạn mức · Ăn uống');
   expectTarget(button('Đóng', dialog));
   expectTarget(button(SAVE_LIMIT, dialog));
-  const thresholdChips = dialog.getAllByRole('radio');
+  const thresholdChips = roleNodes('radio', {}, dialog);
   expect(thresholdChips).toHaveLength(5);
   for (const chip of thresholdChips) expectTarget(chip);
-  const chipGap = size(thresholdChips[0].parent).gap;
+  const chipGap = styleOf(thresholdChips[0].parentElement).gap;
   expect(thresholdChips.length * minimum + (thresholdChips.length - 1) * chipGap + 2 * spacing.page).toBeLessThanOrEqual(width);
   const key = button('1', dialog);
-  expect(size(key).minHeight).toBeGreaterThanOrEqual(minimum);
-  expect((width - 2 * spacing.page - 2 * size(key.parent).gap) / 3).toBeGreaterThanOrEqual(minimum);
+  expect(styleOf(key).minHeight).toBeGreaterThanOrEqual(minimum);
+  expect((width - 2 * spacing.page - 2 * styleOf(key.parentElement).gap) / 3).toBeGreaterThanOrEqual(minimum);
 });
