@@ -1,64 +1,73 @@
 # Màn hình `SettingsScreen`
 
-> **Giai đoạn:** 2 – Design System & Prototype · **Skill:** design-system (mục 4.4a) · **Trạng thái:** Xong – Nguyễn Diên Tiến chốt thay nhóm 26/11/2026; phần nhắc nhở theo đề xuất Q5, Q8, Q16 – PO duyệt cùng PRD US05; cách hẹn nhắc: ADR-04 · **Phụ trách:** Lê Thị Nhật Vy, Phạm Viết Hưng · **Cập nhật:** 26/11/2026
+> **Giai đoạn:** 2 – Design System & Prototype · **Skill:** design-system (mục 4.4a) · **Trạng thái:** Xong – cặp UI/UX (Lê Thị Nhật Vy, Phạm Viết Hưng) đã duyệt & đối chiếu code (05/12/2026) · **Phụ trách:** Lê Thị Nhật Vy, Phạm Viết Hưng · **Cập nhật:** 05/12/2026
 
-- **User Story:** US19 (khung, Sprint 2) · US05 (mục "Nhắc nhở", Sprint 3) · US20 (3 dòng còn lại của mục "Khác", Sprint 3 nếu kịp)
-- **Dựng theo story (chốt 26/11/2026):** US19 dựng thanh trên "Cài đặt", mục "Về dữ liệu", mục "Khác" chỉ có dòng "Thông tin dùng thử", dòng phiên bản app. US05 thêm mục 1.2 – 1.4. US20 thêm "Quyền riêng tư", "Giới thiệu", "Xoá toàn bộ dữ liệu"
-- **Sprint:** 2 (khung) · 3
-- **Figma:** [trang Demo UI](https://www.figma.com/design/r3QiOYkP7orX9dNyDEDmvl/V%C3%AD-Kh%C3%A9o?node-id=108-322) – `SettingsScreen / ReminderOn`, `SettingsScreen / BlockedByPhone`; trạng thái khác ở hàng `SettingsScreen – states` · đối chiếu lần cuối 21/11/2026 (bản AI dựng, chờ cặp UI/UX duyệt)
+- **User Story:** US19 (Done, PR #8 – khung cài đặt, "Về dữ liệu", "Thông tin dùng thử") · US05 (Done, PR #14 – mục "Nhắc nhở" 21:00 theo ADR-04) · US20 (Done, PR #17 – "Quyền riêng tư", "Giới thiệu", "Xoá toàn bộ dữ liệu") · US10 (Done, PR #21 – "Sao lưu & khôi phục") · US15 (Done, PR #25 – "Chia tiền nhóm") · US12 (Done, PR #27 – "Vay mượn bạn bè") · *Mở rộng chờ triển khai:* US26 (Sprint 7 – đổi giờ nhắc `reminderTime`, chế độ ngân sách `MONTHLY_ONLY` & giao diện tối Dark Mode)
+- **Sprint:** 2 (US19) · 3 (US05) · 4 (US20, US10) · 7 (chờ US26) · 8a (US15, US12)
+- **Mã nguồn đã triển khai:** `src/screens/SettingsScreen.tsx`
+- **Figma:** [trang Demo UI](https://www.figma.com/design/r3QiOYkP7orX9dNyDEDmvl/V%C3%AD-Kh%C3%A9o?node-id=108-322) – `SettingsScreen / ReminderOn`, `SettingsScreen / BlockedByPhone`; trạng thái khác ở hàng `SettingsScreen – states` · đối chiếu lần cuối 05/12/2026 (cặp UI/UX đã duyệt & đối chiếu code)
 - **Prototype:** [trang Prototype](https://www.figma.com/design/r3QiOYkP7orX9dNyDEDmvl/V%C3%AD-Kh%C3%A9o?node-id=112-2259) (Figma)
-- **Mở từ:** icon cài đặt trên `HomeScreen`; lời mời bật nhắc sau lần lưu khoản thứ 3 (mục 3)
+- **Mở từ:** icon cài đặt trên `HomeScreen`; nút "Bật" trong lời mời bật nhắc trên `HomeScreen` sau lần lưu khoản thứ 3 (`askReminder=1`, US05)
 
 > Số liệu trong file là dữ liệu minh hoạ để dựng giao diện, không phải số liệu thật.
 
 ## 1. Bố cục (từ trên xuống)
 
-1. Thanh trên: nút quay lại + tiêu đề "Cài đặt".
-2. Tiêu đề mục "Nhắc nhở".
-3. `ToggleRow`: nhãn "Nhắc ghi chép mỗi tối"; mô tả "Khoảng 21:00, chỉ nhắc khi hôm nay bạn chưa ghi khoản nào" (mô tả theo Q8).
-4. Dòng cảnh báo (chỉ khi quyền thông báo bị tắt ở máy), mục 2.
-5. Tiêu đề mục "Về dữ liệu" + đoạn chữ: "Dữ liệu chỉ lưu trên điện thoại này. Gỡ app sẽ mất toàn bộ dữ liệu." (EC-10).
-6. Tiêu đề mục "Khác" (Caption, `--color-text-secondary`) + danh sách `ListRow` trong một thẻ *(thêm 21/11, đợt 1)*:
-   - "Thông tin dùng thử" → `TrialInfoScreen`
-   - "Quyền riêng tư" → `PrivacyScreen`
-   - "Giới thiệu" → `AboutScreen`
-   - "Xoá toàn bộ dữ liệu" (tone danger, chữ `--color-danger-text`) → `DeleteAllDataScreen`
-7. Dòng phiên bản app (12px, `--color-text-secondary`).
+1. `TopBar` back-title: nút quay lại + tiêu đề "Cài đặt".
+2. Tiêu đề mục "Nhắc nhở" (US05).
+3. Thẻ chứa `ToggleRow`: nhãn "Nhắc ghi chép mỗi tối"; mô tả "Khoảng 21:00, chỉ nhắc khi hôm nay bạn chưa ghi khoản nào" (Q8, Q16).
+4. Khung cảnh báo nền `--color-warning-light` (chỉ hiện khi quyền thông báo bị từ chối ở máy – mục 2).
+5. Tiêu đề mục "Về dữ liệu" + đoạn chữ: "Dữ liệu chỉ lưu trên điện thoại này. Gỡ app sẽ mất toàn bộ dữ liệu." (EC-10, US19).
+6. Tiêu đề mục "Tiện ích mở rộng" (Caption, `--color-text-secondary`) + thẻ danh sách `ListRow`:
+   - "Chia tiền nhóm" -> `SplitGroupListScreen` (`/groups`, US15)
+   - "Vay mượn bạn bè" -> `DebtListScreen` (`/debts`, US12)
+7. Tiêu đề mục "Khác" (Caption, `--color-text-secondary`) + thẻ danh sách 5 `ListRow`:
+   - "Thông tin dùng thử" -> `TrialInfoScreen` (`/trial-info`, US19)
+   - "Quyền riêng tư" -> `PrivacyScreen` (`/privacy`, US20)
+   - "Giới thiệu" -> `AboutScreen` (`/about`, US20)
+   - "Sao lưu & khôi phục" -> `BackupScreen` (`/backup`, US10)
+   - "Xoá toàn bộ dữ liệu" (tone `danger`, chữ `--color-danger-text`) -> `DeleteAllDataScreen` (`/delete-all-data`, US20)
+8. Dòng "Phiên bản <version>" căn giữa ở cuối (12px, `--color-text-secondary`).
+9. **Mục mở rộng chờ triển khai ở `US26`** (đã có PRD `US26-preferences-dark-mode.md` & Plan): chọn giờ nhắc (`18:00`–`23:30`, bước 15 phút), chọn chế độ hiển thị ngân sách (`Hạn mức mỗi ngày | Chỉ xem ngân sách tháng`) và chọn chế độ giao diện (`Theo hệ thống | Sáng | Tối` – Dark Mode).
 
 ## 2. Trạng thái
 
 | Trạng thái | Khi nào | Hiển thị |
 | :--- | :--- | :--- |
-| Tắt (mặc định – Q5) | Chưa bật | Công tắc tắt |
-| Đang bật | Đã bật và máy cho phép thông báo | Công tắc bật |
-| Bật nhưng máy chặn | Đã bật trong app, quyền thông báo của máy bị tắt | Công tắc bật + dòng `--color-warning-text`: "Điện thoại đang chặn thông báo của Ví Khéo" + nút "Mở cài đặt điện thoại" |
+| Tắt (mặc định – Q5) | Chưa bật nhắc | Công tắc tắt |
+| Giải thích trước khi xin quyền (`PermissionExplain`) | Bấm bật công tắc hoặc vào từ lời mời `askReminder=1` | `ConfirmDialog` tiêu đề "Bật nhắc ghi chép?", nội dung giải thích, nút "Bật nhắc" / "Để sau" |
+| Đang bật | Đã bật và máy cấp quyền thông báo | Công tắc bật |
+| Bị chặn thông báo (`BlockedByPhone`) | Quyền thông báo bị từ chối ở hệ điều hành (khi đang bật hoặc vừa bị từ chối) | Khung `--color-warning-light`, chữ `--color-warning-text`: "Điện thoại đang chặn thông báo của Ví Khéo" + nút chữ gạch chân "Mở cài đặt điện thoại" |
 
 ## 3. Thao tác
 
 | Thao tác | Kết quả |
 | :--- | :--- |
-| Bật công tắc lần đầu | Hiện câu giải thích ngắn rồi mới gọi hộp xin quyền của hệ điều hành (theo hướng dẫn Android: xin quyền đúng ngữ cảnh) |
-| Người dùng từ chối quyền | Công tắc về tắt; `Snackbar` "Bạn có thể bật lại trong cài đặt điện thoại" |
+| Bật công tắc nhắc nhở | Mở hộp `ConfirmDialog` "Bật nhắc ghi chép?"; bấm "Bật nhắc" mới gọi hộp xin quyền của hệ điều hành |
+| Người dùng từ chối quyền | Công tắc về tắt; hiện khung cảnh báo + `Snackbar` "Bạn có thể bật lại trong cài đặt điện thoại" |
+| Cấp lại quyền trong cài đặt máy rồi quay lại app | Tự nhận diện qua `AppState`, ẩn khung cảnh báo và đồng bộ lại lịch nhắc 7 ngày (US05 AC11) |
 | Tắt công tắc | Huỷ lịch nhắc; không nhận thông báo nữa |
-| Bấm "Mở cài đặt điện thoại" | Mở trang thông báo của app trong cài đặt máy |
-| **Lời mời bật nhắc** (đề xuất Q5) | Sau khi người dùng lưu khoản thứ 3, `Snackbar` "Muốn được nhắc ghi chép mỗi tối?" + nút "Bật" – chỉ hỏi 1 lần |
+| Bấm "Mở cài đặt điện thoại" | Gọi `Linking.openSettings()` mở trang cài đặt của app trên máy |
+| Bấm các hàng `ListRow` | Mở màn hình tương ứng (`US15`, `US12`, `US19`, `US20`, `US10`) |
 
 ## 4. Chữ trên màn hình
 
 | Vị trí | Chữ |
 | :--- | :--- |
 | Tiêu đề | "Cài đặt" |
-| Nhãn | "Nhắc ghi chép mỗi tối" |
-| Mô tả | "Khoảng 21:00, chỉ nhắc khi hôm nay bạn chưa ghi khoản nào" |
-| Giải thích trước khi xin quyền | "Ví Khéo sẽ gửi 1 thông báo vào buổi tối để bạn nhớ ghi các khoản đã tiêu. Không quảng cáo." |
-| Cảnh báo | "Điện thoại đang chặn thông báo của Ví Khéo" · nút "Mở cài đặt điện thoại" |
-| Về dữ liệu | "Dữ liệu chỉ lưu trên điện thoại này. Gỡ app sẽ mất toàn bộ dữ liệu." |
-| Nội dung thông báo | Tiêu đề "Ví Khéo" · nội dung "Hôm nay bạn có khoản chi nào chưa ghi không?" |
-| Mục "Khác" | "Khác" · "Thông tin dùng thử" · "Quyền riêng tư" · "Giới thiệu" · "Xoá toàn bộ dữ liệu" |
+| Nhắc nhở | "Nhắc nhở" · "Nhắc ghi chép mỗi tối" · "Khoảng 21:00, chỉ nhắc khi hôm nay bạn chưa ghi khoản nào" |
+| Hộp giải thích xin quyền | "Bật nhắc ghi chép?" · "Ví Khéo sẽ gửi 1 thông báo vào buổi tối để bạn nhớ ghi các khoản đã tiêu. Không quảng cáo." · "Bật nhắc" · "Để sau" |
+| Cảnh báo & từ chối quyền | "Điện thoại đang chặn thông báo của Ví Khéo" · "Mở cài đặt điện thoại" · "Bạn có thể bật lại trong cài đặt điện thoại" |
+| Về dữ liệu | "Về dữ liệu" · "Dữ liệu chỉ lưu trên điện thoại này. Gỡ app sẽ mất toàn bộ dữ liệu." |
+| Nội dung thông báo hệ điều hành | Tiêu đề "Ví Khéo" · nội dung "Hôm nay bạn có khoản chi nào chưa ghi không?" |
+| Tiện ích mở rộng | "Tiện ích mở rộng" · "Chia tiền nhóm" · "Vay mượn bạn bè" |
+| Mục "Khác" | "Khác" · "Thông tin dùng thử" · "Quyền riêng tư" · "Giới thiệu" · "Sao lưu & khôi phục" · "Xoá toàn bộ dữ liệu" |
+| Cuối trang | "Phiên bản <số phiên bản>" |
 
-Thông báo nhắc trông thế nào trên màn khoá: khung `NotificationMock / Reminder2100` (component `NotificationCard`) ở hàng `SettingsScreen – states` – chỉ để minh hoạ, giao diện thật do hệ điều hành vẽ.
+Thông báo nhắc trên màn khoá: khung `NotificationMock / Reminder2100` (component `NotificationCard`) ở hàng `SettingsScreen – states` – chỉ để minh hoạ, giao diện thật do hệ điều hành vẽ.
 
 ## 5. Ngoài phạm vi
 
-- Không đổi giờ nhắc (cố định khoảng 21:00).
-- Không cài đặt ngôn ngữ, giao diện tối, tài khoản.
+- Không cài đặt đa ngôn ngữ (chỉ tiếng Việt có dấu).
+- Không có đăng nhập tài khoản đám mây (thuộc R3 – `US17a`).
+- Đổi giờ nhắc, chế độ chỉ xem ngân sách tháng và giao diện tối thuộc `US26` (chờ triển khai sau khi chốt bộ token tối trong `design-system` mục 4.2).
