@@ -27,7 +27,7 @@ Hiểu sai ý tốn hơn mọi lỗi code hay lỗi tài liệu. Sửa ở bư�
    - **Câu hỏi mở:** tối đa 3, mỗi câu có sẵn phương án đề xuất để người dùng chỉ cần trả lời "ừ".
 
 3. Dừng và chờ xác nhận. Trong lượt này không viết file, không commit.
-4. Người dùng sửa thì cập nhật đúng phần bị sửa, rồi mới sang `feature-map`, `assess-idea`, `brainstorming` hoặc skill của nhóm.
+4. Người dùng sửa thì cập nhật đúng phần bị sửa, rồi mới sang `feature-map`, `brainstorming` hoặc skill của nhóm.
 
 ## Không được
 

@@ -1,6 +1,6 @@
 # Chuẩn viết skill của nhóm
 
-Skill là thư mục `.agents/skills/<tên>/` chứa file `SKILL.md` (và thư mục `templates/`) hướng dẫn AI agent làm một việc theo đúng quy trình, dữ liệu và định dạng của nhóm. Script `scripts/sync-skills.sh` kiểm tra chuẩn này trước khi chép sang `.claude/skills/`.
+Skill là thư mục `.agents/skills/<tên>/` chứa file `SKILL.md` (và thư mục `templates/`) hướng dẫn AI agent làm một việc theo đúng quy trình, dữ liệu và định dạng của nhóm. Toàn repo hiện có **24 skill** trong `.agents/skills/`: **9 skill của nhóm** tuân theo chuẩn 8 mục dưới đây và **15 skill bên thứ ba** (11 superpowers + `ui-ux-pro-max` + 3 skill cách làm việc, ghi ở `third_party/README.md`). Script `scripts/sync-skills.sh` kiểm tra chuẩn này trước khi chép sang `.claude/skills/`.
 
 ## 1. Cấu trúc thư mục
 
@@ -41,7 +41,7 @@ Mục này được chép **nguyên văn** vào phần *Global Constraints* củ
 - <task mà plan nào đụng tới skill này cũng phải có>
 
 **Lệnh kiểm tra:**
-- `<lệnh>` → <kết quả mong đợi>
+- `<lệnh>` -> <kết quả mong đợi>
 ```
 
 ## 4. Mẫu file trong `templates/`
@@ -56,7 +56,7 @@ Mục này được chép **nguyên văn** vào phần *Global Constraints* củ
 - `**Skill:**` ghi skill và mục trong `SKILL.md` đã sinh ra file – đây là bằng chứng "việc này dùng skill nào". Script `sync-skills.sh` báo lỗi nếu mẫu hoặc file trong `docs/` có dòng trạng thái mà thiếu `**Skill:**`.
 - Mỗi mục có 1 dòng hướng dẫn trong `<!-- ... -->` để AI biết cần điền gì; xoá dòng này khi điền xong.
 
-## 5. Danh sách skill hiện có
+## 5. Danh sách 9 skill của nhóm
 
 | # | Giai đoạn | Skill | Phụ trách | Review |
 | :-: | :--- | :--- | :--- | :--- |
