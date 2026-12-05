@@ -496,13 +496,39 @@ async function importCategoryBudget(db: SqlDb, b: CategoryBudget, newId: () => s
   }
 }
 
+const MAX_IMPORTED_WALLET_NAME_LENGTH = 30;
+
+/** Tên ví chưa ví nào trên máy dùng (theo `normalized_name`): cắt gọn và gắn hậu tố ` (2)`, ` (3)`… trong 30 ký tự. */
+async function pickUniqueWalletName(db: SqlDb, name: string): Promise<string> {
+  const base = Array.from(name.trim()).slice(0, MAX_IMPORTED_WALLET_NAME_LENGTH).join('').trim() || 'Ví';
+  const isFree = async (candidate: string): Promise<boolean> =>
+    !(await db.getFirstAsync<{ id: string }>('SELECT id FROM wallets WHERE normalized_name = ?', [
+      normalizeWalletName(candidate),
+    ]));
+  if (await isFree(base)) return base;
+  for (let n = 2; ; n++) {
+    const suffix = ` (${n})`;
+    const room = MAX_IMPORTED_WALLET_NAME_LENGTH - Array.from(suffix).length;
+    const candidate = `${Array.from(base).slice(0, room).join('').trimEnd()}${suffix}`;
+    if (await isFree(candidate)) return candidate;
+  }
+}
+
 /**
  * US13a: nhập ví theo `id`; bản trong file chỉ ghi đè khi `updatedAt` mới hơn (tên trùng ví khác trên máy thì giữ
  * tên trên máy). Ví mới trùng tên (đã chuẩn hoá) với ví khác id trên máy → dùng lại ví trên máy và đổi `wallet_id`
- * của giao dịch trong file sang ví đó (như nhãn US24). Trả bảng đổi id.
+ * của giao dịch trong file sang ví đó (như nhãn US24), CHỈ KHI ví đó chưa được ví nào khác trong file chiếm và cùng
+ * `includeInBudget` (BR-31/BR-33: không gộp hai ví khác nhau làm một, không gộp ví ngoài ngân sách vào ví trong ngân
+ * sách). Ngược lại ví được thêm riêng với `id` của nó và một tên chưa dùng. Bảng đổi id trả về luôn đơn ánh.
  */
 async function importWallets(db: SqlDb, wallets: readonly Wallet[]): Promise<Map<string, string>> {
   const idMap = new Map<string, string>();
+  // Ví trong file đã có cùng `id` trên máy giữ chỗ trước, để ví khác trong file không chiếm qua tên.
+  const usedTargetIds = new Set<string>();
+  for (const w of wallets) {
+    const row = await db.getFirstAsync<{ id: string }>('SELECT id FROM wallets WHERE id = ?', [w.id]);
+    if (row) usedTargetIds.add(w.id);
+  }
   for (const w of wallets) {
     const normalizedName = normalizeWalletName(w.name);
     const existing = await db.getFirstAsync<{ updated_at: string }>('SELECT updated_at FROM wallets WHERE id = ?', [
@@ -510,6 +536,7 @@ async function importWallets(db: SqlDb, wallets: readonly Wallet[]): Promise<Map
     ]);
     if (existing) {
       idMap.set(w.id, w.id);
+      usedTargetIds.add(w.id);
       if (!isNewer(w.updatedAt, existing.updated_at)) continue;
       const clash = await db.getFirstAsync<{ id: string }>(
         'SELECT id FROM wallets WHERE normalized_name = ? AND id <> ?',
@@ -529,18 +556,22 @@ async function importWallets(db: SqlDb, wallets: readonly Wallet[]): Promise<Map
       );
       continue;
     }
-    const byName = await db.getFirstAsync<{ id: string }>('SELECT id FROM wallets WHERE normalized_name = ?', [
-      normalizedName,
-    ]);
-    if (byName) {
+    const byName = await db.getFirstAsync<{ id: string; include_in_budget: number }>(
+      'SELECT id, include_in_budget FROM wallets WHERE normalized_name = ?',
+      [normalizedName],
+    );
+    if (byName && !usedTargetIds.has(byName.id) && Boolean(byName.include_in_budget) === w.includeInBudget) {
       idMap.set(w.id, byName.id);
+      usedTargetIds.add(byName.id);
       continue;
     }
+    const name = byName ? await pickUniqueWalletName(db, w.name) : w.name.trim();
     await db.runAsync(`INSERT INTO wallets (${WALLET_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
-      w.id, w.name.trim(), normalizedName, w.type, w.openingBalance, Number(w.includeInBudget), w.status, w.sortOrder,
-      w.createdAt, w.updatedAt,
+      w.id, name, normalizeWalletName(name), w.type, w.openingBalance, Number(w.includeInBudget), w.status,
+      w.sortOrder, w.createdAt, w.updatedAt,
     ]);
     idMap.set(w.id, w.id);
+    usedTargetIds.add(w.id);
   }
   return idMap;
 }
