@@ -398,7 +398,7 @@ test('AC4–AC5 / Focus 4: chỉ bật nút danger cho chữ hoa hợp lệ sau 
   expect(warning.style.backgroundColor).toBe(cssColor(colors.warningLight));
   expect(warning.style.borderColor).toBe(cssColor(colors.danger));
   expect(text(inputLabel)).toBeDefined();
-  expect(text('Gõ chính xác, có dấu')).toBeDefined();
+  expect(text('Gõ chữ in hoa XOÁ (hoặc XOA không dấu)')).toBeDefined();
   expect(input().getAttribute('aria-label')).toBe(inputLabel);
   expect(input().getAttribute('autocapitalize')).toBe('characters');
   expect(input().getAttribute('autocorrect')).toBe('off');
