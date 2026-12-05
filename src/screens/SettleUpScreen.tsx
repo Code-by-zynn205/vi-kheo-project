@@ -9,7 +9,8 @@ import { TopBar } from '@/components/TopBar';
 import { useToday } from '@/hooks/useToday';
 import type { SettlementSuggestion } from '@/logic/splitGroup';
 import { getSplitGroupDetail } from '@/storage/splitGroups';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, shadow, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatMoney } from '@/utils/formatMoney';
@@ -23,6 +24,7 @@ type SuggestState =
 
 /** SettleUpScreen (US15, BR-83): gợi ý thanh toán tối thiểu số lượt chuyển + nút "Ghi nhận". */
 export function SettleUpScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const today = useToday();
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -102,7 +104,7 @@ export function SettleUpScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   content: { paddingHorizontal: spacing.page, paddingBottom: spacing.xl, gap: spacing.md },
   row: {

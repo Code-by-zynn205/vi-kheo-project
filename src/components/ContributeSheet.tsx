@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { AmountKey } from '@/logic/amountInput';
 import { MAX_GOAL_AMOUNT } from '@/logic/savingsGoal';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatMoney } from '@/utils/formatMoney';
@@ -68,6 +69,7 @@ interface ContributeSheetProps {
 
 /** Sheet góp vào / rút từ mục tiêu: số tiền, ghi chú tuỳ chọn, khoá chống bấm đúp (`busyRef`). */
 export function ContributeSheet({ visible, mode, savedAmount, onSubmit, onClose }: ContributeSheetProps) {
+  const styles = useThemedStyles(createStyles);
   const { amount, error: amountError, onKey, onClear, reset } = useGoalAmount();
   const [note, setNote] = useState('');
   const [noteFocused, setNoteFocused] = useState(false);
@@ -157,7 +159,7 @@ export function ContributeSheet({ visible, mode, savedAmount, onSubmit, onClose 
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim },
   sheet: {

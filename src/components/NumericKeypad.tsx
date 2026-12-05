@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { AmountKey } from '@/logic/amountInput';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { Icon } from './Icon';
@@ -22,6 +23,8 @@ const ROWS: readonly (readonly AmountKey[])[] = [
 const KEY_HEIGHT = 52;
 
 export function NumericKeypad({ onKey, onClear, disabled = false }: NumericKeypadProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.keypad}>
       {ROWS.map((row) => (
@@ -51,7 +54,7 @@ export function NumericKeypad({ onKey, onClear, disabled = false }: NumericKeypa
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   keypad: { gap: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.sm },
   key: {

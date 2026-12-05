@@ -23,7 +23,8 @@ import {
   setCategoryHidden,
   updateCategory,
 } from '@/storage/categories';
-import { colors, resolveCategoryColor } from '@/theme/colors';
+import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryColorKey, CategoryIconKey, CategoryId, CategoryKind } from '@/types';
@@ -60,6 +61,8 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 
 /** CategoryFormScreen (US23, M13): thêm hoặc sửa danh mục; sửa có ẩn/hiện, gộp và xoá. */
 export function CategoryFormScreen() {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string; kind?: string }>();
   const id = firstParam(params.id);
@@ -304,7 +307,7 @@ export function CategoryFormScreen() {
                         accessibilityState={{ selected, checked: selected, disabled: busy }}
                         style={[styles.cell, selected ? styles.cellSelected : styles.cellIdle]}
                       >
-                        <Icon name={key as IconName} color={resolveCategoryColor(colorKey)} />
+                        <Icon name={key as IconName} color={resolveCategoryColor(colorKey, colors)} />
                       </Pressable>
                     );
                   })}
@@ -326,7 +329,7 @@ export function CategoryFormScreen() {
                         accessibilityState={{ selected, checked: selected, disabled: busy }}
                         style={[styles.cell, selected ? styles.cellSelected : styles.cellIdle]}
                       >
-                        <View style={[styles.swatch, { backgroundColor: resolveCategoryColor(key) }]} />
+                        <View style={[styles.swatch, { backgroundColor: resolveCategoryColor(key, colors) }]} />
                       </Pressable>
                     );
                   })}
@@ -401,7 +404,7 @@ export function CategoryFormScreen() {
 
 const CELL = spacing.touch;
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: spacing.page, paddingBottom: spacing.lg, gap: spacing.lg },

@@ -17,7 +17,8 @@ import { useToday } from '@/hooks/useToday';
 import { MAX_DEBT_AMOUNT, MAX_DEBT_NAME_LENGTH, validateDebtDates } from '@/logic/debt';
 import { syncReminders } from '@/reminder/scheduler';
 import { createDebt, getDebt, updateDebt } from '@/storage/debts';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { DebtDirection } from '@/types';
@@ -47,6 +48,7 @@ function refreshReminders(): void {
 
 /** DebtFormScreen (US12, M11): thêm khoản vay mới, hoặc sửa khi có `params.id`. */
 export function DebtFormScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const today = useToday();
   const { id, direction: directionParam } = useLocalSearchParams<{ id?: string; direction?: string }>();
@@ -255,7 +257,7 @@ export function DebtFormScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: spacing.page, paddingBottom: spacing.lg, gap: spacing.lg },

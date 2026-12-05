@@ -39,7 +39,8 @@ import { listCategories } from '@/storage/categories';
 import { getTransactionSplits, updateTransactionWithSplits } from '@/storage/splits';
 import { getTransactionTags, setTransactionTags } from '@/storage/tags';
 import { deleteTransaction, getTransaction, updateTransaction } from '@/storage/transactions';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryId, Transaction, TransactionSplitInput } from '@/types';
@@ -78,6 +79,7 @@ type LoadState = { status: 'loading' } | { status: 'error' } | { status: 'ready'
  * Không đổi loại Chi/Thu và không đổi ngày (BR-11). Mở không có `id`, khoản không tồn tại hoặc đã xoá → đóng ngay.
  */
 export function EditTransactionSheet() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { id, from } = useLocalSearchParams<{ id?: string; from?: string }>();
   // Mở từ Lịch sử (US08) thì lưu/xoá xong quay về /history; mở từ chi tiết danh mục (US25) thì `router.back()`;
@@ -140,6 +142,7 @@ export function EditTransactionSheet() {
 }
 
 function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath }) {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const isExpense = tx.type === 'EXPENSE';
   const hadSplits = isExpense && tx.hasSplits === true;
@@ -557,7 +560,7 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   handle: {
     alignSelf: 'center',

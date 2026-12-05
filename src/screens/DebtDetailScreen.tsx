@@ -14,7 +14,8 @@ import { useToday } from '@/hooks/useToday';
 import { computeDebtSummary } from '@/logic/debt';
 import { syncReminders } from '@/reminder/scheduler';
 import { addDebtPayment, deleteDebtPayment, forgiveDebt, getDebt, listDebtPayments } from '@/storage/debts';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Debt, DebtPayment } from '@/types';
@@ -41,6 +42,7 @@ function refreshReminders(): void {
 
 /** DebtDetailScreen (US12, M11): gốc / đã trả / còn lại, ghi nhận trả tiền, xoá nợ và lịch sử các lần trả. */
 export function DebtDetailScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const today = useToday();
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -258,7 +260,7 @@ export function DebtDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   topRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgPage },
   topBar: { flex: 1 },

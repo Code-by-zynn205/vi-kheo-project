@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal, StyleSheet, Text, View } from 'react-native';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, shadow, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { DebtDirection } from '@/types';
@@ -20,6 +21,7 @@ interface DebtForgiveDialogProps {
 
 /** Hộp xác nhận "Xoá nợ" (US12, BR-75): chiều `OWED_TO_ME` có công tắc ghi phần còn lại vào chi danh mục Khác (mặc định tắt). */
 export function DebtForgiveDialog({ visible, direction, remainingAmount, onConfirm, onCancel }: DebtForgiveDialogProps) {
+  const styles = useThemedStyles(createStyles);
   const [recordAsExpense, setRecordAsExpense] = useState(false);
   const canRecord = direction === 'OWED_TO_ME';
 
@@ -55,7 +57,7 @@ export function DebtForgiveDialog({ visible, direction, remainingAmount, onConfi
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   scrim: {
     flex: 1,
     backgroundColor: colors.scrim,

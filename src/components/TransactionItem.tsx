@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DEFAULT_INCOME_CATEGORY, resolveCategoryMeta } from '@/logic/categories';
-import { colors, resolveCategoryColor } from '@/theme/colors';
+import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, Tag, Transaction } from '@/types';
@@ -40,6 +41,8 @@ export function TransactionItem({
   splitCount,
   categories,
 }: TransactionItemProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const isExpense = transaction.type === 'EXPENSE';
   // US22b: khoản chia nhiều danh mục không có danh mục đơn, hiện nhãn "Nhiều danh mục (n)".
   const isSplit = isExpense && transaction.hasSplits === true && transaction.categoryId === null;
@@ -58,7 +61,7 @@ export function TransactionItem({
     : incomeCategoryId !== undefined
       ? resolveCategoryMeta(incomeCategoryId, categories)
       : undefined;
-  const category = meta ? { name: meta.name, iconKey: meta.iconKey, color: resolveCategoryColor(meta.colorKey) } : undefined;
+  const category = meta ? { name: meta.name, iconKey: meta.iconKey, color: resolveCategoryColor(meta.colorKey, colors) } : undefined;
   const splitLabel = splitCount === undefined ? 'Nhiều danh mục' : `Nhiều danh mục (${splitCount})`;
   const title = transaction.note ?? (isSplit ? splitLabel : category?.name) ?? 'Khoản thu';
   const amountText = formatMoney(transaction.amount, isExpense ? 'minus' : 'plus');
@@ -101,7 +104,7 @@ export function TransactionItem({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   row: {
     minHeight: 64,
     flexDirection: 'row',

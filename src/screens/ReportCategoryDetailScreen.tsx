@@ -14,7 +14,8 @@ import { syncReminders } from '@/reminder/scheduler';
 import { listCategories } from '@/storage/categories';
 import { listSplitsByTransactions } from '@/storage/splits';
 import { listTransactions, restoreTransaction } from '@/storage/transactions';
-import { colors, resolveCategoryColor } from '@/theme/colors';
+import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryId, Transaction } from '@/types';
@@ -74,6 +75,8 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 
 /** ReportCategoryDetailScreen (US25): các khoản chi của một danh mục trong kỳ đang xem ở ReportScreen. */
 export function ReportCategoryDetailScreen() {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const params = useLocalSearchParams<{ categoryId?: string; from?: string; to?: string }>();
   const rawCategory = firstParam(params.categoryId);
@@ -246,7 +249,7 @@ export function ReportCategoryDetailScreen() {
             <View style={styles.summary}>
               <View style={styles.summaryTop}>
                 <View
-                  style={[styles.dot, { backgroundColor: meta ? resolveCategoryColor(meta.colorKey) : colors.border }]}
+                  style={[styles.dot, { backgroundColor: meta ? resolveCategoryColor(meta.colorKey, colors) : colors.border }]}
                 />
                 <Text style={styles.summaryName} numberOfLines={1}>
                   {title}
@@ -283,10 +286,11 @@ export function ReportCategoryDetailScreen() {
 }
 
 function Separator() {
+  const styles = useThemedStyles(createStyles);
   return <View style={styles.separator} />;
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   list: { flex: 1 },
   listContent: { paddingHorizontal: spacing.page, paddingBottom: spacing.xl },

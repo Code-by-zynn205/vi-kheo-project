@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
@@ -13,10 +14,13 @@ export interface SegmentedControlProps<T extends string> {
   value: T;
   onChange: (value: T) => void;
   disabled?: boolean;
+  /** Cho nhãn dài xuống tối đa 2 dòng thay vì cắt "…" (US26: chế độ ngân sách). */
+  wrap?: boolean;
 }
 
 /** Công tắc phân đoạn dùng chung (design-system 4.3): Chi | Thu ở AddExpenseScreen, các tab của ReportScreen. */
-export function SegmentedControl<T extends string>({ options, value, onChange, disabled = false }: SegmentedControlProps<T>) {
+export function SegmentedControl<T extends string>({ options, value, onChange, disabled = false, wrap = false }: SegmentedControlProps<T>) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.container}>
       {options.map((option) => {
@@ -33,7 +37,10 @@ export function SegmentedControl<T extends string>({ options, value, onChange, d
             accessibilityState={{ selected: isSelected, disabled }}
             style={[styles.item, isSelected ? styles.itemSelected : styles.itemIdle]}
           >
-            <Text style={isSelected ? styles.labelSelected : styles.labelIdle} numberOfLines={1}>
+            <Text
+              style={[isSelected ? styles.labelSelected : styles.labelIdle, wrap && styles.labelWrap]}
+              numberOfLines={wrap ? 2 : 1}
+            >
               {option.label}
             </Text>
           </Pressable>
@@ -43,7 +50,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, d
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: {
     flexDirection: 'row',
     borderRadius: radius.control,
@@ -63,4 +70,5 @@ const styles = StyleSheet.create({
   itemIdle: { backgroundColor: 'transparent' },
   labelSelected: { ...typography.sectionTitle, color: colors.onPrimary },
   labelIdle: { ...typography.body, color: colors.textSecondary },
+  labelWrap: { textAlign: 'center' },
 });

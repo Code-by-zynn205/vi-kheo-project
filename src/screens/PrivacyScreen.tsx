@@ -2,7 +2,8 @@ import { useRouter } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TopBar } from '@/components/TopBar';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, shadow, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
@@ -27,6 +28,7 @@ const SECTIONS = [
 
 /** PrivacyScreen (US20): 4 thẻ chữ tĩnh về quyền riêng tư. */
 export function PrivacyScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
 
   return (
@@ -47,7 +49,7 @@ export function PrivacyScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   content: { paddingHorizontal: spacing.page, paddingTop: spacing.sm, paddingBottom: spacing.xl, gap: spacing.md },
   card: {

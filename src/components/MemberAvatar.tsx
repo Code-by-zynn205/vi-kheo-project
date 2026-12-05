@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
@@ -14,6 +15,7 @@ interface MemberAvatarProps {
 
 /** Hình tròn chữ cái đầu của tên gọi (US15); chỉ trang trí, tên đầy đủ luôn có chữ đi kèm. */
 export function MemberAvatar({ displayName, isMe = false, size = 40, style }: MemberAvatarProps) {
+  const styles = useThemedStyles(createStyles);
   const initial = [...displayName.trim()][0]?.toLocaleUpperCase('vi') ?? '?';
   return (
     <View
@@ -31,7 +33,7 @@ export function MemberAvatar({ displayName, isMe = false, size = 40, style }: Me
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   circle: {
     borderRadius: radius.pill,
     alignItems: 'center',

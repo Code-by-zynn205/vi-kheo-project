@@ -4,7 +4,8 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
 import { TopBar } from '@/components/TopBar';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, shadow, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
@@ -18,6 +19,8 @@ const INFO_ROWS = [
 
 /** AboutScreen (US20): logo, tên, phiên bản, mô tả app và thông tin nhóm. */
 export function AboutScreen() {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const version = Constants.expoConfig?.version ?? '1.0.0';
 
@@ -57,7 +60,7 @@ export function AboutScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   content: { paddingHorizontal: spacing.page, paddingTop: spacing.sm, paddingBottom: spacing.xl, gap: spacing.lg },
   header: { alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.lg },

@@ -1,6 +1,7 @@
 import type { Ref } from 'react';
 import { StyleSheet, Text, View, type HostInstance } from 'react-native';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatMoney } from '@/utils/formatMoney';
@@ -18,6 +19,7 @@ interface AmountInputProps {
 
 /** Ô số tiền cỡ Hero, nhập bằng NumericKeypad (không dùng bàn phím hệ thống). */
 export function AmountInput({ amount, tone, error, focused = false, ref }: AmountInputProps) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.container}>
       <View
@@ -48,7 +50,7 @@ export function AmountInput({ amount, tone, error, focused = false, ref }: Amoun
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { alignItems: 'center', paddingVertical: spacing.sm },
   field: { alignSelf: 'stretch', borderBottomWidth: 2, paddingHorizontal: spacing.sm },
   fieldFocused: { borderBottomColor: colors.primary },

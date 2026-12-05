@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { Icon } from './Icon';
@@ -16,6 +17,8 @@ interface DateNavigatorProps {
 
 /** Thanh chọn ngày của HistoryScreen: ‹ nhãn ngày › — bấm nhãn để mở lịch (US08). */
 export function DateNavigator({ label, canPrev, canNext, onPrev, onNext, onOpenCalendar }: DateNavigatorProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.row}>
       <Pressable
@@ -54,7 +57,7 @@ export function DateNavigator({ label, canPrev, canNext, onPrev, onNext, onOpenC
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',

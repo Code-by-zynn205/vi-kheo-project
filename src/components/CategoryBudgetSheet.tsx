@@ -7,7 +7,8 @@ import {
   MIN_CATEGORY_BUDGET,
   validateCategoryBudgetAmount,
 } from '@/logic/categoryBudget';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryBudget, CategoryRolloverPolicy } from '@/types';
@@ -42,6 +43,7 @@ interface CategoryBudgetSheetProps {
 
 /** CategoryBudgetSheet (M14): đặt/sửa/bỏ hạn mức của một danh mục chi cấp 1 trong tháng. */
 export function CategoryBudgetSheet({ visible, category, budget, onSave, onDelete, onClose }: CategoryBudgetSheetProps) {
+  const styles = useThemedStyles(createStyles);
   const [amount, setAmount] = useState(0);
   const [carry, setCarry] = useState(false);
   const [alertAt, setAlertAt] = useState(DEFAULT_ALERT_AT_PERCENT);
@@ -169,7 +171,7 @@ export function CategoryBudgetSheet({ visible, category, budget, onSave, onDelet
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim },
   sheet: {

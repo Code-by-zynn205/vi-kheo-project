@@ -1,6 +1,7 @@
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { clampNote } from '@/logic/amountInput';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
@@ -23,6 +24,8 @@ export function NoteInput({
   onFocus,
   onBlur,
 }: NoteInputProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const length = [...value].length;
   const full = length >= NOTE_LIMIT;
 
@@ -49,7 +52,7 @@ export function NoteInput({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   field: {
     minHeight: spacing.touch,
     flexDirection: 'row',

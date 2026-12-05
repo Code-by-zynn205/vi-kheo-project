@@ -15,7 +15,8 @@ import { useToday } from '@/hooks/useToday';
 import { canSaveAmount } from '@/logic/amountInput';
 import { budgetPreview, budgetSource, createMonthlyBudget } from '@/logic/budgetForm';
 import { setBudget } from '@/storage/budgets';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatMonthYear, monthOf } from '@/utils/date';
@@ -26,6 +27,7 @@ const SAVED_TEXT = 'Đã cập nhật ngân sách';
 
 /** BudgetScreen (US02): đặt hoặc sửa ngân sách tháng này, mở từ tab `Ngân sách` hoặc nút ở Home (`from=home`). */
 export function BudgetScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const today = useToday();
@@ -241,7 +243,7 @@ export function BudgetScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: spacing.page, paddingBottom: spacing.lg, gap: spacing.lg },

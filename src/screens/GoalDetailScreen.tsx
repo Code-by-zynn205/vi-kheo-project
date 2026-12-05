@@ -13,7 +13,8 @@ import { TopBar } from '@/components/TopBar';
 import { useToday } from '@/hooks/useToday';
 import { computeGoalProgress } from '@/logic/savingsGoal';
 import { cancelGoal, contributeToGoal, getGoal, listGoalContributions } from '@/storage/goals';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { GoalContribution, SavingsGoal } from '@/types';
@@ -31,6 +32,7 @@ type DetailState =
 
 /** GoalDetailScreen (US11, M10): tiến độ, góp/rút, lịch sử đóng góp và huỷ mục tiêu. */
 export function GoalDetailScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const today = useToday();
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -238,7 +240,7 @@ export function GoalDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   topRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgPage },
   topBar: { flex: 1 },

@@ -10,7 +10,8 @@ import { Snackbar } from '@/components/Snackbar';
 import { TopBar } from '@/components/TopBar';
 import { useToday } from '@/hooks/useToday';
 import { getSplitGroupDetail, setSplitGroupStatus, type SplitGroupDetail } from '@/storage/splitGroups';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, shadow, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatFullDate } from '@/utils/date';
@@ -54,6 +55,7 @@ function buildActivity(detail: SplitGroupDetail): ActivityItem[] {
 
 /** SplitGroupDetailScreen (US15, M12): số dư thành viên, khoản chung & thanh toán gần đây. */
 export function SplitGroupDetailScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const today = useToday();
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -193,7 +195,7 @@ export function SplitGroupDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   topRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgPage },
   topBar: { flex: 1 },

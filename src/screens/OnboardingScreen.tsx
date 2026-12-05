@@ -16,7 +16,8 @@ import { Icon, type IconName } from '@/components/Icon';
 import { ProgressDots } from '@/components/ProgressDots';
 import { Snackbar } from '@/components/Snackbar';
 import { updateSettings } from '@/storage/settings';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
@@ -57,6 +58,8 @@ const LAST_PAGE = PAGES.length - 1;
 
 /** OnboardingScreen (US03): 3 trang giới thiệu; "Bỏ qua" ghi `onboardingDoneAt` rồi sang Home, "Bắt đầu" sang hỏi ngân sách. */
 export function OnboardingScreen() {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { width } = useWindowDimensions();
   const listRef = useRef<FlatList<Page>>(null);
@@ -168,7 +171,7 @@ export function OnboardingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   topRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: spacing.page },
   skip: {

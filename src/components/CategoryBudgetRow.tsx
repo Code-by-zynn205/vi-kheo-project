@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CategoryBudgetRow as CategoryBudgetRowData } from '@/logic/categoryBudget';
-import { colors, resolveCategoryColor } from '@/theme/colors';
+import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { CategoryBudgetStatus } from '@/types';
@@ -28,6 +29,9 @@ interface CategoryBudgetRowProps {
 
 /** Chip trạng thái hạn mức: luôn có chữ, màu chỉ là tín hiệu phụ (design-system mục 6). */
 export function CategoryBudgetStatusChip({ status }: { status: CategoryBudgetStatus }) {
+  const styles = useThemedStyles(createStyles);
+  const chipStyles = useThemedStyles(createChipStyles);
+  const chipTextStyles = useThemedStyles(createChipTextStyles);
   const label = CATEGORY_BUDGET_STATUS_LABELS[status];
   return (
     <View style={[styles.chip, chipStyles[status]]} accessible accessibilityLabel={`Trạng thái: ${label}`}>
@@ -40,6 +44,8 @@ export function CategoryBudgetStatusChip({ status }: { status: CategoryBudgetSta
 
 /** Một dòng hạn mức danh mục chi cấp 1 (design-system 4.3, M14). */
 export function CategoryBudgetRow({ row, onPress, onViewDetail }: CategoryBudgetRowProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const { category, status, spent, effectiveLimit, remaining, overAmount, carryOver, percent } = row;
   const summary =
     status === 'OVER'
@@ -56,7 +62,7 @@ export function CategoryBudgetRow({ row, onPress, onViewDetail }: CategoryBudget
       >
         <View style={styles.top}>
           <View style={styles.name}>
-            <View style={[styles.dot, { backgroundColor: resolveCategoryColor(category.colorKey) }]} />
+            <View style={[styles.dot, { backgroundColor: resolveCategoryColor(category.colorKey, colors) }]} />
             <Text style={styles.nameText} numberOfLines={1}>
               {category.name}
             </Text>
@@ -72,7 +78,7 @@ export function CategoryBudgetRow({ row, onPress, onViewDetail }: CategoryBudget
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   card: {
     padding: spacing.card,
     gap: spacing.xs,
@@ -101,13 +107,13 @@ const styles = StyleSheet.create({
   chipText: { ...typography.captionStrong },
 });
 
-const chipStyles = StyleSheet.create({
+const createChipStyles = (colors: ThemeColors) => StyleSheet.create({
   SAFE: { backgroundColor: colors.bgCard, borderColor: colors.successText },
   WARNING: { backgroundColor: colors.warningLight, borderColor: colors.warningText },
   OVER: { backgroundColor: colors.bgCard, borderColor: colors.dangerText },
 });
 
-const chipTextStyles = StyleSheet.create({
+const createChipTextStyles = (colors: ThemeColors) => StyleSheet.create({
   SAFE: { color: colors.successText },
   WARNING: { color: colors.warningText },
   OVER: { color: colors.dangerText },

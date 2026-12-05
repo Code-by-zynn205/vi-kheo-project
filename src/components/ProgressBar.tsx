@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius } from '@/theme/spacing';
 
 export type ProgressTone = 'safe' | 'warning' | 'danger';
@@ -13,18 +14,20 @@ interface ProgressBarProps {
   color?: string;
 }
 
-const TONE_COLORS: Record<ProgressTone, string> = {
-  safe: colors.success,
-  warning: colors.warning,
-  danger: colors.danger,
-};
+const TONE_KEYS = {
+  safe: 'success',
+  warning: 'warning',
+  danger: 'danger',
+} as const satisfies Record<ProgressTone, keyof ThemeColors>;
 
 const BAR_HEIGHT = 8;
 
 export function ProgressBar({ percent, tone = 'safe', color }: ProgressBarProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const safePercent = Number.isFinite(percent) ? percent : 0;
   const fill = Math.min(100, Math.max(0, safePercent));
-  const fillColor = color ?? (safePercent > 100 ? colors.danger : TONE_COLORS[tone]);
+  const fillColor = color ?? (safePercent > 100 ? colors.danger : colors[TONE_KEYS[tone]]);
 
   return (
     <View
@@ -37,7 +40,7 @@ export function ProgressBar({ percent, tone = 'safe', color }: ProgressBarProps)
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   track: {
     height: BAR_HEIGHT,
     borderRadius: radius.pill,
