@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { resolveCategoryMeta } from '@/logic/categories';
+import { DEFAULT_INCOME_CATEGORY, resolveCategoryMeta } from '@/logic/categories';
 import { colors, resolveCategoryColor } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
@@ -44,7 +44,20 @@ export function TransactionItem({
   // US22b: khoản chia nhiều danh mục không có danh mục đơn, hiện nhãn "Nhiều danh mục (n)".
   const isSplit = isExpense && transaction.hasSplits === true && transaction.categoryId === null;
   // US23 AC4: khoản chi luôn hiện đúng tên/icon/màu danh mục (kể cả tự tạo đã ẩn); mã lạ thì về "Khác", không bao giờ "Khoản thu".
-  const meta = isExpense && !isSplit ? resolveCategoryMeta(transaction.categoryId, categories) : undefined;
+  // US23 AC7: khoản thu chỉ hiện icon/tên khi gắn đúng một danh mục thu; khoản thu cũ lệch sang danh mục chi vẫn là "Khoản thu".
+  const incomeCategoryId =
+    !isExpense && !isSplit && transaction.categoryId !== null
+      ? categories
+        ? categories.find((c) => c.id === transaction.categoryId && c.kind === 'INCOME')?.id
+        : transaction.categoryId === DEFAULT_INCOME_CATEGORY
+          ? transaction.categoryId
+          : undefined
+      : undefined;
+  const meta = isExpense && !isSplit
+    ? resolveCategoryMeta(transaction.categoryId, categories)
+    : incomeCategoryId !== undefined
+      ? resolveCategoryMeta(incomeCategoryId, categories)
+      : undefined;
   const category = meta ? { name: meta.name, iconKey: meta.iconKey, color: resolveCategoryColor(meta.colorKey) } : undefined;
   const splitLabel = splitCount === undefined ? 'Nhiều danh mục' : `Nhiều danh mục (${splitCount})`;
   const title = transaction.note ?? (isSplit ? splitLabel : category?.name) ?? 'Khoản thu';

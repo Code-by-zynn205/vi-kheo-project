@@ -273,7 +273,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgCard,
   },
   historyTexts: { flex: 1, gap: spacing.xs },
-  historyAmount: { ...typography.body, fontWeight: '600' },
+  historyAmount: { ...typography.bodyStrong },
   deposit: { color: colors.successText },
   withdraw: { color: colors.dangerText },
   historyNote: { ...typography.caption, color: colors.textSecondary },

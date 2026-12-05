@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
   pillIdle: { backgroundColor: colors.bgCard, borderColor: colors.border },
   pillSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary, borderWidth: 2 },
   pillText: { ...typography.body, color: colors.textPrimary },
-  pillTextSelected: { color: colors.primary, fontWeight: '600' },
+  pillTextSelected: { ...typography.bodyStrong, color: colors.primary },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   cell: {
     width: CELL,

@@ -9,6 +9,8 @@ export type IconName =
   | 'mua_sam'
   | 'khac'
   | 'wallet'
+  | 'home'
+  | 'report'
   | 'close'
   | 'plus'
   | 'backspace'
@@ -47,6 +49,19 @@ const SHAPES: Record<IconName, readonly Shape[]> = {
   khac: [dot(5.5, 12, 2), dot(12, 12, 2), dot(18.5, 12, 2)],
   // Ví.
   wallet: [rect(3, 5, 18, 15, 3), line(3, 9.5, 21, 9.5), dot(16.5, 14.5, 1.5)],
+  // Trang chủ (tab): mái nhà, thân nhà và cửa.
+  home: [
+    line(3, 11, 12, 3.5),
+    line(12, 3.5, 21, 11),
+    line(5.5, 9.5, 5.5, 20.5),
+    line(18.5, 9.5, 18.5, 20.5),
+    line(5.5, 20.5, 18.5, 20.5),
+    line(10, 20.5, 10, 14.5),
+    line(14, 20.5, 14, 14.5),
+    line(10, 14.5, 14, 14.5),
+  ],
+  // Báo cáo (tab): ba cột cao thấp trên trục đáy.
+  report: [line(6.5, 17, 6.5, 12), line(12, 17, 12, 5), line(17.5, 17, 17.5, 9), line(3, 21, 21, 21)],
   close: [line(6, 6, 18, 18), line(18, 6, 6, 18)],
   plus: [line(12, 5, 12, 19), line(5, 12, 19, 12)],
   backspace: [

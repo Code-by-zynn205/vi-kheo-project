@@ -195,5 +195,5 @@ const styles = StyleSheet.create({
   alertChipIdle: { backgroundColor: colors.bgCard, borderColor: colors.border },
   alertChipSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary, borderWidth: 2 },
   alertText: { ...typography.body, color: colors.textPrimary },
-  alertTextSelected: { color: colors.primary, fontWeight: '600' },
+  alertTextSelected: { ...typography.bodyStrong, color: colors.primary },
 });

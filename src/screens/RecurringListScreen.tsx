@@ -10,6 +10,7 @@ import {
 import { EmptyState } from '@/components/EmptyState';
 import { RecurringItem } from '@/components/RecurringItem';
 import { TopBar } from '@/components/TopBar';
+import { useCategoryList } from '@/hooks/useCategoryList';
 import { useToday } from '@/hooks/useToday';
 import { listPendingOccurrences, listRecurringRules } from '@/storage/recurring';
 import { colors } from '@/theme/colors';
@@ -17,7 +18,7 @@ import { spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { RecurringRule, RecurringRuleStatus } from '@/types';
 
-const LOAD_ERROR_TEXT = 'Chưa lưu được. Thử lại.';
+const LOAD_ERROR_TEXT = 'Không tải được dữ liệu. Thử lại.';
 
 const GROUPS: readonly { status: RecurringRuleStatus; title: string }[] = [
   { status: 'ACTIVE', title: 'Đang chạy' },
@@ -34,6 +35,7 @@ type ListState =
 export function RecurringListScreen() {
   const router = useRouter();
   const today = useToday();
+  const categories = useCategoryList();
   const [state, setState] = useState<ListState>({ status: 'loading' });
   const [sheetOpen, setSheetOpen] = useState(false);
   // Chỉ nhận kết quả của lần đọc mới nhất.
@@ -110,7 +112,7 @@ export function RecurringListScreen() {
                     {group.title}
                   </Text>
                   {rules.map((rule) => (
-                    <RecurringItem key={rule.id} rule={rule} onPress={() => openRule(rule.id)} />
+                    <RecurringItem key={rule.id} rule={rule} categories={categories} onPress={() => openRule(rule.id)} />
                   ))}
                 </View>
               );

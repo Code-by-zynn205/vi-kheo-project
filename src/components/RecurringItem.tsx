@@ -1,14 +1,16 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { CATEGORIES } from '@/logic/categories';
-import { categoryColors, colors } from '@/theme/colors';
+import { resolveCategoryMeta } from '@/logic/categories';
+import { colors, resolveCategoryColor } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
-import type { RecurringRule } from '@/types';
+import type { Category, RecurringRule } from '@/types';
 import { formatMoney } from '@/utils/formatMoney';
 import { Icon, type IconName } from './Icon';
 
 interface RecurringItemProps {
   rule: RecurringRule;
+  /** US23: danh mục tự tạo để hiện đúng tên/icon/màu (không truyền = chỉ 7 danh mục hệ thống). */
+  categories?: readonly Category[];
   onPress?: () => void;
 }
 
@@ -17,11 +19,15 @@ export function formatShortDate(date: string): string {
   return `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 }
 
-/** Tên hiển thị: ghi chú, rồi tên danh mục, cuối cùng "Khoản thu" (khoản thu không có danh mục). */
-export function recurringTitle(rule: Pick<RecurringRule, 'note' | 'categoryId'>): string {
+/** Tên hiển thị: ghi chú, rồi tên danh mục chi (kể cả tự tạo/đã ẩn), cuối cùng "Khoản thu" (khoản thu không có danh mục). */
+export function recurringTitle(
+  rule: Pick<RecurringRule, 'note' | 'categoryId'> & Partial<Pick<RecurringRule, 'type'>>,
+  categories?: readonly Category[],
+): string {
   const note = rule.note?.trim();
   if (note) return note;
-  return CATEGORIES.find((c) => c.id === rule.categoryId)?.name ?? 'Khoản thu';
+  if (rule.type === 'INCOME' || rule.categoryId === null) return 'Khoản thu';
+  return resolveCategoryMeta(rule.categoryId, categories).name;
 }
 
 /** Chu kỳ dạng chữ: "Hằng ngày", "Hằng tháng · ngày 05"... */
@@ -43,10 +49,10 @@ export function frequencyLabel(rule: Pick<RecurringRule, 'frequency' | 'dayOfMon
 }
 
 /** Một quy tắc định kỳ trong danh sách (RecurringListScreen); cả hàng là vùng bấm cao >= 64. */
-export function RecurringItem({ rule, onPress }: RecurringItemProps) {
+export function RecurringItem({ rule, categories, onPress }: RecurringItemProps) {
   const isExpense = rule.type === 'EXPENSE';
-  const category = isExpense ? CATEGORIES.find((c) => c.id === rule.categoryId) : undefined;
-  const title = recurringTitle(rule);
+  const meta = isExpense && rule.categoryId !== null ? resolveCategoryMeta(rule.categoryId, categories) : undefined;
+  const title = recurringTitle(rule, categories);
   const amountText = formatMoney(rule.amount, isExpense ? 'minus' : 'plus');
   const next = rule.nextDueDate ? `Kỳ tới: ${formatShortDate(rule.nextDueDate)}` : null;
   const detail = [frequencyLabel(rule), next].filter((part): part is string => part !== null).join(' · ');
@@ -59,9 +65,9 @@ export function RecurringItem({ rule, onPress }: RecurringItemProps) {
       accessibilityLabel={`${title}, ${detail}${rule.isFixedCost ? ', Cố định' : ''}, ${amountText}`}
       style={styles.row}
     >
-      {category ? (
+      {meta ? (
         <View style={styles.iconBadge}>
-          <Icon name={category.iconKey as IconName} color={categoryColors[category.id]} />
+          <Icon name={meta.iconKey as IconName} color={resolveCategoryColor(meta.colorKey)} />
         </View>
       ) : (
         <View style={styles.iconBadge}>
@@ -72,7 +78,7 @@ export function RecurringItem({ rule, onPress }: RecurringItemProps) {
         <Text style={styles.title} numberOfLines={1}>
           {title}
         </Text>
-        <Text style={styles.detail} numberOfLines={2}>
+        <Text style={styles.detail} numberOfLines={1}>
           {detail}
         </Text>
         {rule.isFixedCost ? (

@@ -276,5 +276,5 @@ const styles = StyleSheet.create({
   triggerActive: { borderColor: colors.primary, backgroundColor: colors.primaryLight },
   triggerDisabled: { opacity: 0.5 },
   triggerLabel: { ...typography.body, color: colors.textPrimary },
-  triggerLabelActive: { color: colors.primary, fontWeight: '600' },
+  triggerLabelActive: { ...typography.bodyStrong, color: colors.primary },
 });

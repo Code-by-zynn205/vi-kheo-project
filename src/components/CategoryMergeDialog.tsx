@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
   optionSelected: { borderColor: colors.primary, borderWidth: 2, backgroundColor: colors.primaryLight },
   dot: { width: 12, height: 12, borderRadius: radius.pill },
   optionText: { ...typography.body, color: colors.textPrimary, flex: 1, minWidth: 0 },
-  optionTextSelected: { color: colors.primary, fontWeight: '600' },
+  optionTextSelected: { ...typography.bodyStrong, color: colors.primary },
   message: { ...typography.body, color: colors.textSecondary },
   error: { ...typography.caption, color: colors.dangerText },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.sm },

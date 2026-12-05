@@ -445,7 +445,7 @@ const styles = StyleSheet.create({
   pickerChipIdle: { backgroundColor: colors.bgCard, borderColor: colors.border },
   pickerChipSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary, borderWidth: 2 },
   pickerName: { ...typography.caption, color: colors.textPrimary, flexShrink: 1 },
-  pickerNameSelected: { color: colors.primary, fontWeight: '600' },
+  pickerNameSelected: { ...typography.captionStrong, color: colors.primary },
   rowFields: { flexDirection: 'row', gap: spacing.sm },
   amountField: {
     flex: 2,
@@ -492,7 +492,7 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: colors.primaryLight, borderColor: colors.primary },
   chipDisabled: { opacity: 0.5 },
   chipLabel: { ...typography.body, color: colors.textPrimary },
-  chipLabelActive: { color: colors.primary, fontWeight: '600' },
+  chipLabelActive: { ...typography.bodyStrong, color: colors.primary },
   chipLabelDisabled: { color: colors.textSecondary },
   pressed: { opacity: 0.85 },
   summaryCard: {

@@ -99,7 +99,7 @@ export function DeleteAllDataScreen() {
 
           <TextField
             label="Gõ XOÁ để xác nhận"
-            helperText="Gõ chính xác, có dấu"
+            helperText="Gõ chữ in hoa XOÁ (hoặc XOA không dấu)"
             value={confirmText}
             onChangeText={setConfirmText}
             autoCapitalize="characters"

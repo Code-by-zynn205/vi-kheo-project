@@ -97,7 +97,7 @@ const chipStyles = StyleSheet.create({
   OVERDUE: { backgroundColor: colors.bgCard, borderColor: colors.dangerText },
   SETTLED: { backgroundColor: colors.bgCard, borderColor: colors.successText },
   FORGIVEN: { backgroundColor: colors.bgPage, borderColor: colors.border },
-  text: { ...typography.caption, fontWeight: '600' },
+  text: { ...typography.captionStrong },
 });
 
 const chipTextStyles = StyleSheet.create({

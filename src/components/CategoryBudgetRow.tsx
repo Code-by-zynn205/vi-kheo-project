@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: 1,
   },
-  chipText: { ...typography.caption, fontWeight: '600' },
+  chipText: { ...typography.captionStrong },
 });
 
 const chipStyles = StyleSheet.create({

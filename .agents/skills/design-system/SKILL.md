@@ -167,12 +167,12 @@ Các component nền tảng và R1 MVP (cặp UI/UX Lê Thị Nhật Vy, Phạm 
 | `ToggleRow` | Một hàng cài đặt: nhãn + dòng mô tả + công tắc; bấm cả hàng là bật/tắt; cao >= 56px. *(Thêm 20/11 – Vy & Hưng đã duyệt 05/12/2026)* | Settings, Budget, các form/sheet |
 | `Button` | Biến thể: `primary` (nền `--color-primary`, chữ `--color-on-primary`, cao >= 48px, rộng 100%) · `secondary` · `text` · `danger` · `dangerText`; trạng thái default / pressed / disabled. *(Thêm 21/11 – Vy & Hưng đã duyệt 05/12/2026)* | Mọi màn hình |
 | `TopBar` | `title` · `back-title` · `sheet` (tiêu đề + nút X); vùng bấm nút 48 x 48. *(Thêm 21/11 – Vy & Hưng đã duyệt 05/12/2026)* | Mọi màn hình |
-| `TabBar` + `Fab` | 3 tab Trang chủ · Ngân sách · Báo cáo; nút nổi "+ Ghi khoản chi". *(Thêm 21/11 – Vy & Hưng đã duyệt 05/12/2026)* | Home, Budget, Report |
+| `TabBar` + `Fab` | 3 tab Trang chủ (`home`) · Ngân sách (`wallet`) · Báo cáo (`report`) kèm icon 24 x 24; nút nổi "+ Ghi khoản chi". *(Thêm 21/11, bổ sung icon tab 05/12/2026)* | Home, Budget, Report |
 | `SegmentedControl` | Thanh chọn phân đoạn (Chi/Thu, Tuần này/Tháng này, Chia đều/Số cụ thể/Phần trăm…). *(Thêm 21/11 – Vy & Hưng đã duyệt 05/12/2026)* | AddExpense, Report, SharedExpenseSheet |
 | `AmountInput` | Ô số tiền cỡ Hero; `expense` / `income`; `empty` / `filled` / `error`. *(Thêm 21/11 – Vy & Hưng đã duyệt 05/12/2026)* | AddExpense, Budget, Edit, các sheet nhập tiền |
 | `NoteInput` | Ô ghi chú một dòng; bộ đếm "x/100" hiện từ 80 ký tự. *(Thêm 21/11 – Vy & Hưng đã duyệt 05/12/2026)* | AddExpense, Edit, ContributeSheet, SharedExpenseSheet |
 | `BottomSheet` | Khung nền màn nhập, sửa; chạm lớp phủ hoặc đóng để thoát. *(Thêm 21/11 – Vy & Hưng đã duyệt 05/12/2026)* | AddExpense, Edit |
-| `Icon` | Bộ **18 icon** nét 2px trên lưới 24 x 24 (dựng bằng `View` trong `src/components/Icon.tsx`, không emoji): 6 danh mục (`an_uong`, `di_chuyen`, `nha_tro`, `hoc_tap`, `mua_sam`, `khac`) + `wallet`, `close`, `plus`, `backspace`, `back`, `settings`, `chevronLeft`, `chevronRight`, `bolt`, `target`, `lock`, `warning`. *(Thêm 21/11, cập nhật đủ 18 icon & Vy, Hưng đã duyệt 05/12/2026)* | Mọi màn hình |
+| `Icon` | Bộ **20 icon** nét 2px trên lưới 24 x 24 (dựng bằng `View` trong `src/components/Icon.tsx`, không emoji): 6 danh mục (`an_uong`, `di_chuyen`, `nha_tro`, `hoc_tap`, `mua_sam`, `khac`) + `wallet`, `home`, `report`, `close`, `plus`, `backspace`, `back`, `settings`, `chevronLeft`, `chevronRight`, `bolt`, `target`, `lock`, `warning`. *(Thêm 21/11, bổ sung `home`/`report` ngày 05/12/2026)* | Mọi màn hình |
 
 Component mở rộng R1/R2/R3 từ bộ 161 khung Figma và các User Story R2 đã triển khai trong `src/components/` (cặp UI/UX Lê Thị Nhật Vy, Phạm Viết Hưng đã duyệt ngày 05/12/2026). Danh sách khung dùng chúng: `docs/design/screen-inventory.md`.
 

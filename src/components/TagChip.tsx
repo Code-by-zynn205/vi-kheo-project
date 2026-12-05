@@ -72,6 +72,6 @@ const styles = StyleSheet.create({
   dotSmall: { width: 6, height: 6 },
   text: { ...typography.body, color: colors.textPrimary },
   textSmall: { ...typography.caption, color: colors.textSecondary },
-  textSelected: { color: colors.primary, fontWeight: '600' },
+  textSelected: { ...typography.bodyStrong, color: colors.primary },
   textDisabled: { color: colors.textSecondary },
 });

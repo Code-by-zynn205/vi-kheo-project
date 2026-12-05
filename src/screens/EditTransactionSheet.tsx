@@ -28,6 +28,7 @@ import {
 } from '@/components/SplitCategoriesSheet';
 import { TagPickerButton, TagPickerSheet } from '@/components/TagPickerSheet';
 import { TopBar } from '@/components/TopBar';
+import { setReportDetailFeedback } from '@/hooks/reportDetailFeedback';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
 import { applyAmountKey, canSaveAmount, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
 import { DEFAULT_EXPENSE_CATEGORY } from '@/logic/categories';
@@ -358,8 +359,10 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
 
     setLeaving(true);
     disablePrevention();
-    if (returnPath === 'back') router.back();
-    else router.dismissTo({ pathname: returnPath, params: { edited: '1' } });
+    if (returnPath === 'back') {
+      setReportDetailFeedback({ type: 'edited' });
+      router.back();
+    } else router.dismissTo({ pathname: returnPath, params: { edited: '1' } });
   };
 
   const onDelete = async () => {
@@ -387,8 +390,10 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
     // Số tiền lấy từ bản ghi đã lưu (Review Focus #2), không phải bản nháp.
     setLeaving(true);
     disablePrevention();
-    if (returnPath === 'back') router.back();
-    else router.dismissTo({ pathname: returnPath, params: { deletedId: tx.id, deletedAmount: String(tx.amount) } });
+    if (returnPath === 'back') {
+      setReportDetailFeedback({ type: 'deleted', id: tx.id, amount: tx.amount });
+      router.back();
+    } else router.dismissTo({ pathname: returnPath, params: { deletedId: tx.id, deletedAmount: String(tx.amount) } });
   };
 
   return (
@@ -484,15 +489,7 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
           onPress={() => setTagPickerOpen(true)}
           disabled={busy || originalTagIds === null}
         />
-      </ScrollView>
-
-      <View style={styles.footer}>
-        <Button
-          label="Lưu thay đổi"
-          onPress={onSave}
-          disabled={!dirty || !canSaveAmount(amount) || busy || splitStale}
-        />
-        {/* Xoá không hỏi lại: có "Hoàn tác" 8 giây ở Home thay thế (AC6); cách nút chính ≥ 24px để khó bấm nhầm. */}
+        {/* Xoá không hỏi lại: có "Hoàn tác" 8 giây ở màn quay về thay thế (AC6); nằm cuối vùng cuộn, tách khỏi nút Lưu ghim ở dưới. */}
         <Pressable
           onPress={onDelete}
           disabled={busy}
@@ -503,6 +500,14 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
         >
           <Text style={[styles.deleteLabel, busy && styles.deleteLabelDisabled]}>Xoá khoản này</Text>
         </Pressable>
+      </ScrollView>
+
+      <View style={styles.footer}>
+        <Button
+          label="Lưu thay đổi"
+          onPress={onSave}
+          disabled={!dirty || !canSaveAmount(amount) || busy || splitStale}
+        />
         {noteFocused ? null : <NumericKeypad onKey={onKey} onClear={onClearAmount} disabled={busy} />}
       </View>
 

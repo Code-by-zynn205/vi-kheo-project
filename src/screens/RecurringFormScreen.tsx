@@ -14,6 +14,7 @@ import { SegmentedControl } from '@/components/SegmentedControl';
 import { Snackbar } from '@/components/Snackbar';
 import { ToggleRow } from '@/components/ToggleRow';
 import { TopBar } from '@/components/TopBar';
+import { useCategoryList } from '@/hooks/useCategoryList';
 import { useToday } from '@/hooks/useToday';
 import { applyAmountKey, canSaveAmount, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
 import { DEFAULT_EXPENSE_CATEGORY } from '@/logic/categories';
@@ -41,6 +42,7 @@ import { formatMoney } from '@/utils/formatMoney';
 const AMOUNT_ERROR_MS = 3000;
 const AMOUNT_ERROR_TEXT = `Số tiền tối đa ${formatMoney(MAX_AMOUNT)}`;
 const SAVE_ERROR_TEXT = 'Chưa lưu được. Thử lại.';
+const LOAD_ERROR_TEXT = 'Không tải được dữ liệu. Thử lại.';
 
 const MODE_OPTIONS = [
   { value: 'EXPENSE', label: 'Chi' },
@@ -58,6 +60,7 @@ const REMIND_CHOICES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 export function RecurringFormScreen() {
   const router = useRouter();
   const today = useToday();
+  const categories = useCategoryList();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const editing = typeof id === 'string' && id.length > 0;
 
@@ -228,7 +231,7 @@ export function RecurringFormScreen() {
       />
 
       {loadState === 'error' ? (
-        <EmptyState message={SAVE_ERROR_TEXT} actionLabel="Thử lại" onAction={loadRule} />
+        <EmptyState message={LOAD_ERROR_TEXT} actionLabel="Thử lại" onAction={loadRule} />
       ) : loadState === 'ready' ? (
         <>
           <ScrollView
@@ -239,7 +242,7 @@ export function RecurringFormScreen() {
             <SegmentedControl options={MODE_OPTIONS} value={mode} onChange={onModeChange} disabled={saving} />
             <AmountInput amount={amount} tone={isExpense ? 'expense' : 'income'} error={amountError} focused={!noteFocused} />
             {noteFocused ? null : <NumericKeypad onKey={onKey} onClear={() => !busyRef.current && setAmount(0)} disabled={saving} />}
-            {isExpense ? <QuickCategoryChip value={categoryId} onChange={setCategoryId} /> : null}
+            {isExpense ? <QuickCategoryChip value={categoryId} onChange={setCategoryId} categories={categories} /> : null}
             <NoteInput
               placeholder={isExpense ? 'Ghi chú nhanh (không bắt buộc)…' : 'Ví dụ: lương làm thêm, nhà gửi'}
               value={note}
@@ -356,7 +359,7 @@ const styles = StyleSheet.create({
   },
   remindCircleSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   remindText: { ...typography.body, color: colors.textPrimary },
-  remindTextSelected: { color: colors.onPrimary, fontWeight: '600' },
+  remindTextSelected: { ...typography.bodyStrong, color: colors.onPrimary },
   remindNote: { ...typography.caption, color: colors.textSecondary },
   footer: { paddingHorizontal: spacing.page, paddingBottom: spacing.sm, gap: spacing.sm },
   secondaryRow: { flexDirection: 'row', gap: spacing.sm },

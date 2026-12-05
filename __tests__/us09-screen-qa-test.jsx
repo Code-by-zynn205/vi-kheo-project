@@ -244,7 +244,7 @@ describe('US09a RecurringListScreen', () => {
   test('EC-13: lỗi đọc DB hiện thông báo lỗi có "Thử lại", không crash', async () => {
     await db.execAsync('DROP TABLE recurring_rules');
     await renderList();
-    expect(hasText('Chưa lưu được. Thử lại.')).toBe(true);
+    expect(hasText('Không tải được dữ liệu. Thử lại.')).toBe(true);
     expect(hasButton('Thử lại')).toBe(true);
   });
 });
