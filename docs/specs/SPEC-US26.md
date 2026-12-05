@@ -1,6 +1,6 @@
 # SPEC-US26 — Tuỳ biến giờ nhắc, chế độ ngân sách tháng (`MONTHLY_ONLY`) & Giao diện tối (Dark Mode)
 
-> **Giai đoạn:** 4 – Triển khai & Kiểm thử · **Skill:** design-system, budget-logic, frontend-ui, verify-change · **Trạng thái:** Đang làm · **PRD:** `docs/requirements/US26-preferences-dark-mode.md` · **Plan:** `docs/plans/2026-12-01-US26-preferences-dark-mode.md` · **Cập nhật:** 05/12/2026
+> **Giai đoạn:** 4 – Triển khai & Kiểm thử · **Skill:** design-system, budget-logic, frontend-ui, verify-change · **Trạng thái:** Xong · **PRD:** `docs/requirements/US26-preferences-dark-mode.md` · **Plan:** `docs/plans/2026-12-01-US26-preferences-dark-mode.md` · **Cập nhật:** 05/12/2026
 
 ## 1. Mục tiêu & Ràng buộc tổng thể
 
