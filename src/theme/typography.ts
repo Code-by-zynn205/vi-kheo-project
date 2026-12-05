@@ -12,4 +12,6 @@ export const typography = {
   sectionTitle: { fontFamily, fontSize: 16, fontWeight: '600', lineHeight: 24 },
   body: { fontFamily, fontSize: 14, fontWeight: '400', lineHeight: 20 },
   caption: { fontFamily, fontSize: 12, fontWeight: '400', lineHeight: 16 },
+  bodyStrong: { fontFamily, fontSize: 14, fontWeight: '600', lineHeight: 20 },
+  captionStrong: { fontFamily, fontSize: 12, fontWeight: '600', lineHeight: 16 },
 } as const satisfies Record<string, TypographyToken>;

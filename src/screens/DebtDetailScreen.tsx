@@ -294,7 +294,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgCard,
   },
   historyTexts: { flex: 1, gap: spacing.xs, paddingVertical: spacing.sm },
-  historyAmount: { ...typography.body, fontWeight: '600', color: colors.successText },
+  historyAmount: { ...typography.bodyStrong, color: colors.successText },
   historyDate: { ...typography.caption, color: colors.textSecondary },
   deleteButton: {
     minHeight: spacing.touch,
@@ -303,5 +303,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  deleteText: { ...typography.body, color: colors.dangerText, fontWeight: '600' },
+  deleteText: { ...typography.bodyStrong, color: colors.dangerText },
 });

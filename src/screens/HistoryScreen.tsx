@@ -342,11 +342,16 @@ export function HistoryScreen() {
   const hasError = meta.status === 'error' || (!searching && data.status === 'error');
   const retry = meta.status === 'error' ? retryMeta : data.reload;
 
+  // US23: bảng lọc dùng danh mục thật (chi và thu, bỏ danh mục ẩn trừ khi đang được chọn); không đọc được thì về danh mục hệ thống.
+  const filterCategories: readonly { id: CategoryId; name: string }[] = categories
+    ? categories.filter((c) => !c.hidden || c.id === categoryFilter)
+    : CATEGORIES;
+
   // Nhãn các bộ lọc đang áp dụng (chỉ để hiển thị trên thanh chip).
   const appliedLabels = [
     ...(keyword.trim().length > 0 ? [`"${keyword.trim()}"`] : []),
     ...TYPE_OPTIONS.filter((o) => o.value !== 'ALL' && o.value === typeFilter).map((o) => o.label),
-    ...CATEGORIES.filter((c) => c.id === categoryFilter).map((c) => c.name),
+    ...(categories ?? CATEGORIES).filter((c) => c.id === categoryFilter).map((c) => c.name),
     ...tagIds.flatMap((id) => allTags.filter((t) => t.id === id).map((t) => `#${t.name}`)),
     ...DATE_OPTIONS.filter((o) => o.value !== 'ALL' && o.value === datePreset).map((o) => o.label),
   ];
@@ -428,7 +433,7 @@ export function HistoryScreen() {
                   selected={categoryFilter === 'ALL'}
                   onPress={() => setCategoryFilter('ALL')}
                 />
-                {CATEGORIES.map((category) => (
+                {filterCategories.map((category) => (
                   <OptionChip
                     key={category.id}
                     group="Danh mục"
@@ -656,7 +661,7 @@ const styles = StyleSheet.create({
   },
   filterButtonActive: { borderColor: colors.primary, backgroundColor: colors.primaryLight },
   filterLabel: { ...typography.body, color: colors.textPrimary },
-  filterLabelActive: { color: colors.primary, fontWeight: '600' },
+  filterLabelActive: { ...typography.bodyStrong, color: colors.primary },
   badge: {
     minWidth: 20,
     height: 20,
@@ -691,7 +696,7 @@ const styles = StyleSheet.create({
   optionIdle: { backgroundColor: colors.bgCard, borderColor: colors.border },
   optionSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary },
   optionText: { ...typography.body, color: colors.textPrimary },
-  optionTextSelected: { color: colors.primary, fontWeight: '600' },
+  optionTextSelected: { ...typography.bodyStrong, color: colors.primary },
   appliedBar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -709,7 +714,7 @@ const styles = StyleSheet.create({
   },
   appliedText: { ...typography.caption, color: colors.primary },
   clearButton: { minHeight: spacing.touch, minWidth: spacing.touch, justifyContent: 'center', paddingHorizontal: spacing.sm },
-  clearLabel: { ...typography.body, color: colors.primary, fontWeight: '600' },
+  clearLabel: { ...typography.bodyStrong, color: colors.primary },
   summary: {
     ...typography.body,
     color: colors.textSecondary,

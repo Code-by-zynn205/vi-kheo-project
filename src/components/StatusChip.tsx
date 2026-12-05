@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
   BEHIND: { backgroundColor: colors.warningLight, borderColor: colors.warningText },
   ACHIEVED: { backgroundColor: colors.bgCard, borderColor: colors.successText },
   CANCELLED: { backgroundColor: colors.bgPage, borderColor: colors.border },
-  text: { ...typography.caption, fontWeight: '600' },
+  text: { ...typography.captionStrong },
 });
 
 const textStyles = StyleSheet.create({

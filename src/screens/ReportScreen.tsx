@@ -288,7 +288,9 @@ export function ReportScreen() {
             ) : null}
           </>
         )}
-        <Button label="Hạn mức danh mục" variant="secondary" onPress={() => router.push('/category-budgets')} />
+        {current !== null && current.status === 'ok' ? (
+          <Button label="Hạn mức danh mục" variant="secondary" onPress={() => router.push('/category-budgets')} />
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

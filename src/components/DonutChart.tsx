@@ -75,7 +75,7 @@ export function DonutChart({ rows, total, size = DEFAULT_SIZE, colorOf = resolve
       </Svg>
       <View style={[styles.center, { paddingHorizontal: STROKE_WIDTH + 4 }]} pointerEvents="none">
         <Text style={styles.label}>Tổng chi</Text>
-        <Text style={styles.value} numberOfLines={1}>
+        <Text style={styles.value} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
           {formatMoney(total)}
         </Text>
       </View>

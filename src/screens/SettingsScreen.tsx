@@ -265,6 +265,6 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     justifyContent: 'center',
   },
-  warningActionLabel: { ...typography.body, fontWeight: '600', color: colors.warningText, textDecorationLine: 'underline' },
+  warningActionLabel: { ...typography.bodyStrong, color: colors.warningText, textDecorationLine: 'underline' },
   version: { marginTop: spacing.xl, textAlign: 'center' },
 });

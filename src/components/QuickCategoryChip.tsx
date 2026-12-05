@@ -121,7 +121,7 @@ const styles = StyleSheet.create({
   chipIdle: { backgroundColor: colors.bgCard, borderColor: colors.border },
   chipSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary, borderWidth: 2 },
   manageChip: { borderStyle: 'dashed' },
-  manageText: { ...typography.caption, color: colors.primary, fontWeight: '600', textAlign: 'center' },
+  manageText: { ...typography.captionStrong, color: colors.primary, textAlign: 'center' },
   name: { ...typography.caption, color: colors.textPrimary, textAlign: 'center' },
-  nameSelected: { color: colors.primary, fontWeight: '600' },
+  nameSelected: { ...typography.captionStrong, color: colors.primary },
 });

@@ -262,6 +262,6 @@ const styles = StyleSheet.create({
   },
   dateLabel: { ...typography.body, color: colors.textPrimary, flexShrink: 1 },
   dateError: { ...typography.caption, color: colors.dangerText },
-  dateValue: { ...typography.body, color: colors.primary, fontWeight: '600' },
+  dateValue: { ...typography.bodyStrong, color: colors.primary },
   footer: { paddingHorizontal: spacing.page, paddingBottom: spacing.sm },
 });

@@ -162,6 +162,6 @@ const styles = StyleSheet.create({
   },
   dayCircleSelected: { backgroundColor: colors.primary },
   dayText: { ...typography.body, color: colors.textPrimary },
-  dayTextSelected: { color: colors.onPrimary, fontWeight: '600' },
+  dayTextSelected: { ...typography.bodyStrong, color: colors.onPrimary },
   dayTextDisabled: { color: colors.textSecondary, opacity: 0.4 },
 });

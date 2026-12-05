@@ -3,14 +3,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EmptyState } from '@/components/EmptyState';
+import { Snackbar } from '@/components/Snackbar';
 import { TopBar } from '@/components/TopBar';
 import { TransactionItem } from '@/components/TransactionItem';
+import { consumeReportDetailFeedback } from '@/hooks/reportDetailFeedback';
 import { CATEGORIES, matchesCategoryOrChildren, resolveCategoryMeta } from '@/logic/categories';
 import { reportByCategory, type SplitsByTransactionId } from '@/logic/reportByCategory';
 import { filterCategoryTransactions } from '@/logic/reportPeriods';
+import { syncReminders } from '@/reminder/scheduler';
 import { listCategories } from '@/storage/categories';
 import { listSplitsByTransactions } from '@/storage/splits';
-import { listTransactions } from '@/storage/transactions';
+import { listTransactions, restoreTransaction } from '@/storage/transactions';
 import { colors, resolveCategoryColor } from '@/theme/colors';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
@@ -20,6 +23,14 @@ import { formatMoney } from '@/utils/formatMoney';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DOT_SIZE = 12;
+const UNDO_ERROR_MESSAGE = 'Không hoàn tác được. Thử lại.';
+
+interface SnackbarState {
+  key: number;
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}
 
 // US22b: chỉ đọc các phần chia khi có ít nhất một khoản chia; best-effort (lỗi đọc thì bỏ qua phần chia).
 async function readSplits(transactions: readonly Transaction[]): Promise<SplitsByTransactionId | undefined> {
@@ -127,14 +138,71 @@ export function ReportCategoryDetailScreen() {
       });
   }, [categoryId, from, to, key]);
 
-  // Quay về từ màn sửa/xoá thì đọc lại (focus lại màn này).
+  const [snackbar, setSnackbar] = useState<SnackbarState | null>(null);
+  const snackbarCount = useRef(0);
+  // Khoá đồng bộ theo id: hai cú bấm "Hoàn tác" cùng tick chỉ gọi `restoreTransaction` một lần.
+  const undoingIds = useRef(new Set<string>());
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
+  const showSnackbar = useCallback((state: Omit<SnackbarState, 'key'>): number => {
+    snackbarCount.current += 1;
+    const nextKey = snackbarCount.current;
+    setSnackbar({ ...state, key: nextKey });
+    return nextKey;
+  }, []);
+
+  // Quay về từ màn sửa/xoá thì đọc lại (focus lại màn này) và báo kết quả (UI-BUG-02).
   useFocusEffect(
     useCallback(() => {
       load();
+      const feedback = consumeReportDetailFeedback();
+      if (feedback?.type === 'edited') {
+        showSnackbar({ message: 'Đã lưu thay đổi' });
+      } else if (feedback?.type === 'deleted') {
+        const { id, amount } = feedback;
+        // Key của thanh Snackbar mà lần Hoàn tác này đang gắn; lỗi đến trễ chỉ hiện khi chưa có thanh mới hơn.
+        let activeKey = 0;
+        const undo = async () => {
+          if (undoingIds.current.has(id)) return;
+          undoingIds.current.add(id);
+          const expectedKey = activeKey;
+          try {
+            await restoreTransaction(id);
+          } catch {
+            undoingIds.current.delete(id);
+            if (snackbarCount.current === expectedKey) {
+              activeKey = showSnackbar({
+                message: UNDO_ERROR_MESSAGE,
+                actionLabel: 'Thử lại',
+                onAction: () => {
+                  void undo();
+                },
+              });
+            }
+            return;
+          }
+          // Hoàn tác có thể đổi việc hôm nay có khoản hay không → làm mới nhắc 21:00; best-effort.
+          try {
+            await syncReminders();
+          } catch {
+            // Bỏ qua: lịch sẽ được làm mới ở lần mở app sau.
+          }
+          undoingIds.current.delete(id);
+          loadRef.current();
+        };
+        activeKey = showSnackbar({
+          message: `Đã xoá khoản ${formatMoney(amount)}`,
+          actionLabel: 'Hoàn tác',
+          onAction: () => {
+            void undo();
+          },
+        });
+      }
       return () => {
         requestIdRef.current += 1;
       };
-    }, [load]),
+    }, [load, showSnackbar]),
   );
 
   const current = loaded !== null && loaded.key === key ? loaded : null;
@@ -201,6 +269,15 @@ export function ReportCategoryDetailScreen() {
           )}
         />
       )}
+
+      <Snackbar
+        key={snackbar?.key ?? 'idle'}
+        message={snackbar?.message ?? ''}
+        visible={snackbar !== null}
+        actionLabel={snackbar?.actionLabel}
+        onAction={snackbar?.onAction}
+        onDismiss={() => setSnackbar((current) => (current && current.key === snackbar?.key ? null : current))}
+      />
     </SafeAreaView>
   );
 }

@@ -61,6 +61,6 @@ const styles = StyleSheet.create({
   },
   itemSelected: { backgroundColor: colors.primary },
   itemIdle: { backgroundColor: 'transparent' },
-  labelSelected: { ...typography.sectionTitle, color: colors.bgCard },
+  labelSelected: { ...typography.sectionTitle, color: colors.onPrimary },
   labelIdle: { ...typography.body, color: colors.textSecondary },
 });

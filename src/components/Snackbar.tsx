@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
     ...shadow,
     elevation: 8,
   },
-  message: { ...typography.body, color: colors.bgCard, flex: 1 },
+  message: { ...typography.body, color: colors.onPrimary, flex: 1 },
   action: { minHeight: spacing.touch, minWidth: spacing.touch, alignItems: 'center', justifyContent: 'center' },
-  actionLabel: { ...typography.body, fontWeight: '600', color: colors.primaryLight },
+  actionLabel: { ...typography.bodyStrong, color: colors.primaryLight },
 });
