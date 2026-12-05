@@ -45,7 +45,7 @@
 | Cảnh báo | "Thao tác này không hoàn tác được" |
 | Mô tả | "Mọi khoản chi, khoản thu, ngân sách và cài đặt sẽ bị xoá khỏi điện thoại này." |
 | Nhãn ô | "Gõ XOÁ để xác nhận" |
-| Gợi ý ô | "Gõ chính xác, có dấu" *(mã nguồn hiện tại; lưu ý Q20 đã nhận cả `XOÁ` và `XOA` không dấu)* |
+| Gợi ý ô | "Gõ chữ in hoa XOÁ (hoặc XOA không dấu)" *(khớp Q20 – UI-BUG-08)* |
 | Nút chính | "Xoá toàn bộ dữ liệu" |
 | Lỗi xoá | "Chưa xoá được dữ liệu. Thử lại." |
 
