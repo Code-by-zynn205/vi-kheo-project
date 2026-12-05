@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { RecurringFrequency } from '@/types';
@@ -28,6 +29,7 @@ interface FrequencyPickerProps {
 
 /** Chọn chu kỳ lặp; chu kỳ tháng có thêm lưới chọn ngày 1 – 31 (vùng bấm 48 x 48). */
 export function FrequencyPicker({ value, onChange, dayOfMonth, onDayChange, disabled = false }: FrequencyPickerProps) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.container}>
       <View style={styles.chips} accessibilityRole="radiogroup">
@@ -83,7 +85,7 @@ export function FrequencyPicker({ value, onChange, dayOfMonth, onDayChange, disa
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { gap: spacing.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: {

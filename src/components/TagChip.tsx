@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { categoryColors, colors } from '@/theme/colors';
+import { categoryColors, type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { TagColorKey } from '@/types';
@@ -16,16 +17,18 @@ interface TagChipProps {
   onPress?: () => void;
 }
 
-function dotColor(key: TagColorKey): string {
+function dotColor(key: TagColorKey, colors: ThemeColors): string {
   return key === 'primary' ? colors.primary : categoryColors[key];
 }
 
 /** Chip nhãn `#<tên>` (design-system 4.3): chọn thì nền `primaryLight`, viền `primary`. */
 export function TagChip({ name, color, selected = false, disabled = false, size = 'md', onPress }: TagChipProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const small = size === 'sm';
   const content = (
     <>
-      {color ? <View style={[styles.dot, small && styles.dotSmall, { backgroundColor: dotColor(color) }]} /> : null}
+      {color ? <View style={[styles.dot, small && styles.dotSmall, { backgroundColor: dotColor(color, colors) }]} /> : null}
       <Text
         numberOfLines={1}
         style={[small ? styles.textSmall : styles.text, selected && styles.textSelected, disabled && styles.textDisabled]}
@@ -53,7 +56,7 @@ export function TagChip({ name, color, selected = false, disabled = false, size 
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   base: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -8,7 +8,8 @@ import { TextField } from '@/components/TextField';
 import { TopBar } from '@/components/TopBar';
 import { MAX_GROUP_MEMBERS, MIN_GROUP_MEMBERS } from '@/logic/splitGroup';
 import { createSplitGroup, SplitGroupError } from '@/storage/splitGroups';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
@@ -24,6 +25,8 @@ interface DraftMember {
 
 /** SplitGroupFormScreen (US15, AC1): tên nhóm 1–40, 2..20 thành viên; "Tôi" có sẵn và không xoá được. */
 export function SplitGroupFormScreen() {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const [name, setName] = useState('');
   const [members, setMembers] = useState<DraftMember[]>([{ key: 0, displayName: 'Tôi', isMe: true }]);
@@ -167,7 +170,7 @@ export function SplitGroupFormScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   content: { paddingHorizontal: spacing.page, paddingBottom: spacing.xl, gap: spacing.lg },
   sectionTitle: { ...typography.sectionTitle, color: colors.textPrimary },

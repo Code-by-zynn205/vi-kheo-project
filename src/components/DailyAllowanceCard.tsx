@@ -1,8 +1,10 @@
 import { StyleSheet, Text, View } from 'react-native';
-import type { DailyAllowance, DailyAllowanceStatus, MonthUsage } from '@/logic/dailyAllowance';
-import { colors } from '@/theme/colors';
+import type { DailyAllowance, DailyAllowanceStatus, MonthlyRemaining, MonthUsage } from '@/logic/dailyAllowance';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
+import type { BudgetMode } from '@/types';
 import { formatMoney } from '@/utils/formatMoney';
 import { Button } from './Button';
 import { ProgressBar, type ProgressTone } from './ProgressBar';
@@ -15,15 +17,18 @@ interface DailyAllowanceCardProps {
   previousBudgetAmount?: number | null;
   /** US09b: khi có và `total > 0`, hiện dòng "Đang dành sẵn ..." cho khoản cố định chưa chi. */
   reservedSummary?: { total: number; count: number } | null;
+  /** US26: `MONTHLY_ONLY` hiện ngân sách tháng còn lại thay cho hạn mức ngày (cần `monthlyRemaining`). */
+  budgetMode?: BudgetMode;
+  monthlyRemaining?: MonthlyRemaining | null;
   onSetBudget: () => void;
 }
 
-const HERO_COLORS: Record<Exclude<DailyAllowanceStatus, 'NO_BUDGET'>, string> = {
-  SAFE: colors.successText,
-  WARNING: colors.warningText,
-  OVER: colors.dangerText,
-  OUT_OF_BUDGET: colors.dangerText,
-};
+const HERO_COLOR_KEYS = {
+  SAFE: 'successText',
+  WARNING: 'warningText',
+  OVER: 'dangerText',
+  OUT_OF_BUDGET: 'dangerText',
+} as const satisfies Record<Exclude<DailyAllowanceStatus, 'NO_BUDGET'>, keyof ThemeColors>;
 
 function barTone(status: DailyAllowanceStatus): ProgressTone {
   if (status === 'OVER' || status === 'OUT_OF_BUDGET') return 'danger';
@@ -45,13 +50,30 @@ function subLine(allowance: DailyAllowance): string | null {
   }
 }
 
+function monthlySubLine(monthly: MonthlyRemaining): string | null {
+  switch (monthly.status) {
+    case 'WARNING':
+      return 'Sắp chạm ngân sách tháng';
+    case 'OVER':
+      return `Đã vượt ngân sách tháng ${formatMoney(monthly.overBy)}`;
+    case 'OUT_OF_BUDGET':
+      return 'Đã dùng hết ngân sách tháng';
+    default:
+      return null;
+  }
+}
+
 export function DailyAllowanceCard({
   allowance,
   monthUsage = null,
   previousBudgetAmount = null,
   reservedSummary = null,
+  budgetMode = 'DAILY_ALLOWANCE',
+  monthlyRemaining = null,
   onSetBudget,
 }: DailyAllowanceCardProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   if (!allowance || allowance.status === 'NO_BUDGET') {
     // NO_BUDGET: thay số Hero bằng lời mời đặt ngân sách và ẩn ProgressBar (AC6, TC10).
     return (
@@ -65,16 +87,22 @@ export function DailyAllowanceCard({
     );
   }
 
-  const { status } = allowance;
-  const heroText = status === 'OUT_OF_BUDGET' ? formatMoney(0) : formatMoney(allowance.remainingToday ?? 0);
-  const sub = subLine(allowance);
+  const monthly =
+    budgetMode === 'MONTHLY_ONLY' && monthlyRemaining !== null && monthlyRemaining.status !== 'NO_BUDGET'
+      ? monthlyRemaining
+      : null;
+  const status = (monthly ?? allowance).status as Exclude<DailyAllowanceStatus, 'NO_BUDGET'>;
+  const heroText = monthly
+    ? formatMoney(monthly.remainingMonth ?? 0)
+    : formatMoney(status === 'OUT_OF_BUDGET' ? 0 : (allowance.remainingToday ?? 0));
+  const sub = monthly ? monthlySubLine(monthly) : subLine(allowance);
   const overHundred = monthUsage !== null && monthUsage.percent > 100;
   const tone: ProgressTone = overHundred ? 'danger' : barTone(status);
 
   return (
     <View style={styles.card}>
-      <Text style={styles.label}>Hôm nay còn được tiêu</Text>
-      <Text style={[styles.hero, { color: HERO_COLORS[status] }]} numberOfLines={1} adjustsFontSizeToFit>
+      <Text style={styles.label}>{monthly ? 'Ngân sách tháng còn lại' : 'Hôm nay còn được tiêu'}</Text>
+      <Text style={[styles.hero, { color: colors[HERO_COLOR_KEYS[status]] }]} numberOfLines={1} adjustsFontSizeToFit>
         {heroText}
       </Text>
       {sub !== null ? <Text style={styles.subLine}>{sub}</Text> : null}
@@ -93,7 +121,7 @@ export function DailyAllowanceCard({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   card: {
     padding: spacing.card,
     gap: spacing.sm,

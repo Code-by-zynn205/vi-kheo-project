@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { resolveCategoryMeta } from '@/logic/categories';
-import { colors, resolveCategoryColor } from '@/theme/colors';
+import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, RecurringRule } from '@/types';
@@ -50,6 +51,8 @@ export function frequencyLabel(rule: Pick<RecurringRule, 'frequency' | 'dayOfMon
 
 /** Một quy tắc định kỳ trong danh sách (RecurringListScreen); cả hàng là vùng bấm cao >= 64. */
 export function RecurringItem({ rule, categories, onPress }: RecurringItemProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const isExpense = rule.type === 'EXPENSE';
   const meta = isExpense && rule.categoryId !== null ? resolveCategoryMeta(rule.categoryId, categories) : undefined;
   const title = recurringTitle(rule, categories);
@@ -67,7 +70,7 @@ export function RecurringItem({ rule, categories, onPress }: RecurringItemProps)
     >
       {meta ? (
         <View style={styles.iconBadge}>
-          <Icon name={meta.iconKey as IconName} color={resolveCategoryColor(meta.colorKey)} />
+          <Icon name={meta.iconKey as IconName} color={resolveCategoryColor(meta.colorKey, colors)} />
         </View>
       ) : (
         <View style={styles.iconBadge}>
@@ -92,7 +95,7 @@ export function RecurringItem({ rule, categories, onPress }: RecurringItemProps)
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   row: {
     minHeight: 64,
     flexDirection: 'row',

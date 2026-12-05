@@ -4,7 +4,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { applyAmountKey, clampNote, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
 import { CATEGORIES, DEFAULT_EXPENSE_CATEGORY, resolveCategoryMeta } from '@/logic/categories';
 import { MAX_SPLIT_ROWS, MIN_SPLIT_ROWS, validateSplits } from '@/logic/entryOptions';
-import { colors, resolveCategoryColor } from '@/theme/colors';
+import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryId, TransactionSplitInput } from '@/types';
@@ -78,6 +79,8 @@ export function SplitCategoriesSheet({
   onConfirm,
   onClose,
 }: SplitCategoriesSheetProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const [rows, setRows] = useState<DraftRow[]>([]);
   const [activeKey, setActiveKey] = useState<number | null>(null);
   const [pickerKey, setPickerKey] = useState<number | null>(null);
@@ -220,7 +223,7 @@ export function SplitCategoriesSheet({
                     accessibilityState={{ expanded: pickerOpen }}
                     style={styles.categoryButton}
                   >
-                    <Icon name={meta.iconKey as IconName} color={resolveCategoryColor(meta.colorKey)} />
+                    <Icon name={meta.iconKey as IconName} color={resolveCategoryColor(meta.colorKey, colors)} />
                     <Text style={styles.categoryName} numberOfLines={1}>
                       {name}
                     </Text>
@@ -254,7 +257,7 @@ export function SplitCategoriesSheet({
                           accessibilityState={{ selected, checked: selected }}
                           style={[styles.pickerChip, selected ? styles.pickerChipSelected : styles.pickerChipIdle]}
                         >
-                          <Icon name={category.iconKey as IconName} color={resolveCategoryColor(category.colorKey)} size={20} />
+                          <Icon name={category.iconKey as IconName} color={resolveCategoryColor(category.colorKey, colors)} size={20} />
                           <Text style={[styles.pickerName, selected && styles.pickerNameSelected]} numberOfLines={1}>
                             {category.name}
                           </Text>
@@ -336,6 +339,7 @@ interface OptionChipProps {
 
 /** Chip tuỳ chọn gọn cao 48px dưới ô ghi chú (AddExpenseScreen / EditTransactionSheet). */
 export function OptionChip({ label, onPress, active = false, disabled = false, role = 'button', hint }: OptionChipProps) {
+  const styles = useThemedStyles(createStyles);
   return (
     <Pressable
       onPress={onPress}
@@ -371,6 +375,7 @@ interface SplitSummaryProps {
 
 /** Tóm tắt "Đã chia k danh mục" kèm nút "Chỉnh chia" và "Bỏ chia nhỏ" (thay QuickCategoryChip khi đã chia). */
 export function SplitSummary({ splits, categories, stale, onEdit, onClear, disabled = false }: SplitSummaryProps) {
+  const styles = useThemedStyles(createStyles);
   const names = splits.map((s) => `${categoryName(s.categoryId, categories)} ${formatMoney(s.amount)}`).join(', ');
   return (
     <View style={styles.summaryCard}>
@@ -388,7 +393,7 @@ export function SplitSummary({ splits, categories, stale, onEdit, onClear, disab
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   summaryBar: {
     paddingHorizontal: spacing.page,

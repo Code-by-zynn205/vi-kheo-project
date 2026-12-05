@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { canStepNextMonth, canStepPrevMonth, monthCalendarGrid } from '@/logic/historyDay';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatMonthYear, monthOf } from '@/utils/date';
@@ -30,6 +31,8 @@ const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const;
 
 /** Lịch chọn ngày dạng bottom sheet; chỉ chọn được ngày trong [minDate, maxDate] (US08 AC4). */
 export function CalendarSheet({ visible, selectedDate, minDate, maxDate, onSelectDate, onClose }: CalendarSheetProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const [displayMonth, setDisplayMonth] = useState(() => monthOf(selectedDate));
 
   // Mỗi lần mở lịch, hiện đúng tháng của ngày đang xem.
@@ -123,7 +126,7 @@ export function CalendarSheet({ visible, selectedDate, minDate, maxDate, onSelec
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim },
   sheet: {

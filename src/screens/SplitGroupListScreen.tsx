@@ -6,7 +6,8 @@ import { EmptyState } from '@/components/EmptyState';
 import { MemberAvatar } from '@/components/MemberAvatar';
 import { TopBar } from '@/components/TopBar';
 import { listSplitGroups, type SplitGroupSummary } from '@/storage/splitGroups';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, shadow, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatMoney } from '@/utils/formatMoney';
@@ -24,6 +25,7 @@ function balanceText(balance: number): string {
 }
 
 function GroupCard({ summary, onPress }: { summary: SplitGroupSummary; onPress: () => void }) {
+  const styles = useThemedStyles(createStyles);
   const { group, members, myBalance } = summary;
   const text = balanceText(myBalance);
   return (
@@ -57,6 +59,7 @@ function GroupCard({ summary, onPress }: { summary: SplitGroupSummary; onPress: 
 
 /** SplitGroupListScreen (US15, M12): thẻ nhóm ACTIVE ở trên, ARCHIVED thu gọn ở dưới. */
 export function SplitGroupListScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const [state, setState] = useState<ListState>({ status: 'loading' });
   const [archivedOpen, setArchivedOpen] = useState(false);
@@ -136,7 +139,7 @@ export function SplitGroupListScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   topRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgPage },
   topBar: { flex: 1 },

@@ -17,7 +17,9 @@ import { useToday } from '@/hooks/useToday';
 import { useTodayTransactions } from '@/hooks/useTodayTransactions';
 import { syncReminders } from '@/reminder/scheduler';
 import { restoreTransaction } from '@/storage/transactions';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
+import { useHomeBudgetMode } from './useHomeBudgetMode';
 import { spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatDayHeader } from '@/utils/date';
@@ -42,6 +44,7 @@ const LIST_BOTTOM_PADDING = FAB_HEIGHT + spacing.lg * 2;
  * Liên kết "Xem các ngày trước" mở HistoryScreen (US08).
  */
 export function HomeScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { saved, budgetSaved, inviteReminder, edited, deletedId, deletedAmount } = useLocalSearchParams<{
     saved?: string;
@@ -54,6 +57,8 @@ export function HomeScreen() {
   const bootstrap = useBootstrap();
   const today = useToday();
   const data = useTodayTransactions(today);
+  // US26: chế độ ngân sách đã chọn và số còn lại cả tháng.
+  const budgetView = useHomeBudgetMode(today, data);
   // US23 AC4: danh mục tự tạo (kể cả đã ẩn) để hàng giao dịch hiện đúng tên và icon.
   const categories = useCategoryList();
   // US09a: sheet xác nhận các khoản định kỳ chờ ghi.
@@ -176,13 +181,18 @@ export function HomeScreen() {
   const allowanceCard =
     data.status === 'ok' ? (
       <View style={styles.cardSlot}>
-        <DailyAllowanceCard
-          allowance={data.allowance}
-          monthUsage={data.monthUsage}
-          previousBudgetAmount={data.previousBudgetAmount}
-          reservedSummary={data.reservedSummary}
-          onSetBudget={openBudget}
-        />
+        {/* Đang tính số cả tháng thì chưa vẽ thẻ, tránh nháy số hạn mức ngày. */}
+        {budgetView.pending ? null : (
+          <DailyAllowanceCard
+            allowance={data.allowance}
+            monthUsage={data.monthUsage}
+            previousBudgetAmount={data.previousBudgetAmount}
+            reservedSummary={data.reservedSummary}
+            budgetMode={budgetView.budgetMode}
+            monthlyRemaining={budgetView.monthlyRemaining}
+            onSetBudget={openBudget}
+          />
+        )}
         {/* US16: ẩn khi chuỗi < 1; hôm nay chưa ghi mà hôm qua có ghi vẫn hiện (AC2). */}
         <View style={styles.streakSlot}>
           <StreakCard streak={data.streak} />
@@ -276,6 +286,7 @@ export function HomeScreen() {
 }
 
 function SectionHeader({ totalExpense }: { totalExpense: number }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.sectionHeader}>
       <Text style={styles.sectionTitle} accessibilityRole="header">
@@ -292,6 +303,7 @@ function SectionHeader({ totalExpense }: { totalExpense: number }) {
 }
 
 function HistoryLink({ onPress }: { onPress: () => void }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <Pressable onPress={onPress} style={styles.historyLink} accessibilityRole="button">
       <Text style={styles.historyLinkText}>Xem các ngày trước</Text>
@@ -300,10 +312,11 @@ function HistoryLink({ onPress }: { onPress: () => void }) {
 }
 
 function Separator() {
+  const styles = useThemedStyles(createStyles);
   return <View style={styles.separator} />;
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   topRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgPage },
   topBar: { flex: 1 },

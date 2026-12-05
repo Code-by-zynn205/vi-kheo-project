@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatMoney } from '@/utils/formatMoney';
@@ -14,6 +15,7 @@ interface BalanceRowProps {
 
 /** Hàng số dư một thành viên trong nhóm (cao >= 48px). */
 export function BalanceRow({ displayName, isMe, balance }: BalanceRowProps) {
+  const styles = useThemedStyles(createStyles);
   const text = balance > 0 ? formatMoney(balance, 'plus') : balance < 0 ? formatMoney(balance) : '0đ';
   const name = isMe ? `${displayName} (Bạn)` : displayName;
   return (
@@ -27,7 +29,7 @@ export function BalanceRow({ displayName, isMe, balance }: BalanceRowProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   row: {
     minHeight: spacing.touch,
     flexDirection: 'row',

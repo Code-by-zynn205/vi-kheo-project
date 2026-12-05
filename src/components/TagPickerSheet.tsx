@@ -6,7 +6,8 @@ import {
   stripVietnameseDiacritics,
 } from '@/logic/tagSearch';
 import { createTag, listTags, TagStorageError } from '@/storage/tags';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Tag } from '@/types';
@@ -33,6 +34,8 @@ type ListState = { status: 'loading' } | { status: 'error' } | { status: 'ready'
 
 /** Sheet gắn nhãn (US24, M15): chọn tối đa 5 nhãn, tìm hoặc tạo nhãn mới. */
 export function TagPickerSheet({ visible, selectedIds, onDone, onClose }: TagPickerSheetProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const [list, setList] = useState<ListState>({ status: 'loading' });
   const [reloadKey, setReloadKey] = useState(0);
   const [draft, setDraft] = useState<string[]>([...selectedIds]);
@@ -194,6 +197,7 @@ interface TagPickerButtonProps {
 
 /** Nút chip gọn "Gắn nhãn" mở `TagPickerSheet` (vùng bấm >= 48px). */
 export function TagPickerButton({ count, onPress, disabled = false }: TagPickerButtonProps) {
+  const styles = useThemedStyles(createStyles);
   const label = count > 0 ? `Gắn nhãn (${count})` : 'Gắn nhãn';
   return (
     <Pressable
@@ -214,7 +218,7 @@ export function TagPickerButton({ count, onPress, disabled = false }: TagPickerB
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim },
   sheet: {

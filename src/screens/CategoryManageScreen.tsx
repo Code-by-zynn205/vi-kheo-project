@@ -16,7 +16,8 @@ import {
   setCategoryHidden,
   undoCategoryMerge,
 } from '@/storage/categories';
-import { colors, resolveCategoryColor } from '@/theme/colors';
+import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryKind, CategoryMergeRecord } from '@/types';
@@ -42,6 +43,8 @@ const MAX_TIMER_MS = 2_147_483_647;
 
 /** CategoryManageScreen (US23, M13): danh mục chi/thu 2 cấp, sắp xếp, ẩn/hiện, hoàn tác gộp trong 24 giờ. */
 export function CategoryManageScreen() {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const [kind, setKind] = useState<CategoryKind>('EXPENSE');
   const [state, setState] = useState<LoadState>({ status: 'loading' });
@@ -147,8 +150,8 @@ export function CategoryManageScreen() {
         accessibilityRole="button"
         accessibilityLabel={category.name}
       >
-        <View style={[styles.iconBox, { borderColor: resolveCategoryColor(category.colorKey) }]}>
-          <Icon name={category.iconKey as IconName} size={20} color={resolveCategoryColor(category.colorKey)} />
+        <View style={[styles.iconBox, { borderColor: resolveCategoryColor(category.colorKey, colors) }]}>
+          <Icon name={category.iconKey as IconName} size={20} color={resolveCategoryColor(category.colorKey, colors)} />
         </View>
         <Text style={styles.name} numberOfLines={1}>
           {category.name}
@@ -275,7 +278,7 @@ export function CategoryManageScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   topRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgPage },
   topBar: { flex: 1 },

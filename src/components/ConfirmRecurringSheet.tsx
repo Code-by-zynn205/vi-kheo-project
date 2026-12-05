@@ -3,7 +3,8 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { applyAmountKey, canSaveAmount, type AmountKey } from '@/logic/amountInput';
 import { syncReminders } from '@/reminder/scheduler';
 import { confirmOccurrence, skipOccurrence } from '@/storage/recurring';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { RecurringOccurrence, RecurringRule } from '@/types';
@@ -33,6 +34,7 @@ interface PendingRecurringCardProps {
 
 /** Thẻ nhắc "Có <n> khoản định kỳ cần xác nhận" + nút "Xem" (HomeScreen, RecurringListScreen). */
 export function PendingRecurringCard({ count, onView }: PendingRecurringCardProps) {
+  const cardStyles = useThemedStyles(createCardStyles);
   return (
     <View style={cardStyles.card}>
       <Text style={cardStyles.text}>{`Có ${count} khoản định kỳ cần xác nhận`}</Text>
@@ -41,7 +43,7 @@ export function PendingRecurringCard({ count, onView }: PendingRecurringCardProp
   );
 }
 
-const cardStyles = StyleSheet.create({
+const createCardStyles = (colors: ThemeColors) => StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -69,6 +71,7 @@ interface ConfirmRecurringSheetProps {
  * "Xác nhận ghi" / "Bỏ qua kỳ này"; chạm số tiền để sửa trước khi ghi (tiền điện, nước thay đổi).
  */
 export function ConfirmRecurringSheet({ visible, items, today, onClose, onChanged }: ConfirmRecurringSheetProps) {
+  const styles = useThemedStyles(createStyles);
   const [overrides, setOverrides] = useState<Record<string, number>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState(0);
@@ -206,7 +209,7 @@ export function ConfirmRecurringSheet({ visible, items, today, onClose, onChange
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim },
   sheet: {

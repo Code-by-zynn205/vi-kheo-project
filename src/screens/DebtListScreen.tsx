@@ -9,7 +9,8 @@ import { TopBar } from '@/components/TopBar';
 import { useToday } from '@/hooks/useToday';
 import { computeDebtSummary, summarizeDebtsByDirection, type DebtSummary } from '@/logic/debt';
 import { listDebtPayments, listDebts } from '@/storage/debts';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Debt, DebtDirection, DebtPayment } from '@/types';
@@ -32,6 +33,7 @@ function isActive(summary: DebtSummary): boolean {
 
 /** DebtListScreen (US12, M11): tổng còn nợ theo chiều + danh sách khoản vay mượn bạn bè. */
 export function DebtListScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const today = useToday();
   const [state, setState] = useState<ListState>({ status: 'loading' });
@@ -123,7 +125,7 @@ export function DebtListScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   topRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgPage },
   topBar: { flex: 1 },

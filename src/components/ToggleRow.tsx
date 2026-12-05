@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
@@ -22,6 +23,7 @@ interface ToggleRowProps {
  * Cả hàng là một vùng bấm (cao >= 56) với vai trò `switch`; công tắc dựng bằng token, không dùng mã hex.
  */
 export function ToggleRow({ label, description, value, onValueChange, disabled = false, testID }: ToggleRowProps) {
+  const styles = useThemedStyles(createStyles);
   return (
     <Pressable
       onPress={() => onValueChange(!value)}
@@ -48,7 +50,7 @@ export function ToggleRow({ label, description, value, onValueChange, disabled =
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   row: {
     minHeight: 56,
     flexDirection: 'row',

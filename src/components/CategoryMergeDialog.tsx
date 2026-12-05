@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { colors, resolveCategoryColor } from '@/theme/colors';
+import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, shadow, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryId } from '@/types';
@@ -26,6 +27,8 @@ function displayName(category: Category, categories: readonly Category[]): strin
 
 /** CategoryMergeDialog (M13): chọn danh mục đích, giải thích hệ quả (BR-42, EC-22), gộp có hoàn tác trong 24 giờ. */
 export function CategoryMergeDialog({ visible, source, categories, onConfirm, onCancel }: CategoryMergeDialogProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const [targetId, setTargetId] = useState<CategoryId | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -85,7 +88,7 @@ export function CategoryMergeDialog({ visible, source, categories, onConfirm, on
                   accessibilityState={{ selected, checked: selected }}
                   style={[styles.option, selected && styles.optionSelected]}
                 >
-                  <View style={[styles.dot, { backgroundColor: resolveCategoryColor(c.colorKey) }]} />
+                  <View style={[styles.dot, { backgroundColor: resolveCategoryColor(c.colorKey, colors) }]} />
                   <Text style={[styles.optionText, selected && styles.optionTextSelected]} numberOfLines={1}>
                     {displayName(c, categories)}
                   </Text>
@@ -113,7 +116,7 @@ export function CategoryMergeDialog({ visible, source, categories, onConfirm, on
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   scrim: {
     flex: 1,
     backgroundColor: colors.scrim,
