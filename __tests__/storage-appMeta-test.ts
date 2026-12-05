@@ -40,6 +40,7 @@ test('cài đặt mặc định được khởi tạo một lần và có thể 
   const defaults = {
     reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null,
     reminderInviteShownAt: null, budgetMode: 'DAILY_ALLOWANCE', themeMode: 'SYSTEM',
+    defaultWalletId: 'wallet_default',
   };
   expect(await Promise.all([getSettings(), getSettings()])).toEqual([defaults, defaults]);
   expect(await db.getFirstAsync('SELECT count(*) AS count FROM settings')).toEqual({ count: 1 });
@@ -50,6 +51,7 @@ test('cập nhật cài đặt trước khi đọc vẫn giữ mặc định c�
   expect(await getSettings()).toEqual({
     reminderEnabled: true, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null,
     reminderInviteShownAt: null, budgetMode: 'DAILY_ALLOWANCE', themeMode: 'SYSTEM',
+    defaultWalletId: 'wallet_default',
   });
 });
 
@@ -64,6 +66,7 @@ test('bản vá độc lập giữ các trường khác và phân biệt null v�
   expect(await getSettings()).toEqual({
     reminderEnabled: false, reminderTime: '20:30', weekStartsOn: 'MONDAY', onboardingDoneAt,
     reminderInviteShownAt: null, budgetMode: 'DAILY_ALLOWANCE', themeMode: 'SYSTEM',
+    defaultWalletId: 'wallet_default',
   });
   await updateSettings({ onboardingDoneAt: null });
   expect((await getSettings()).onboardingDoneAt).toBeNull();
