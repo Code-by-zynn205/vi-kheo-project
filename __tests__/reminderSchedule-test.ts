@@ -1,6 +1,10 @@
 import {
+  DEFAULT_REMINDER_TIME,
   REMINDER_MINUTES,
+  REMINDER_TIME_OPTIONS,
   computeReminderSlots,
+  isValidReminderTime,
+  parseReminderTime,
   shouldInviteReminder,
 } from '@/logic/reminderSchedule';
 
@@ -91,5 +95,67 @@ describe('shouldInviteReminder (US05 AC5, AC6)', () => {
 
   test('đã bật nhắc → không mời', () => {
     expect(shouldInviteReminder({ ...base, reminderEnabled: true })).toBe(false);
+  });
+});
+
+describe('US26: giờ nhắc linh hoạt', () => {
+  test('DEFAULT_REMINDER_TIME = 21:00; REMINDER_TIME_OPTIONS có 23 mốc 18:00..23:30 bước 15 phút', () => {
+    expect(DEFAULT_REMINDER_TIME).toBe('21:00');
+    expect(REMINDER_TIME_OPTIONS).toHaveLength(23);
+    expect(REMINDER_TIME_OPTIONS[0]).toBe('18:00');
+    expect(REMINDER_TIME_OPTIONS.slice(0, 5)).toEqual(['18:00', '18:15', '18:30', '18:45', '19:00']);
+    expect(REMINDER_TIME_OPTIONS[REMINDER_TIME_OPTIONS.length - 1]).toBe('23:30');
+    expect(REMINDER_TIME_OPTIONS).toContain('21:00');
+    expect(REMINDER_TIME_OPTIONS.every(isValidReminderTime)).toBe(true);
+  });
+
+  test('isValidReminderTime: chỉ HH:mm trong 00:00..23:59', () => {
+    for (const ok of ['00:00', '09:05', '21:00', '23:59']) expect(isValidReminderTime(ok)).toBe(true);
+    for (const bad of ['24:00', '21:60', '9:00', '21:0', '', ' 21:00', '21:00 ', '21-00', '21:00:00']) {
+      expect(isValidReminderTime(bad)).toBe(false);
+    }
+  });
+
+  test('parseReminderTime: hợp lệ → giờ/phút; thiếu hoặc sai → 21:00', () => {
+    expect(parseReminderTime('20:30')).toEqual({ hour: 20, minute: 30, minutes: 1230, normalized: '20:30' });
+    expect(parseReminderTime('00:00')).toEqual({ hour: 0, minute: 0, minutes: 0, normalized: '00:00' });
+    expect(parseReminderTime('23:59')).toEqual({ hour: 23, minute: 59, minutes: 1439, normalized: '23:59' });
+    const fallback = { hour: 21, minute: 0, minutes: 21 * 60, normalized: '21:00' };
+    expect(parseReminderTime()).toEqual(fallback);
+    expect(parseReminderTime('')).toEqual(fallback);
+    expect(parseReminderTime('25:99')).toEqual(fallback);
+  });
+
+  test('không truyền reminderTime → giữ nguyên hành vi 21:00 cũ', () => {
+    const base = { enabled: true, today: '2026-11-26', hasEntryToday: false, nowMinutes: at(20) };
+    expect(computeReminderSlots(base)).toEqual(computeReminderSlots({ ...base, reminderTime: '21:00' }));
+    expect(computeReminderSlots({ ...base, reminderTime: 'sai' })[0]).toBe('2026-11-26T21:00');
+  });
+
+  test('giờ nhắc 22:15 → 7 mốc T22:15 liên tiếp, bắt đầu hôm nay khi chưa tới giờ', () => {
+    const slots = computeReminderSlots({
+      enabled: true, today: '2026-11-30', hasEntryToday: false, nowMinutes: at(21, 30), reminderTime: '22:15',
+    });
+    expect(slots).toEqual([
+      '2026-11-30T22:15', '2026-12-01T22:15', '2026-12-02T22:15', '2026-12-03T22:15',
+      '2026-12-04T22:15', '2026-12-05T22:15', '2026-12-06T22:15',
+    ]);
+  });
+
+  test('Review Focus #1: đổi 21:00 → 20:30 lúc 20:45 → không bắn hôm nay, mốc đầu là ngày mai 20:30', () => {
+    const slots = computeReminderSlots({
+      enabled: true, today: '2026-12-05', hasEntryToday: false, nowMinutes: 1245, reminderTime: '20:30',
+    });
+    expect(slots[0]).toBe('2026-12-06T20:30');
+    expect(slots).toHaveLength(7);
+    expect(slots.some((s) => s.startsWith('2026-12-05'))).toBe(false);
+  });
+
+  test('biên theo giờ tuỳ chọn: 20:29 vẫn hẹn hôm nay, đúng 20:30 thì bỏ; đã ghi hôm nay thì bỏ', () => {
+    const base = { enabled: true, today: '2026-12-05', hasEntryToday: false, reminderTime: '20:30' } as const;
+    expect(computeReminderSlots({ ...base, nowMinutes: at(20, 29) })[0]).toBe('2026-12-05T20:30');
+    expect(computeReminderSlots({ ...base, nowMinutes: at(20, 30) })[0]).toBe('2026-12-06T20:30');
+    expect(computeReminderSlots({ ...base, nowMinutes: at(8), hasEntryToday: true })[0]).toBe('2026-12-06T20:30');
+    expect(computeReminderSlots({ ...base, enabled: false, nowMinutes: at(8) })).toEqual([]);
   });
 });

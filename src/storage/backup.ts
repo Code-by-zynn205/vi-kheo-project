@@ -6,6 +6,7 @@ import { SYSTEM_CATEGORIES, isPristineSystemCategories } from '@/logic/categorie
 import type {
   BackupKind,
   BackupRecord,
+  BudgetMode,
   BudgetSource,
   Category,
   CategoryBudget,
@@ -25,6 +26,7 @@ import type {
   SplitShare,
   Tag,
   TagColorKey,
+  ThemeMode,
   Transaction,
   TransactionSource,
   TransactionSplit,
@@ -119,6 +121,8 @@ interface SettingsRow {
   week_starts_on: WeekStartsOn;
   onboarding_done_at: string | null;
   reminder_invite_shown_at: string | null;
+  budget_mode: BudgetMode | null;
+  theme_mode: ThemeMode | null;
 }
 
 interface TagRow {
@@ -245,7 +249,8 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
     'SELECT transaction_id, tag_id FROM transaction_tags ORDER BY transaction_id ASC, tag_id ASC',
   );
   const settingsRow = await db.getFirstAsync<SettingsRow>(
-    `SELECT reminder_enabled, reminder_time, week_starts_on, onboarding_done_at, reminder_invite_shown_at
+    `SELECT reminder_enabled, reminder_time, week_starts_on, onboarding_done_at, reminder_invite_shown_at,
+       budget_mode, theme_mode
      FROM settings WHERE id = 1`,
   );
   const meta = await db.getFirstAsync<{ first_open_date: string }>(
@@ -260,6 +265,8 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
         weekStartsOn: settingsRow.week_starts_on,
         onboardingDoneAt: settingsRow.onboarding_done_at,
         reminderInviteShownAt: settingsRow.reminder_invite_shown_at,
+        budgetMode: settingsRow.budget_mode ?? 'DAILY_ALLOWANCE',
+        themeMode: settingsRow.theme_mode ?? 'SYSTEM',
       }
     : {
         reminderEnabled: false,
@@ -481,7 +488,9 @@ async function restoreSettings(db: SqlDb, settings: Settings): Promise<void> {
        reminder_time = CASE WHEN ? = 1 THEN ? ELSE reminder_time END,
        week_starts_on = 'MONDAY',
        onboarding_done_at = COALESCE(?, onboarding_done_at),
-       reminder_invite_shown_at = COALESCE(?, reminder_invite_shown_at)
+       reminder_invite_shown_at = COALESCE(?, reminder_invite_shown_at),
+       budget_mode = ?,
+       theme_mode = ?
      WHERE id = 1`,
     [
       Number(settings.reminderEnabled),
@@ -489,6 +498,9 @@ async function restoreSettings(db: SqlDb, settings: Settings): Promise<void> {
       settings.reminderTime,
       settings.onboardingDoneAt ?? null,
       settings.reminderInviteShownAt ?? null,
+      // US26: file cũ (v1–v10) không có → mặc định; giá trị lạ (đã qua isValidSettings) cũng về mặc định.
+      settings.budgetMode === 'MONTHLY_ONLY' ? 'MONTHLY_ONLY' : 'DAILY_ALLOWANCE',
+      settings.themeMode === 'LIGHT' || settings.themeMode === 'DARK' ? settings.themeMode : 'SYSTEM',
     ],
   );
 }

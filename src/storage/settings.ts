@@ -1,5 +1,9 @@
-import type { Settings, WeekStartsOn } from '@/types';
+import { isValidReminderTime } from '@/logic/reminderSchedule';
+import type { BudgetMode, Settings, ThemeMode, WeekStartsOn } from '@/types';
 import { getDb, type SqlDb } from './db';
+
+export const BUDGET_MODES: readonly BudgetMode[] = ['DAILY_ALLOWANCE', 'MONTHLY_ONLY'];
+export const THEME_MODES: readonly ThemeMode[] = ['SYSTEM', 'LIGHT', 'DARK'];
 
 interface SettingsRow {
   reminder_enabled: number;
@@ -7,10 +11,13 @@ interface SettingsRow {
   week_starts_on: WeekStartsOn;
   onboarding_done_at: string | null;
   reminder_invite_shown_at: string | null;
+  budget_mode: BudgetMode | null;
+  theme_mode: ThemeMode | null;
 }
 
 const selectSettings = `
-  SELECT reminder_enabled, reminder_time, week_starts_on, onboarding_done_at, reminder_invite_shown_at
+  SELECT reminder_enabled, reminder_time, week_starts_on, onboarding_done_at, reminder_invite_shown_at,
+    budget_mode, theme_mode
   FROM settings WHERE id = 1
 `;
 
@@ -33,10 +40,22 @@ export async function getSettings(): Promise<Settings> {
     weekStartsOn: row.week_starts_on,
     onboardingDoneAt: row.onboarding_done_at,
     reminderInviteShownAt: row.reminder_invite_shown_at,
+    budgetMode: row.budget_mode ?? 'DAILY_ALLOWANCE',
+    themeMode: row.theme_mode ?? 'SYSTEM',
   };
 }
 
 export async function updateSettings(patch: Partial<Settings>): Promise<void> {
+  // US26: kiểm trước khi ghi; sai thì ném RangeError và không đổi gì trong DB.
+  if (patch.reminderTime !== undefined && !isValidReminderTime(patch.reminderTime)) {
+    throw new RangeError('Giờ nhắc phải có dạng HH:mm từ 00:00 đến 23:59.');
+  }
+  if (patch.budgetMode !== undefined && !BUDGET_MODES.includes(patch.budgetMode)) {
+    throw new RangeError('Chế độ ngân sách không hợp lệ.');
+  }
+  if (patch.themeMode !== undefined && !THEME_MODES.includes(patch.themeMode)) {
+    throw new RangeError('Chế độ giao diện không hợp lệ.');
+  }
   const db = getDb();
   await createSettings(db);
   await db.runAsync(
@@ -45,7 +64,9 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
        reminder_time = COALESCE(?, reminder_time),
        week_starts_on = COALESCE(?, week_starts_on),
        onboarding_done_at = CASE WHEN ? = 1 THEN ? ELSE onboarding_done_at END,
-       reminder_invite_shown_at = CASE WHEN ? = 1 THEN ? ELSE reminder_invite_shown_at END
+       reminder_invite_shown_at = CASE WHEN ? = 1 THEN ? ELSE reminder_invite_shown_at END,
+       budget_mode = COALESCE(?, budget_mode),
+       theme_mode = COALESCE(?, theme_mode)
      WHERE id = 1`,
     [
       patch.reminderEnabled === undefined ? null : Number(patch.reminderEnabled),
@@ -55,6 +76,8 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
       patch.onboardingDoneAt ?? null,
       Number(patch.reminderInviteShownAt !== undefined),
       patch.reminderInviteShownAt ?? null,
+      patch.budgetMode ?? null,
+      patch.themeMode ?? null,
     ],
   );
 }

@@ -270,6 +270,33 @@ describe('syncReminders (US05, ADR-04)', () => {
   });
 });
 
+describe('syncReminders — giờ nhắc tuỳ chọn (US26)', () => {
+  test('reminderTime 22:15 → 7 thông báo lúc 22:15 giờ địa phương, bắt đầu hôm nay', async () => {
+    await updateSettings({ reminderEnabled: true, reminderTime: '22:15' });
+
+    await syncReminders(local(11, 26, 21, 30));
+
+    expect(scheduledDates()).toEqual(
+      [26, 27, 28, 29, 30].map((d) => local(11, d, 22, 15)).concat(local(12, 1, 22, 15), local(12, 2, 22, 15)),
+    );
+  });
+
+  test('Review Focus #1: đổi 21:00 → 20:30 lúc 20:45 → không hẹn hôm nay, mốc đầu ngày mai 20:30', async () => {
+    await updateSettings({ reminderEnabled: true });
+    await syncReminders(local(12, 5, 20, 45));
+    expect(scheduledDates()[0]).toEqual(local(12, 5, 21, 0));
+
+    await updateSettings({ reminderTime: '20:30' });
+    await syncReminders(local(12, 5, 20, 45));
+
+    expect(mockScheduled).toHaveLength(7);
+    expect(scheduledDates()[0]).toEqual(local(12, 6, 20, 30));
+    for (const date of scheduledDates()) {
+      expect([date.getHours(), date.getMinutes()]).toEqual([20, 30]);
+    }
+  });
+});
+
 describe('ensureReminderPermission / getReminderPermissionStatus', () => {
   test('tạo kênh Android TRƯỚC khi xin quyền (ADR-04 §6.1)', async () => {
     expect(await ensureReminderPermission()).toBe('granted');

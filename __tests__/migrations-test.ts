@@ -1,5 +1,6 @@
 import { getDb, initStorage } from '@/storage/db';
 import { CURRENT_SCHEMA_VERSION, migrate } from '@/storage/migrations';
+import { getSettings, updateSettings } from '@/storage/settings';
 import { makeTestDb } from './helpers/sqljsDb';
 
 let db: Awaited<ReturnType<typeof makeTestDb>>;
@@ -14,12 +15,12 @@ beforeEach(async () => {
 
 afterEach(() => db.close());
 
-test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 10', async () => {
+test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 11', async () => {
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 0 });
   await initStorage(db);
   expect(getDb()).toBe(db);
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
-  expect(CURRENT_SCHEMA_VERSION).toBe(10);
+  expect(CURRENT_SCHEMA_VERSION).toBe(11);
   expect(await db.getAllAsync(
     "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
   )).toEqual([
@@ -139,6 +140,7 @@ test('migration v2/v3/v4/v5: DB v1 có dữ liệu được nâng lên v6, giữ
   expect(await db.getFirstAsync('SELECT * FROM settings')).toEqual({
     id: 1, reminder_enabled: 1, reminder_time: '20:30', week_starts_on: 'MONDAY',
     onboarding_done_at: '2026-11-20T01:00:00.000Z', reminder_invite_shown_at: null,
+    budget_mode: 'DAILY_ALLOWANCE', theme_mode: 'SYSTEM',
   });
   expect(await db.getAllAsync('PRAGMA index_info(idx_transactions_date)')).toEqual([
     expect.objectContaining({ name: 'date' }),
@@ -651,8 +653,8 @@ describe('migration v8 → v9 → v10 (US23 + US14: danh mục tự tạo, gộp
 });
 
 describe('migration v9 → v10 (US12: vay mượn bạn bè)', () => {
-  test('CURRENT_SCHEMA_VERSION = 10; DB v9 có dữ liệu → v10: giữ nguyên dữ liệu, thêm 2 bảng rỗng và 2 chỉ mục, chạy lại không lỗi', async () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(10);
+  test('DB v9 có dữ liệu → v10 (rồi v11): giữ nguyên dữ liệu, thêm 2 bảng rỗng và 2 chỉ mục, chạy lại không lỗi', async () => {
+    expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(10);
     await migrate(db);
     await db.execAsync('DROP TABLE debts; DROP TABLE debt_payments; PRAGMA user_version = 9;');
     await db.runAsync(
@@ -733,5 +735,112 @@ describe('migration v9 → v10 (US12: vay mượn bạn bè)', () => {
         [amount, note],
       ),
     ).rejects.toThrow('CHECK constraint failed');
+  });
+});
+
+describe('migration v10 → v11 (US26: chế độ ngân sách & giao diện)', () => {
+  // Đưa DB về đúng dạng v10: bỏ 2 cột mới của settings.
+  async function rewindToV10(): Promise<void> {
+    await db.execAsync(
+      'ALTER TABLE settings DROP COLUMN budget_mode; ALTER TABLE settings DROP COLUMN theme_mode; PRAGMA user_version = 10;',
+    );
+  }
+
+  const settingsColumns = async () =>
+    ((await db.getAllAsync('PRAGMA table_info(settings)')) as { name: string }[]).map((c) => c.name);
+
+  test('CURRENT_SCHEMA_VERSION = 11; DB v10 có dữ liệu → v11: thêm 2 cột mặc định, giữ nguyên dữ liệu, chạy lại không lỗi', async () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(11);
+    await migrate(db);
+    await rewindToV10();
+    expect(await settingsColumns()).not.toContain('budget_mode');
+    await db.runAsync("INSERT INTO settings (id, reminder_enabled, reminder_time) VALUES (1, 1, '22:30')");
+    await db.runAsync(
+      `INSERT INTO transactions (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at)
+       VALUES ('t1', 'EXPENSE', 35000, 'an_uong', 'phở', '2026-12-01', 'c1', 'u1', NULL)`,
+    );
+    const before = await db.getAllAsync('SELECT * FROM transactions');
+
+    await migrate(db);
+
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 11 });
+    expect(await settingsColumns()).toEqual(expect.arrayContaining(['budget_mode', 'theme_mode']));
+    expect(await db.getAllAsync('SELECT * FROM transactions')).toEqual(before);
+    expect(await db.getFirstAsync('SELECT reminder_enabled, reminder_time, budget_mode, theme_mode FROM settings')).toEqual({
+      reminder_enabled: 1, reminder_time: '22:30', budget_mode: 'DAILY_ALLOWANCE', theme_mode: 'SYSTEM',
+    });
+
+    await migrate(db);
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 11 });
+  });
+
+  test('CHECK chặn giá trị lạ cho budget_mode / theme_mode', async () => {
+    await migrate(db);
+    await db.runAsync('INSERT INTO settings (id) VALUES (1)');
+    await expect(db.runAsync("UPDATE settings SET budget_mode = 'WEEKLY' WHERE id = 1")).rejects.toThrow();
+    await expect(db.runAsync("UPDATE settings SET theme_mode = 'BLUE' WHERE id = 1")).rejects.toThrow();
+    await db.runAsync("UPDATE settings SET budget_mode = 'MONTHLY_ONLY', theme_mode = 'DARK' WHERE id = 1");
+    expect(await db.getFirstAsync('SELECT budget_mode, theme_mode FROM settings')).toEqual({
+      budget_mode: 'MONTHLY_ONLY', theme_mode: 'DARK',
+    });
+  });
+
+  test('DB v10 đã có sẵn một cột (dở dang) → chỉ thêm cột còn thiếu, không lỗi trùng cột', async () => {
+    await migrate(db);
+    await db.execAsync('ALTER TABLE settings DROP COLUMN theme_mode; PRAGMA user_version = 10;');
+    await migrate(db);
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 11 });
+    expect(await settingsColumns()).toEqual(expect.arrayContaining(['budget_mode', 'theme_mode']));
+  });
+
+  test('chỉ hạ user_version (cột đã có) → migrate không lỗi và giữ giá trị đã lưu', async () => {
+    await migrate(db);
+    await db.runAsync("INSERT INTO settings (id, budget_mode, theme_mode) VALUES (1, 'MONTHLY_ONLY', 'LIGHT')");
+    await db.execAsync('PRAGMA user_version = 10;');
+    await migrate(db);
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 11 });
+    expect(await db.getFirstAsync('SELECT budget_mode, theme_mode FROM settings')).toEqual({
+      budget_mode: 'MONTHLY_ONLY', theme_mode: 'LIGHT',
+    });
+  });
+});
+
+describe('settings v11 (US26: getSettings / updateSettings)', () => {
+  beforeEach(async () => {
+    await initStorage(db);
+  });
+
+  test('getSettings luôn trả budgetMode / themeMode mặc định', async () => {
+    expect(await getSettings()).toMatchObject({ reminderTime: '21:00', budgetMode: 'DAILY_ALLOWANCE', themeMode: 'SYSTEM' });
+  });
+
+  test('updateSettings ghi reminderTime / budgetMode / themeMode, bỏ qua thì giữ nguyên', async () => {
+    await updateSettings({ reminderTime: '20:30', budgetMode: 'MONTHLY_ONLY', themeMode: 'DARK' });
+    expect(await getSettings()).toMatchObject({ reminderTime: '20:30', budgetMode: 'MONTHLY_ONLY', themeMode: 'DARK' });
+    await updateSettings({ reminderEnabled: true });
+    expect(await getSettings()).toMatchObject({
+      reminderEnabled: true, reminderTime: '20:30', budgetMode: 'MONTHLY_ONLY', themeMode: 'DARK',
+    });
+    await updateSettings({ themeMode: 'LIGHT' });
+    expect(await getSettings()).toMatchObject({ budgetMode: 'MONTHLY_ONLY', themeMode: 'LIGHT' });
+    await updateSettings({ budgetMode: 'DAILY_ALLOWANCE', reminderTime: '00:00' });
+    expect(await getSettings()).toMatchObject({ budgetMode: 'DAILY_ALLOWANCE', reminderTime: '00:00' });
+    await updateSettings({ reminderTime: '23:59' });
+    expect((await getSettings()).reminderTime).toBe('23:59');
+  });
+
+  test.each(['24:00', '21:60', '9:00', '21:0', '', '21:00:00', 'abc'])(
+    'reminderTime %p sai → RangeError, không đổi DB',
+    async (value) => {
+      await updateSettings({ reminderTime: '22:00' });
+      await expect(updateSettings({ reminderTime: value })).rejects.toBeInstanceOf(RangeError);
+      expect((await getSettings()).reminderTime).toBe('22:00');
+    },
+  );
+
+  test('budgetMode / themeMode lạ → RangeError, không đổi DB', async () => {
+    await expect(updateSettings({ budgetMode: 'WEEKLY' as never })).rejects.toBeInstanceOf(RangeError);
+    await expect(updateSettings({ themeMode: 'BLUE' as never, reminderEnabled: true })).rejects.toBeInstanceOf(RangeError);
+    expect(await getSettings()).toMatchObject({ reminderEnabled: false, budgetMode: 'DAILY_ALLOWANCE', themeMode: 'SYSTEM' });
   });
 });

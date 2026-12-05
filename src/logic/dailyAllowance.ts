@@ -138,6 +138,45 @@ export function computeDailyAllowance(input: DailyAllowanceInput): DailyAllowanc
   return { status: 'OVER', dayLimit, remainingToday, overBy: spentToday - dayLimit };
 }
 
+export interface MonthlyRemaining {
+  status: DailyAllowanceStatus;
+  remainingMonth: number | null; // null khi NO_BUDGET; có thể âm khi OVER
+  overBy: number; // > 0 khi OVER, ngược lại 0
+  monthBase: number | null; // budget + incomeThisMonth - reservedAmount (null khi NO_BUDGET)
+  spentThisMonth: number;
+}
+
+/**
+ * US26 (MONTHLY_ONLY): ngân sách tháng còn lại và trạng thái theo cả tháng, không chia theo ngày.
+ * Hàm thuần, không đọc giờ hệ thống.
+ */
+export function computeMonthlyRemaining(input: DailyAllowanceInput): MonthlyRemaining {
+  const { budget, transactions, today, reservedAmount = 0 } = input;
+  if (budget === null) {
+    return { status: 'NO_BUDGET', remainingMonth: null, overBy: 0, monthBase: null, spentThisMonth: 0 };
+  }
+
+  const month = monthOf(today);
+  const monthStart = `${month}-01`;
+  const monthEnd = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
+  const spentThisMonth = sumByType(transactions, 'EXPENSE', monthStart, monthEnd);
+  const incomeThisMonth = sumIncomeForMonth(transactions, month);
+  const monthBase = budget.amount + incomeThisMonth - reservedAmount;
+  const remainingMonth = monthBase - spentThisMonth;
+
+  if (remainingMonth < 0) {
+    return { status: 'OVER', remainingMonth, overBy: -remainingMonth, monthBase, spentThisMonth };
+  }
+  if (remainingMonth === 0 && monthBase <= 0) {
+    return { status: 'OUT_OF_BUDGET', remainingMonth, overBy: 0, monthBase, spentThisMonth };
+  }
+  // So sánh số nguyên để tránh sai số dấu phẩy động.
+  if (monthBase > 0 && spentThisMonth * 10 < monthBase * 7) {
+    return { status: 'SAFE', remainingMonth, overBy: 0, monthBase, spentThisMonth };
+  }
+  return { status: 'WARNING', remainingMonth, overBy: 0, monthBase, spentThisMonth };
+}
+
 /** Tỷ lệ ngân sách tháng đã dùng; không chia cho 0, trên 100% giữ đúng số %. */
 export function computeMonthUsage(input: MonthUsageInput): MonthUsage {
   const base = input.budget + input.incomeThisMonth;

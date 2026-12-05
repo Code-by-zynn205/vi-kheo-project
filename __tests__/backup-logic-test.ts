@@ -211,3 +211,46 @@ describe('upgradeBackupPayload (B5)', () => {
     if (parsed.ok) expect(upgradeBackupPayload(parsed.payload, 3).data.settings.reminderInviteShownAt).toBeNull();
   });
 });
+
+describe('US26: budgetMode / themeMode trong sao lưu (tương thích ngược)', () => {
+  test('mặc định (vắng hoặc DAILY_ALLOWANCE / SYSTEM) → JSON và checksum giữ nguyên như v1–v10', () => {
+    const legacy = makeData();
+    const withDefaults: BackupData = {
+      ...legacy,
+      settings: { ...legacy.settings, budgetMode: 'DAILY_ALLOWANCE', themeMode: 'SYSTEM' },
+    };
+    expect(serializeBackupData(withDefaults)).toBe(serializeBackupData(legacy));
+    expect(serializeBackupData(legacy)).not.toContain('budgetMode');
+    expect(serializeBackupData(legacy)).not.toContain('themeMode');
+  });
+
+  test('khác mặc định → được ghi vào JSON, đọc lại đúng', () => {
+    const base = makeData();
+    const data: BackupData = { ...base, settings: { ...base.settings, budgetMode: 'MONTHLY_ONLY', themeMode: 'DARK' } };
+    const json = serializeBackupData(data);
+    expect(JSON.parse(json).settings).toMatchObject({ budgetMode: 'MONTHLY_ONLY', themeMode: 'DARK' });
+    const result = parseBackupJson(makeFile(data, 11), 11, verify);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.payload.data.settings).toMatchObject({ budgetMode: 'MONTHLY_ONLY', themeMode: 'DARK' });
+  });
+
+  test('chỉ ghi trường khác mặc định', () => {
+    const base = makeData();
+    const onlyTheme = serializeBackupData({ ...base, settings: { ...base.settings, themeMode: 'LIGHT' } });
+    expect(JSON.parse(onlyTheme).settings.themeMode).toBe('LIGHT');
+    expect(onlyTheme).not.toContain('budgetMode');
+  });
+
+  test('budgetMode / themeMode lạ → file không hợp lệ', () => {
+    const base = makeData();
+    for (const settings of [
+      { ...base.settings, budgetMode: 'WEEKLY' },
+      { ...base.settings, themeMode: 'BLUE' },
+      { ...base.settings, themeMode: null },
+    ]) {
+      const raw = withData({ ...base, settings });
+      const result = parseBackupJson(raw, 11, () => true);
+      expect(result).toMatchObject({ ok: false });
+    }
+  });
+});

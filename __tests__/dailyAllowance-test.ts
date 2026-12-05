@@ -3,6 +3,7 @@ import {
   computeDailyAllowance,
   computeDayLimit,
   computeMonthUsage,
+  computeMonthlyRemaining,
   sumIncomeForMonth,
 } from '@/logic/dailyAllowance';
 import type { MonthlyBudget, Transaction, TransactionType } from '@/types';
@@ -543,5 +544,74 @@ describe('US22a: budgetPreview với thu tháng sau và khoản chi loại khỏ
     const result = budgetPreview({ amount: 3_000_000, transactions: [hidden], today: '2026-11-11' });
     expect(result.spentThisMonth).toBe(300_000);
     expect(result.dayLimit).toBe(135_000);
+  });
+});
+
+describe('computeMonthlyRemaining (US26 MONTHLY_ONLY, Review Focus #3)', () => {
+  const today = '2026-11-15';
+  const budget = budgetOf(3_000_000, '2026-11');
+
+  test('không có ngân sách → NO_BUDGET', () => {
+    expect(computeMonthlyRemaining({ budget: null, transactions: [expense(50_000, today)], today })).toEqual({
+      status: 'NO_BUDGET', remainingMonth: null, overBy: 0, monthBase: null, spentThisMonth: 0,
+    });
+  });
+
+  test('chưa chi → SAFE, còn nguyên ngân sách', () => {
+    expect(computeMonthlyRemaining({ budget, transactions: [], today })).toEqual({
+      status: 'SAFE', remainingMonth: 3_000_000, overBy: 0, monthBase: 3_000_000, spentThisMonth: 0,
+    });
+  });
+
+  test('cộng thu trong tháng, trừ dành sẵn; chỉ tính chi trong tháng (kể cả sau hôm nay), bỏ khoản đã xoá', () => {
+    const transactions = [
+      expense(500_000, '2026-11-01'),
+      expense(200_000, '2026-11-30'),
+      expense(999_000, '2026-10-31'),
+      expense(999_000, '2026-12-01'),
+      expense(100_000, '2026-11-10', '2026-11-11T00:00:00.000Z'),
+      income(1_000_000, '2026-11-05'),
+    ];
+    expect(computeMonthlyRemaining({ budget, transactions, today, reservedAmount: 1_500_000 })).toEqual({
+      status: 'SAFE', remainingMonth: 1_800_000, overBy: 0, monthBase: 2_500_000, spentThisMonth: 700_000,
+    });
+  });
+
+  test('ngưỡng 70%: dưới 70% → SAFE, đúng 70% → WARNING', () => {
+    expect(computeMonthlyRemaining({ budget, transactions: [expense(2_099_000, today)], today }).status).toBe('SAFE');
+    expect(computeMonthlyRemaining({ budget, transactions: [expense(2_100_000, today)], today })).toEqual({
+      status: 'WARNING', remainingMonth: 900_000, overBy: 0, monthBase: 3_000_000, spentThisMonth: 2_100_000,
+    });
+  });
+
+  test('chi đúng bằng quỹ (quỹ > 0) → WARNING, còn 0', () => {
+    expect(computeMonthlyRemaining({ budget, transactions: [expense(3_000_000, today)], today })).toEqual({
+      status: 'WARNING', remainingMonth: 0, overBy: 0, monthBase: 3_000_000, spentThisMonth: 3_000_000,
+    });
+  });
+
+  test('chi vượt quỹ → OVER, remainingMonth âm, overBy = phần vượt', () => {
+    expect(computeMonthlyRemaining({ budget, transactions: [expense(3_250_000, today)], today })).toEqual({
+      status: 'OVER', remainingMonth: -250_000, overBy: 250_000, monthBase: 3_000_000, spentThisMonth: 3_250_000,
+    });
+  });
+
+  test('quỹ = 0 (dành sẵn hết) và chưa chi → OUT_OF_BUDGET', () => {
+    expect(computeMonthlyRemaining({ budget, transactions: [], today, reservedAmount: 3_000_000 })).toEqual({
+      status: 'OUT_OF_BUDGET', remainingMonth: 0, overBy: 0, monthBase: 0, spentThisMonth: 0,
+    });
+  });
+
+  test('quỹ âm (dành sẵn > ngân sách) → OVER', () => {
+    expect(computeMonthlyRemaining({ budget, transactions: [], today, reservedAmount: 3_200_000 })).toEqual({
+      status: 'OVER', remainingMonth: -200_000, overBy: 200_000, monthBase: -200_000, spentThisMonth: 0,
+    });
+  });
+
+  test('tháng 2/2027 (28 ngày): chi ngày 28 vẫn tính', () => {
+    const feb = budgetOf(1_000_000, '2027-02');
+    const result = computeMonthlyRemaining({ budget: feb, transactions: [expense(100_000, '2027-02-28')], today: '2027-02-10' });
+    expect(result.spentThisMonth).toBe(100_000);
+    expect(result.remainingMonth).toBe(900_000);
   });
 });

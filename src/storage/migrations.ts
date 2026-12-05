@@ -329,7 +329,34 @@ const migrateV9ToV10 = `
   PRAGMA user_version = 10;
 `;
 
-export const CURRENT_SCHEMA_VERSION = 10;
+// US26: chế độ ngân sách & giao diện trên `settings`. Chỉ thêm cột có mặc định, giữ nguyên dữ liệu v1–v10.
+const ADD_BUDGET_MODE_COLUMN =
+  "ALTER TABLE settings ADD COLUMN budget_mode TEXT NOT NULL DEFAULT 'DAILY_ALLOWANCE' CHECK (budget_mode IN ('DAILY_ALLOWANCE', 'MONTHLY_ONLY'));";
+const ADD_THEME_MODE_COLUMN =
+  "ALTER TABLE settings ADD COLUMN theme_mode TEXT NOT NULL DEFAULT 'SYSTEM' CHECK (theme_mode IN ('SYSTEM', 'LIGHT', 'DARK'));";
+export const migrateV10ToV11 = `
+  ${ADD_BUDGET_MODE_COLUMN}
+  ${ADD_THEME_MODE_COLUMN}
+  PRAGMA user_version = 11;
+`;
+
+/** v10 → v11, chỉ thêm cột còn thiếu (ALTER TABLE ADD COLUMN không có IF NOT EXISTS). */
+async function runMigrateV10ToV11(db: SqlDb): Promise<void> {
+  const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(settings)');
+  const names = new Set(columns.map((c) => c.name));
+  if (!names.has('budget_mode') && !names.has('theme_mode')) {
+    await db.execAsync(migrateV10ToV11);
+    return;
+  }
+  const parts = [
+    names.has('budget_mode') ? '' : ADD_BUDGET_MODE_COLUMN,
+    names.has('theme_mode') ? '' : ADD_THEME_MODE_COLUMN,
+    'PRAGMA user_version = 11;',
+  ];
+  await db.execAsync(parts.filter(Boolean).join(' '));
+}
+
+export const CURRENT_SCHEMA_VERSION = 11;
 
 const pendingMigrations = new WeakMap<SqlDb, Promise<void>>();
 
@@ -377,7 +404,11 @@ export function migrate(db: SqlDb): Promise<void> {
       await db.execAsync(migrateV8ToV9);
       current = 9;
     }
-    if (current === 9) await db.execAsync(migrateV9ToV10);
+    if (current === 9) {
+      await db.execAsync(migrateV9ToV10);
+      current = 10;
+    }
+    if (current === 10) await runMigrateV10ToV11(db);
   }).finally(() => pendingMigrations.delete(db));
 
   pendingMigrations.set(db, migration);

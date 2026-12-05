@@ -66,6 +66,8 @@ test('D3 (AC6): xoá sạch giao dịch (kể cả xoá mềm), ngân sách, đ�
     weekStartsOn: 'MONDAY', // mặc định thực tế của schema (SPEC ghi 'MON', xem báo cáo)
     onboardingDoneAt: null,
     reminderInviteShownAt: null,
+    budgetMode: 'DAILY_ALLOWANCE',
+    themeMode: 'SYSTEM',
   });
 
   const fresh = await ensureAppMeta('2026-12-01', () => 'install-new');
@@ -358,4 +360,24 @@ test('US23 + US14: lỗi giữa chừng rollback cả danh mục, hạn mức v�
   expect(await count('categories')).toBe(8);
   expect(await count('category_budgets')).toBe(1);
   expect(await count('transactions')).toBe(5);
+});
+
+test('US26: xoá dữ liệu đưa giờ nhắc, chế độ ngân sách và giao diện về mặc định', async () => {
+  await initStorage(db);
+  await updateSettings({ reminderEnabled: true, reminderTime: '22:15', budgetMode: 'MONTHLY_ONLY', themeMode: 'DARK' });
+  expect(await getSettings()).toMatchObject({ reminderTime: '22:15', budgetMode: 'MONTHLY_ONLY', themeMode: 'DARK' });
+
+  await deleteAllData();
+
+  expect(await getSettings()).toMatchObject({
+    reminderEnabled: false,
+    reminderTime: '21:00',
+    budgetMode: 'DAILY_ALLOWANCE',
+    themeMode: 'SYSTEM',
+  });
+  expect(await db.getFirstAsync('SELECT budget_mode, theme_mode, reminder_time FROM settings WHERE id = 1')).toEqual({
+    budget_mode: 'DAILY_ALLOWANCE',
+    theme_mode: 'SYSTEM',
+    reminder_time: '21:00',
+  });
 });
