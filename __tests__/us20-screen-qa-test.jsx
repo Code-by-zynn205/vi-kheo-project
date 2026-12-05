@@ -178,6 +178,8 @@ const resetSettings = [{
   week_starts_on: 'MONDAY',
   onboarding_done_at: null,
   reminder_invite_shown_at: null,
+  budget_mode: 'DAILY_ALLOWANCE',
+  theme_mode: 'SYSTEM',
 }];
 
 let dom;

@@ -39,7 +39,7 @@ test('hai lời gọi đồng thời cùng nhận bản ghi cài đặt đã lư
 test('cài đặt mặc định được khởi tạo một lần và có thể đọc đồng thời', async () => {
   const defaults = {
     reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null,
-    reminderInviteShownAt: null,
+    reminderInviteShownAt: null, budgetMode: 'DAILY_ALLOWANCE', themeMode: 'SYSTEM',
   };
   expect(await Promise.all([getSettings(), getSettings()])).toEqual([defaults, defaults]);
   expect(await db.getFirstAsync('SELECT count(*) AS count FROM settings')).toEqual({ count: 1 });
@@ -49,7 +49,7 @@ test('cập nhật cài đặt trước khi đọc vẫn giữ mặc định c�
   await updateSettings({ reminderEnabled: true });
   expect(await getSettings()).toEqual({
     reminderEnabled: true, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null,
-    reminderInviteShownAt: null,
+    reminderInviteShownAt: null, budgetMode: 'DAILY_ALLOWANCE', themeMode: 'SYSTEM',
   });
 });
 
@@ -63,7 +63,7 @@ test('bản vá độc lập giữ các trường khác và phân biệt null v�
   await updateSettings({ onboardingDoneAt: undefined });
   expect(await getSettings()).toEqual({
     reminderEnabled: false, reminderTime: '20:30', weekStartsOn: 'MONDAY', onboardingDoneAt,
-    reminderInviteShownAt: null,
+    reminderInviteShownAt: null, budgetMode: 'DAILY_ALLOWANCE', themeMode: 'SYSTEM',
   });
   await updateSettings({ onboardingDoneAt: null });
   expect((await getSettings()).onboardingDoneAt).toBeNull();
