@@ -172,9 +172,9 @@ export function SettingsScreen() {
     });
   };
 
+  // Chọn lại đúng giờ đang hiện vẫn ghi và hẹn lại: lần trước có thể đã lưu giờ nhưng đặt lịch lỗi.
   const onSelectTime = (next: string) => {
     setTimeSheetOpen(false);
-    if (next === reminderTime) return;
     void runLocked(async () => {
       await updateSettings({ reminderTime: next });
       await syncReminders();
