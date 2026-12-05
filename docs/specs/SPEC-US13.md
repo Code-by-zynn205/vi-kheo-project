@@ -1,6 +1,6 @@
 # SPEC-US13 — Quản lý đa ví, chuyển tiền giữa ví & đối chiếu số dư (US13a + US13b)
 
-> **Giai đoạn:** 4 – Triển khai & Kiểm thử · **Skill:** budget-logic, frontend-ui, design-system, verify-change · **Trạng thái:** Đang làm · **PRD:** `docs/requirements/US13a-multi-wallets.md`, `docs/requirements/US13b-wallet-transfers.md` · **Đặc tả màn hình:** `docs/design/screens/WalletListScreen.md` · **Cập nhật:** 05/12/2026
+> **Giai đoạn:** 4 – Triển khai & Kiểm thử · **Skill:** budget-logic, frontend-ui, design-system, verify-change · **Trạng thái:** Xong · **PRD:** `docs/requirements/US13a-multi-wallets.md`, `docs/requirements/US13b-wallet-transfers.md` · **Đặc tả màn hình:** `docs/design/screens/WalletListScreen.md` · **Cập nhật:** 05/12/2026
 
 ## 1. Mục tiêu & Nguyên tắc kiến trúc
 
