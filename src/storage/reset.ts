@@ -1,5 +1,5 @@
 import { getDb } from './db';
-import { SEED_SYSTEM_CATEGORIES_SQL } from './migrations';
+import { DEFAULT_WALLET_ID, SEED_DEFAULT_WALLET_SQL, SEED_SYSTEM_CATEGORIES_SQL } from './migrations';
 
 /**
  * BR-129 & EC-13: xoá toàn bộ dữ liệu người dùng nguyên tử trong `withTransactionAsync`.
@@ -35,5 +35,9 @@ export async function deleteAllData(): Promise<void> {
     // US12: xoá cả khoản vay mượn và các lần trả trong cùng một transaction.
     await db.runAsync('DELETE FROM debt_payments');
     await db.runAsync('DELETE FROM debts');
+    // US13a: xoá mọi ví, seed lại ví mặc định và trỏ settings về ví đó trong cùng transaction.
+    await db.runAsync('DELETE FROM wallets');
+    await db.execAsync(SEED_DEFAULT_WALLET_SQL);
+    await db.runAsync('UPDATE settings SET default_wallet_id = ? WHERE id = 1', [DEFAULT_WALLET_ID]);
   });
 }

@@ -1,4 +1,5 @@
 import { sumByType } from '@/logic/sums';
+import { walletIdOf } from '@/logic/wallets';
 import type { MonthlyBudget, Transaction } from '@/types';
 import { addDays, daysInMonth, monthOf } from '@/utils/date';
 
@@ -55,6 +56,46 @@ export interface DailyAllowanceInput {
    * đầu ngày thay vì "chi hôm nay", nên ngày đóng tiền trọ không bị trừ 2 lần và hạn mức không nhảy.
    */
   reservedTodayTransactionIds?: ReadonlySet<string>;
+  /**
+   * US13a/US13b: id các ví tính vào ngân sách (`getBudgetWalletIdSet`). Vắng mặt → mọi ví đều thuộc ngân sách
+   * (tương thích ngược 100%). Có mặt → bỏ thu/chi của ví ngoài ngân sách (BR-24), bỏ `ADJUSTMENT` (BR-15, BR-36),
+   * bỏ chuyển tiền cùng phía (BR-32), và tính chuyển qua biên ngân sách như chi / thu (BR-33).
+   */
+  budgetWalletIds?: ReadonlySet<string>;
+}
+
+/**
+ * US13a/US13b: quy đổi giao dịch về đúng góc nhìn ngân sách. Không có `budgetWalletIds` → trả nguyên danh sách
+ * (thuật toán cũ vốn chỉ đọc `EXPENSE` / `INCOME`, nên `TRANSFER_*` / `ADJUSTMENT` tự bị bỏ qua).
+ * Chuyển ra khỏi biên ngân sách thành `EXPENSE`, chuyển vào thành `INCOME` (giữ `id`, `amount`, `date`).
+ * Không tìm thấy dòng đối ứng trong danh sách → coi như chuyển nội bộ (bỏ qua).
+ */
+export function toBudgetView(
+  transactions: readonly Transaction[],
+  budgetWalletIds?: ReadonlySet<string>,
+): readonly Transaction[] {
+  if (budgetWalletIds === undefined) return transactions;
+  const byId = new Map<string, Transaction>();
+  for (const t of transactions) byId.set(t.id, t);
+  const inBudget = (t: Transaction): boolean => budgetWalletIds.has(walletIdOf(t));
+
+  const result: Transaction[] = [];
+  for (const t of transactions) {
+    if (t.deletedAt !== null) continue;
+    if (t.type === 'EXPENSE' || t.type === 'INCOME') {
+      if (inBudget(t)) result.push(t);
+      continue;
+    }
+    if (t.type !== 'TRANSFER_OUT' && t.type !== 'TRANSFER_IN') continue; // ADJUSTMENT (BR-15, BR-36)
+    const peer = t.transferPeerId ? byId.get(t.transferPeerId) : undefined;
+    if (!peer) continue;
+    if (t.type === 'TRANSFER_OUT' && inBudget(t) && !inBudget(peer)) {
+      result.push({ ...t, type: 'EXPENSE', categoryId: null });
+    } else if (t.type === 'TRANSFER_IN' && inBudget(t) && !inBudget(peer)) {
+      result.push({ ...t, type: 'INCOME', categoryId: null, budgetMonth: null });
+    }
+  }
+  return result;
 }
 
 export interface DailyAllowance {
@@ -78,10 +119,11 @@ export interface MonthUsage {
 
 /** Số tiền hôm nay còn được tiêu và trạng thái (budget-logic §4.2). Hàm thuần, không đọc giờ hệ thống. */
 export function computeDailyAllowance(input: DailyAllowanceInput): DailyAllowance {
-  const { budget, transactions, today, reservedAmount = 0, reservedTodayTransactionIds } = input;
+  const { budget, today, reservedAmount = 0, reservedTodayTransactionIds } = input;
   if (budget === null) {
     return { status: 'NO_BUDGET', dayLimit: null, remainingToday: null, overBy: 0 };
   }
+  const transactions = toBudgetView(input.transactions, input.budgetWalletIds);
 
   const month = monthOf(today);
   const monthStart = `${month}-01`;
@@ -151,10 +193,11 @@ export interface MonthlyRemaining {
  * Hàm thuần, không đọc giờ hệ thống.
  */
 export function computeMonthlyRemaining(input: DailyAllowanceInput): MonthlyRemaining {
-  const { budget, transactions, today, reservedAmount = 0 } = input;
+  const { budget, today, reservedAmount = 0 } = input;
   if (budget === null) {
     return { status: 'NO_BUDGET', remainingMonth: null, overBy: 0, monthBase: null, spentThisMonth: 0 };
   }
+  const transactions = toBudgetView(input.transactions, input.budgetWalletIds);
 
   const month = monthOf(today);
   const monthStart = `${month}-01`;

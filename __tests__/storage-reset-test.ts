@@ -4,6 +4,9 @@ import { upsertCategoryBudget } from '@/storage/categoryBudgets';
 import { initStorage } from '@/storage/db';
 import { deleteAllData } from '@/storage/reset';
 import { getSettings, updateSettings } from '@/storage/settings';
+import { createTransferAtomic, reconcileWalletBalance } from '@/storage/transfers';
+import { createWallet, listWallets, updateWallet } from '@/storage/wallets';
+import { SEED_DEFAULT_WALLET } from '@/logic/wallets';
 import { makeTestDb } from './helpers/sqljsDb';
 
 let db: Awaited<ReturnType<typeof makeTestDb>>;
@@ -68,6 +71,7 @@ test('D3 (AC6): xoá sạch giao dịch (kể cả xoá mềm), ngân sách, đ�
     reminderInviteShownAt: null,
     budgetMode: 'DAILY_ALLOWANCE',
     themeMode: 'SYSTEM',
+    defaultWalletId: 'wallet_default',
   });
 
   const fresh = await ensureAppMeta('2026-12-01', () => 'install-new');
@@ -379,5 +383,33 @@ test('US26: xoá dữ liệu đưa giờ nhắc, chế độ ngân sách và gia
     budget_mode: 'DAILY_ALLOWANCE',
     theme_mode: 'SYSTEM',
     reminder_time: '21:00',
+  });
+});
+
+describe('US13: deleteAllData với đa ví', () => {
+  test('xoá mọi ví, giao dịch chuyển tiền / đối chiếu, seed lại đúng ví mặc định và trỏ settings về ví đó', async () => {
+    let n = 0;
+    const deps = { now: new Date('2026-12-05T03:00:00.000Z'), newId: () => `r-${++n}` };
+    const bank = await createWallet({ name: 'Bank', type: 'BANK', openingBalance: 500_000, setAsDefault: true }, deps);
+    await createTransferAtomic({ fromWalletId: bank.id, toWalletId: 'wallet_default', amount: 100_000, date: '2026-12-05' }, deps);
+    await reconcileWalletBalance({ walletId: 'wallet_default', actualBalance: 90_000, date: '2026-12-05' }, deps);
+    await updateWallet('wallet_default', { name: 'Tiền mặt' });
+    expect((await getSettings()).defaultWalletId).toBe(bank.id);
+
+    await deleteAllData();
+
+    expect(await listWallets({ includeArchived: true })).toEqual([SEED_DEFAULT_WALLET]);
+    expect(await db.getFirstAsync('SELECT COUNT(*) AS c FROM transactions')).toEqual({ c: 0 });
+    expect((await getSettings()).defaultWalletId).toBe('wallet_default');
+    // Tạo lại ví cùng tên sau khi xoá không bị chặn trùng tên.
+    await expect(createWallet({ name: 'Bank', type: 'BANK' }, deps)).resolves.toMatchObject({ name: 'Bank' });
+  });
+
+  test('lỗi giữa chừng → rollback, ví và ví mặc định còn nguyên', async () => {
+    const bank = await createWallet({ name: 'Bank', type: 'BANK', setAsDefault: true }, { newId: () => 'bank-1' });
+    await db.execAsync(`CREATE TRIGGER fail_wallets BEFORE DELETE ON wallets BEGIN SELECT RAISE(ABORT, 'boom'); END;`);
+    await expect(deleteAllData()).rejects.toThrow('boom');
+    expect((await listWallets()).map((w) => w.id)).toEqual(['wallet_default', bank.id]);
+    expect((await getSettings()).defaultWalletId).toBe(bank.id);
   });
 });

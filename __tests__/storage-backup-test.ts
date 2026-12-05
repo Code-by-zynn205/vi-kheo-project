@@ -19,7 +19,10 @@ import { deleteAllData } from '@/storage/reset';
 import { getTransactionSplits, saveTransactionWithSplits } from '@/storage/splits';
 import { getSettings, updateSettings } from '@/storage/settings';
 import { createTag, getTransactionTags, listTags, setTransactionTags } from '@/storage/tags';
-import { getTransaction, saveTransaction } from '@/storage/transactions';
+import { getTransaction, listAllActiveTransactions, saveTransaction } from '@/storage/transactions';
+import { createTransferAtomic, reconcileWalletBalance } from '@/storage/transfers';
+import { archiveWallet, createWallet, getWallet, listWallets } from '@/storage/wallets';
+import { SEED_DEFAULT_WALLET, computeAllWalletBalances } from '@/logic/wallets';
 import { getBudget, setBudget } from '@/storage/budgets';
 import {
   createCategory,
@@ -119,6 +122,7 @@ describe('exportSnapshot', () => {
     expect(snapshot.data.settings).toEqual({
       budgetMode: 'DAILY_ALLOWANCE',
       themeMode: 'SYSTEM',
+      defaultWalletId: 'wallet_default',
       reminderEnabled: true,
       reminderTime: '20:30',
       weekStartsOn: 'MONDAY',
@@ -277,6 +281,7 @@ describe('settings khi khôi phục', () => {
     expect(await getSettings()).toEqual({
       budgetMode: 'DAILY_ALLOWANCE',
       themeMode: 'SYSTEM',
+      defaultWalletId: 'wallet_default',
       reminderEnabled: true,
       reminderTime: '19:00',
       weekStartsOn: 'MONDAY',
@@ -445,7 +450,7 @@ describe('migration v1 → v2 → v3 giữ dữ liệu', () => {
     expect(await legacy.getFirstAsync('SELECT * FROM settings')).toEqual({
       id: 1, reminder_enabled: 1, reminder_time: '20:30', week_starts_on: 'MONDAY',
       onboarding_done_at: OLD, reminder_invite_shown_at: null,
-      budget_mode: 'DAILY_ALLOWANCE', theme_mode: 'SYSTEM',
+      budget_mode: 'DAILY_ALLOWANCE', theme_mode: 'SYSTEM', default_wallet_id: 'wallet_default',
     });
     expect(await legacy.getAllAsync('SELECT * FROM backup_records')).toEqual([]);
 
@@ -1774,3 +1779,149 @@ describe('US26: chế độ ngân sách, giao diện và giờ nhắc trong sao 
     expect(json).not.toContain('themeMode');
   });
 });
+
+describe('US13: ví, chuyển tiền và đối chiếu số dư trong sao lưu (tương thích ngược)', () => {
+  const walletDeps = () => {
+    let n = 0;
+    return { now: NOW, newId: () => `w-${++n}` };
+  };
+
+  async function balances(): Promise<Record<string, number>> {
+    return computeAllWalletBalances(await listWallets({ includeArchived: true }), await listAllActiveTransactions());
+  }
+
+  test('máy chưa dùng đa ví: file không có wallets / walletId / defaultWalletId (checksum như v1–v11)', async () => {
+    await seedSource();
+    const snapshot = await exportSnapshot(NOW);
+    expect(snapshot.schemaVersion).toBe(12);
+    expect(snapshot.data.wallets).toBeUndefined();
+    const json = serializeBackupData(snapshot.data);
+    for (const key of ['wallets', 'walletId', 'transferPeerId', 'signedDelta', 'defaultWalletId']) expect(json).not.toContain(key);
+    // Chuỗi JSON y hệt khi bỏ hẳn các trường US13 khỏi dữ liệu (= cách bản v11 tuần tự hoá).
+    const legacy: BackupData = {
+      ...snapshot.data,
+      settings: { ...snapshot.data.settings, defaultWalletId: undefined },
+    };
+    expect(sha256(json)).toBe(sha256(serializeBackupData(legacy)));
+  });
+
+  test('xuất → khôi phục lên máy trống: đủ ví, cặp chuyển tiền, đối chiếu, ví mặc định; số dư từng ví giữ nguyên', async () => {
+    const d = walletDeps();
+    const bank = await createWallet({ name: 'Vietcombank', type: 'BANK', openingBalance: 500_000, setAsDefault: true, date: '2026-11-28' }, d);
+    const save = await createWallet({ name: 'Heo đất', type: 'SAVINGS', openingBalance: 200_000, date: '2026-11-28' }, d);
+    const momo = await createWallet({ name: 'MoMo', type: 'EWALLET' }, d);
+    const { outTx } = await createTransferAtomic({ fromWalletId: bank.id, toWalletId: 'wallet_default', amount: 150_000, date: '2026-11-29' }, d);
+    await reconcileWalletBalance({ walletId: 'wallet_default', actualBalance: 120_000, date: '2026-11-30' }, d);
+    await archiveWallet(save.id, { transferToWalletId: momo.id, date: '2026-11-30' }, d);
+    const transfersBefore = await countRows(db, "SELECT COUNT(*) AS c FROM transactions WHERE transfer_peer_id IS NOT NULL");
+    const before = await balances();
+    expect(before).toEqual({ wallet_default: 120_000, [bank.id]: 350_000, [save.id]: 0, [momo.id]: 200_000 });
+
+    const snapshot = await exportSnapshot(NOW);
+    expect(snapshot.data.wallets?.map((w) => [w.id, w.status])).toEqual([
+      ['wallet_default', 'ACTIVE'], [bank.id, 'ACTIVE'], [save.id, 'ARCHIVED'], [momo.id, 'ACTIVE'],
+    ]);
+    expect(snapshot.data.settings.defaultWalletId).toBe(bank.id);
+    const payload = toPayload(snapshot.data);
+    const raw = JSON.stringify(payload);
+    const parsed = parseBackupJson(raw, CURRENT_SCHEMA_VERSION, verify);
+    expect(parsed.ok).toBe(true);
+    const sourceRows = await db.getAllAsync('SELECT * FROM transactions ORDER BY id');
+    const sourceWallets = await db.getAllAsync('SELECT * FROM wallets ORDER BY id');
+
+    const target = await freshDb();
+    await initStorage(target);
+    if (!parsed.ok) throw new Error('file không hợp lệ');
+    await importSnapshotAtomic(parsed.payload, CURRENT_SCHEMA_VERSION, NOW);
+
+    expect(await target.getAllAsync('SELECT * FROM transactions ORDER BY id')).toEqual(sourceRows);
+    expect(await target.getAllAsync('SELECT * FROM wallets ORDER BY id')).toEqual(sourceWallets);
+    expect(await balances()).toEqual(before);
+    expect((await getSettings()).defaultWalletId).toBe(bank.id);
+    expect(await countRows(target, "SELECT COUNT(*) AS c FROM transactions WHERE transfer_peer_id IS NOT NULL")).toBe(transfersBefore);
+    expect((await getTransaction(outTx.id))?.transferPeerId).toBeDefined();
+  });
+
+  test('khôi phục file cũ (v11, không có ví) → giao dịch vào wallet_default, ví mặc định = wallet_default', async () => {
+    const momo = await createWallet({ name: 'MoMo', type: 'EWALLET', setAsDefault: true }, walletDeps());
+    const data: BackupData = {
+      transactions: [tx('old1', { updatedAt: MID }), tx('old2', { type: 'INCOME', categoryId: null, amount: 1_000_000 })],
+      monthlyBudgets: [],
+      settings: { reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: OLD, reminderInviteShownAt: null },
+      appMeta: { firstOpenDate: '2026-11-01' },
+    };
+    await importSnapshotAtomic(toPayload(data, 11), CURRENT_SCHEMA_VERSION, NOW);
+    expect(await db.getAllAsync('SELECT id, wallet_id, transfer_peer_id, signed_delta FROM transactions ORDER BY id')).toEqual([
+      { id: 'old1', wallet_id: 'wallet_default', transfer_peer_id: null, signed_delta: null },
+      { id: 'old2', wallet_id: 'wallet_default', transfer_peer_id: null, signed_delta: null },
+    ]);
+    expect((await getSettings()).defaultWalletId).toBe('wallet_default');
+    expect(await getWallet(momo.id)).not.toBeNull();
+  });
+
+  test('ví trong file trùng tên (chuẩn hoá) với ví khác id trên máy → dùng lại ví trên máy, đổi wallet_id giao dịch', async () => {
+    const local = await createWallet({ name: 'Vietcombank', type: 'BANK' }, walletDeps());
+    const fileWallet = {
+      id: 'file-bank', name: ' VIETCOMBANK ', normalizedName: 'vietcombank', type: 'BANK' as const, openingBalance: 0,
+      includeInBudget: true, status: 'ACTIVE' as const, sortOrder: 2, createdAt: OLD, updatedAt: NEW,
+    };
+    const data: BackupData = {
+      transactions: [tx('f1', { walletId: 'file-bank', amount: 70_000 })],
+      monthlyBudgets: [],
+      settings: { reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null, reminderInviteShownAt: null, defaultWalletId: 'file-bank' },
+      appMeta: { firstOpenDate: '2026-11-01' },
+      wallets: [{ ...SEED_DEFAULT_WALLET }, fileWallet],
+    };
+    const summary = await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW);
+    expect(summary.totalProcessed).toBe(3);
+    expect(await getWallet('file-bank')).toBeNull();
+    expect((await listWallets()).map((w) => w.id)).toEqual(['wallet_default', local.id]);
+    expect((await getTransaction('f1'))?.walletId).toBe(local.id);
+    expect((await getSettings()).defaultWalletId).toBe(local.id);
+  });
+
+  const LATER_ISO = '2026-12-02T00:00:00.000Z';
+
+  test('ví cùng id: bản trong file mới hơn mới ghi đè (BR-93); tên đụng ví khác thì giữ tên trên máy', async () => {
+    const d = walletDeps();
+    const a = await createWallet({ name: 'A', type: 'BANK' }, d);
+    await createWallet({ name: 'B', type: 'BANK' }, d);
+    const stale = { ...(await getWallet(a.id))!, name: 'A cũ', normalizedName: 'a cũ', updatedAt: OLD };
+    const fresh = { ...(await getWallet(a.id))!, name: 'b', normalizedName: 'b', type: 'SAVINGS' as const, includeInBudget: false, updatedAt: LATER_ISO };
+    const base: BackupData = {
+      transactions: [], monthlyBudgets: [],
+      settings: { reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null, reminderInviteShownAt: null },
+      appMeta: { firstOpenDate: '2026-11-01' },
+    };
+    await importSnapshotAtomic(toPayload({ ...base, wallets: [stale] }), CURRENT_SCHEMA_VERSION, NOW);
+    expect((await getWallet(a.id))?.name).toBe('A');
+    await importSnapshotAtomic(toPayload({ ...base, wallets: [fresh] }), CURRENT_SCHEMA_VERSION, NOW);
+    expect(await getWallet(a.id)).toMatchObject({ name: 'A', type: 'SAVINGS', includeInBudget: false, updatedAt: LATER_ISO });
+  });
+
+  test('EC-13: lỗi giữa chừng khi khôi phục → rollback cả ví vừa nhập', async () => {
+    const data: BackupData = {
+      transactions: [tx('bad', { amount: 0 })],
+      monthlyBudgets: [],
+      settings: { reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null, reminderInviteShownAt: null },
+      appMeta: { firstOpenDate: '2026-11-01' },
+      wallets: [{ ...SEED_DEFAULT_WALLET, id: 'new-w', name: 'Mới', normalizedName: 'mới' }],
+    };
+    await expect(importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW)).rejects.toThrow();
+    expect(await getWallet('new-w')).toBeNull();
+    expect(await countRows(db, 'SELECT COUNT(*) AS c FROM transactions')).toBe(0);
+  });
+
+  test('deleteAllData sau khi dùng đa ví → xuất lại không còn khoá wallets', async () => {
+    await createWallet({ name: 'MoMo', type: 'EWALLET', openingBalance: 10_000, setAsDefault: true }, walletDeps());
+    expect((await exportSnapshot(NOW)).data.wallets).toHaveLength(2);
+    await deleteAllData();
+    const snapshot = await exportSnapshot(NOW);
+    expect(snapshot.data.wallets).toBeUndefined();
+    expect(snapshot.data.settings.defaultWalletId).toBe('wallet_default');
+  });
+});
+
+async function countRows(target: TestDb, sql: string): Promise<number> {
+  return (await target.getFirstAsync<{ c: number }>(sql))?.c ?? -1;
+}

@@ -1,6 +1,7 @@
 import { MAX_CATEGORY_NAME_LENGTH } from '@/logic/categories';
 import { MAX_ALERT_AT_PERCENT, MIN_ALERT_AT_PERCENT, validateCategoryBudgetAmount } from '@/logic/categoryBudget';
 import { MAX_TAG_LENGTH, isTagColorKey } from '@/logic/tagSearch';
+import { DEFAULT_WALLET_ID, MAX_WALLET_AMOUNT, MAX_WALLET_NAME_LENGTH, isWalletType } from '@/logic/wallets';
 import type {
   Category,
   CategoryBudget,
@@ -21,6 +22,7 @@ import type {
   Transaction,
   TransactionSplit,
   TransactionTagLink,
+  Wallet,
 } from '@/types';
 
 /** US10: hàm thuần cho sao lưu/khôi phục. Không đọc DB, không đọc giờ máy, không gọi expo. */
@@ -59,6 +61,8 @@ export interface BackupData {
   /** US12: tuỳ chọn, chỉ xuất khi có dữ liệu để file/checksum `schemaVersion <= 9` không đổi. */
   debts?: Debt[];
   debtPayments?: DebtPayment[];
+  /** US13a: tuỳ chọn, chỉ xuất khi khác đúng 1 ví seed `'wallet_default'` để file/checksum `schemaVersion <= 11` không đổi. */
+  wallets?: Wallet[];
 }
 
 export interface BackupPayload {
@@ -75,7 +79,10 @@ export type ParseBackupResult =
 
 const MAX_AMOUNT = 99_999_999;
 const MAX_NOTE_LENGTH = 100;
-const TRANSACTION_TYPES: readonly string[] = ['EXPENSE', 'INCOME'];
+// US13a/US13b: giao dịch có đủ 5 loại; quy tắc định kỳ vẫn chỉ EXPENSE / INCOME.
+const TRANSACTION_TYPES: readonly string[] = ['EXPENSE', 'INCOME', 'TRANSFER_OUT', 'TRANSFER_IN', 'ADJUSTMENT'];
+const RULE_TYPES: readonly string[] = ['EXPENSE', 'INCOME'];
+const WALLET_STATUSES: readonly string[] = ['ACTIVE', 'ARCHIVED'];
 const BUDGET_SOURCES: readonly string[] = ['MANUAL', 'COPIED_FROM_PREVIOUS'];
 const TRANSACTION_SOURCES: readonly string[] = ['MANUAL', 'RECURRING', 'SPLIT', 'DEBT'];
 const DEBT_DIRECTIONS: readonly string[] = ['I_OWE', 'OWED_TO_ME'];
@@ -115,6 +122,25 @@ function pickTransaction(t: Transaction) {
     ...(t.excludeFromReport === true ? { excludeFromReport: true } : {}),
     ...(t.budgetMonth ? { budgetMonth: t.budgetMonth } : {}),
     ...(t.hasSplits === true ? { hasSplits: true } : {}),
+    // US13a/US13b: chỉ ghi khi khác mặc định ('wallet_default' / null) để checksum của file <= v11 không đổi.
+    ...(t.walletId && t.walletId !== DEFAULT_WALLET_ID ? { walletId: t.walletId } : {}),
+    ...(t.transferPeerId ? { transferPeerId: t.transferPeerId } : {}),
+    ...(t.signedDelta === null || t.signedDelta === undefined ? {} : { signedDelta: t.signedDelta }),
+  };
+}
+
+function pickWallet(w: Wallet) {
+  return {
+    id: w.id,
+    name: w.name,
+    normalizedName: w.normalizedName,
+    type: w.type,
+    openingBalance: w.openingBalance,
+    includeInBudget: w.includeInBudget,
+    status: w.status,
+    sortOrder: w.sortOrder,
+    createdAt: w.createdAt,
+    updatedAt: w.updatedAt,
   };
 }
 
@@ -331,6 +357,10 @@ function pickSettings(s: Settings) {
     // US26: chỉ ghi khi khác mặc định để checksum của dữ liệu mặc định/cũ (v1–v10) không đổi.
     ...(s.budgetMode !== undefined && s.budgetMode !== 'DAILY_ALLOWANCE' ? { budgetMode: s.budgetMode } : {}),
     ...(s.themeMode !== undefined && s.themeMode !== 'SYSTEM' ? { themeMode: s.themeMode } : {}),
+    // US13a: chỉ ghi khi khác ví mặc định để checksum của dữ liệu cũ (v1–v11) không đổi.
+    ...(s.defaultWalletId !== undefined && s.defaultWalletId !== DEFAULT_WALLET_ID
+      ? { defaultWalletId: s.defaultWalletId }
+      : {}),
   };
 }
 
@@ -382,6 +412,8 @@ export function serializeBackupData(data: BackupData): string {
     ...(data.debtPayments && data.debtPayments.length > 0
       ? { debtPayments: data.debtPayments.map(pickDebtPayment) }
       : {}),
+    // US13a: chỉ có mặt khi có ví khác bản seed, nên file/checksum `<= v11` không đổi.
+    ...(data.wallets && data.wallets.length > 0 ? { wallets: data.wallets.map(pickWallet) } : {}),
   });
 }
 
@@ -429,13 +461,21 @@ const isStr = (v: unknown): v is string => typeof v === 'string';
 const isNullableStr = (v: unknown): v is string | null => v === null || typeof v === 'string';
 const isAmount = (v: unknown): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_AMOUNT;
+/** US13a/US13b: thu/chi giữ trần 99.999.999; chuyển tiền / điều chỉnh số dư tới 999.999.999. */
+const isTransactionAmount = (type: unknown, v: unknown): v is number =>
+  type === 'EXPENSE' || type === 'INCOME'
+    ? isAmount(v)
+    : typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_WALLET_AMOUNT;
+const isOptionalSignedDelta = (v: unknown): boolean =>
+  v === undefined || v === null ||
+  (typeof v === 'number' && Number.isInteger(v) && v !== 0 && Math.abs(v) <= MAX_WALLET_AMOUNT);
 
 function isValidTransaction(v: unknown): boolean {
   if (!isObj(v)) return false;
   return (
     isStr(v.id) && v.id !== '' &&
     isStr(v.type) && TRANSACTION_TYPES.includes(v.type) &&
-    isAmount(v.amount) &&
+    isTransactionAmount(v.type, v.amount) &&
     isNullableStr(v.categoryId) &&
     (v.note === undefined || v.note === null || (isStr(v.note) && v.note.length <= MAX_NOTE_LENGTH)) &&
     isStr(v.date) && isStr(v.createdAt) && isStr(v.updatedAt) &&
@@ -444,7 +484,26 @@ function isValidTransaction(v: unknown): boolean {
     (v.recurringOccurrenceId === undefined || isNullableStr(v.recurringOccurrenceId)) &&
     (v.excludeFromReport === undefined || typeof v.excludeFromReport === 'boolean') &&
     (v.budgetMonth === undefined || isNullableStr(v.budgetMonth)) &&
-    (v.hasSplits === undefined || typeof v.hasSplits === 'boolean')
+    (v.hasSplits === undefined || typeof v.hasSplits === 'boolean') &&
+    (v.walletId === undefined || (isStr(v.walletId) && v.walletId !== '')) &&
+    (v.transferPeerId === undefined || isNullableStr(v.transferPeerId)) &&
+    isOptionalSignedDelta(v.signedDelta)
+  );
+}
+
+function isValidWallet(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return (
+    isStr(v.id) && v.id !== '' &&
+    isStr(v.name) && v.name.trim() !== '' && Array.from(v.name).length <= MAX_WALLET_NAME_LENGTH &&
+    isStr(v.normalizedName) && v.normalizedName !== '' &&
+    isWalletType(v.type) &&
+    typeof v.openingBalance === 'number' && Number.isInteger(v.openingBalance) &&
+    v.openingBalance >= 0 && v.openingBalance <= MAX_WALLET_AMOUNT &&
+    typeof v.includeInBudget === 'boolean' &&
+    isStr(v.status) && WALLET_STATUSES.includes(v.status) &&
+    typeof v.sortOrder === 'number' && Number.isInteger(v.sortOrder) &&
+    isStr(v.createdAt) && isStr(v.updatedAt)
   );
 }
 
@@ -476,7 +535,7 @@ function isValidRule(v: unknown): boolean {
   if (!isObj(v)) return false;
   return (
     isStr(v.id) && v.id !== '' &&
-    isStr(v.type) && TRANSACTION_TYPES.includes(v.type) &&
+    isStr(v.type) && RULE_TYPES.includes(v.type) &&
     isAmount(v.amount) &&
     typeof v.amountIsEstimate === 'boolean' &&
     (v.categoryId === undefined || isNullableStr(v.categoryId)) &&
@@ -678,7 +737,8 @@ function isValidSettings(v: unknown): boolean {
     (v.onboardingDoneAt === undefined || isNullableStr(v.onboardingDoneAt)) &&
     (v.reminderInviteShownAt === undefined || isNullableStr(v.reminderInviteShownAt)) &&
     (v.budgetMode === undefined || v.budgetMode === 'DAILY_ALLOWANCE' || v.budgetMode === 'MONTHLY_ONLY') &&
-    (v.themeMode === undefined || v.themeMode === 'SYSTEM' || v.themeMode === 'LIGHT' || v.themeMode === 'DARK')
+    (v.themeMode === undefined || v.themeMode === 'SYSTEM' || v.themeMode === 'LIGHT' || v.themeMode === 'DARK') &&
+    (v.defaultWalletId === undefined || (isStr(v.defaultWalletId) && v.defaultWalletId !== ''))
   );
 }
 
@@ -722,7 +782,8 @@ function isValidData(v: unknown): v is BackupData {
     isOptionalList(v.categories, isValidCategory) &&
     isOptionalList(v.categoryBudgets, isValidCategoryBudget) &&
     isOptionalList(v.debts, isValidDebt) &&
-    isOptionalList(v.debtPayments, isValidDebtPayment)
+    isOptionalList(v.debtPayments, isValidDebtPayment) &&
+    isOptionalList(v.wallets, isValidWallet)
   );
 }
 

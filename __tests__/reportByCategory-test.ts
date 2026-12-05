@@ -356,3 +356,38 @@ describe('reportByCategory với danh mục tuỳ biến (US23: BR-43, AC4)', ()
     expect(reportByCategory([], range, undefined, categories)).toEqual({ total: 0, rows: [] });
   });
 });
+
+describe('US13: reportByCategory bỏ chuyển tiền & điều chỉnh số dư', () => {
+  test('TRANSFER_OUT, TRANSFER_IN, ADJUSTMENT không bao giờ vào báo cáo danh mục (kể cả có categoryId)', () => {
+    const report = reportByCategory(
+      [
+        expense('an_uong', 60_000),
+        tx({ id: 'o1', type: 'TRANSFER_OUT', amount: 500_000, categoryId: 'an_uong', walletId: 'wallet_default', transferPeerId: 'i1' }),
+        tx({ id: 'i1', type: 'TRANSFER_IN', amount: 500_000, categoryId: 'an_uong', walletId: 'bank', transferPeerId: 'o1' }),
+        tx({ type: 'ADJUSTMENT', amount: 300_000, categoryId: 'khac', signedDelta: -300_000 }),
+        tx({ type: 'ADJUSTMENT', amount: 1_000_000, categoryId: null, signedDelta: 1_000_000 }),
+        { ...expense('di_chuyen', 40_000), walletId: 'save' },
+      ],
+      monthRange('2026-11-10'),
+    );
+    expect(report).toEqual({
+      total: 100_000,
+      rows: [
+        { categoryId: 'an_uong', amount: 60_000, percent: 60 },
+        { categoryId: 'di_chuyen', amount: 40_000, percent: 40 },
+      ],
+    });
+  });
+
+  test('chỉ có chuyển tiền / điều chỉnh → báo cáo trống', () => {
+    expect(
+      reportByCategory(
+        [
+          tx({ type: 'TRANSFER_OUT', amount: 100_000, categoryId: null, transferPeerId: 'x' }),
+          tx({ type: 'ADJUSTMENT', amount: 100_000, categoryId: null, signedDelta: 100_000 }),
+        ],
+        weekRange('2026-11-10'),
+      ),
+    ).toEqual({ total: 0, rows: [] });
+  });
+});

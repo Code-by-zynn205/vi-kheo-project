@@ -254,3 +254,90 @@ describe('US26: budgetMode / themeMode trong sao lưu (tương thích ngược)'
     }
   });
 });
+
+describe('US13: ví, chuyển tiền, điều chỉnh số dư trong sao lưu (tương thích ngược)', () => {
+  const wallet = {
+    id: 'bank', name: 'Vietcombank', normalizedName: 'vietcombank', type: 'BANK' as const, openingBalance: 500_000,
+    includeInBudget: true, status: 'ACTIVE' as const, sortOrder: 2, createdAt: stamp, updatedAt: stamp,
+  };
+
+  test('giá trị mặc định (walletId = wallet_default, peer/delta null, defaultWalletId mặc định, không có wallets) → JSON & checksum như v1–v11', () => {
+    const legacy = makeData();
+    const withDefaults: BackupData = {
+      ...legacy,
+      transactions: legacy.transactions.map((t) => ({ ...t, walletId: 'wallet_default', transferPeerId: null, signedDelta: null })),
+      settings: { ...legacy.settings, defaultWalletId: 'wallet_default' },
+    };
+    const json = serializeBackupData(withDefaults);
+    expect(json).toBe(serializeBackupData(legacy));
+    expect(sha256(json)).toBe(sha256(serializeBackupData(legacy)));
+    for (const key of ['walletId', 'transferPeerId', 'signedDelta', 'defaultWalletId', 'wallets']) expect(json).not.toContain(key);
+    expect(serializeBackupData({ ...legacy, wallets: [] })).toBe(serializeBackupData(legacy));
+  });
+
+  test('khác mặc định → ghi đủ walletId / transferPeerId / signedDelta / defaultWalletId / wallets và đọc lại đúng', () => {
+    const base = makeData();
+    const data: BackupData = {
+      ...base,
+      transactions: [
+        tx('o1', { type: 'TRANSFER_OUT', categoryId: null, amount: 300_000, transferPeerId: 'i1' }),
+        tx('i1', { type: 'TRANSFER_IN', categoryId: null, amount: 300_000, walletId: 'bank', transferPeerId: 'o1' }),
+        tx('a1', { type: 'ADJUSTMENT', categoryId: null, amount: 500_000_000, walletId: 'bank', signedDelta: 500_000_000 }),
+        tx('a2', { type: 'ADJUSTMENT', categoryId: null, amount: 15_000, signedDelta: -15_000 }),
+      ],
+      settings: { ...base.settings, defaultWalletId: 'bank' },
+      wallets: [wallet],
+    };
+    const parsed = JSON.parse(serializeBackupData(data));
+    expect(parsed.transactions[0]).toMatchObject({ type: 'TRANSFER_OUT', transferPeerId: 'i1' });
+    expect(parsed.transactions[0]).not.toHaveProperty('walletId');
+    expect(parsed.transactions[1]).toMatchObject({ walletId: 'bank', transferPeerId: 'o1' });
+    expect(parsed.transactions[3]).toMatchObject({ signedDelta: -15_000 });
+    expect(parsed.settings.defaultWalletId).toBe('bank');
+    expect(parsed.wallets).toEqual([wallet]);
+
+    const result = parseBackupJson(makeFile(data, 12), 12, verify);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.payload.data.wallets).toEqual([wallet]);
+      expect(result.payload.data.transactions.map((t) => t.type)).toEqual(['TRANSFER_OUT', 'TRANSFER_IN', 'ADJUSTMENT', 'ADJUSTMENT']);
+    }
+  });
+
+  test.each([
+    ['loại giao dịch lạ', { transactions: [tx('x', { type: 'REFUND' as never })] }],
+    ['khoản chi > 99.999.999', { transactions: [tx('x', { amount: 100_000_000 })] }],
+    ['điều chỉnh > 999.999.999', { transactions: [tx('x', { type: 'ADJUSTMENT', amount: 1_000_000_000 })] }],
+    ['walletId rỗng', { transactions: [tx('x', { walletId: '' })] }],
+    ['signedDelta = 0', { transactions: [tx('x', { type: 'ADJUSTMENT', signedDelta: 0 })] }],
+    ['signedDelta lẻ', { transactions: [tx('x', { type: 'ADJUSTMENT', signedDelta: 1.5 })] }],
+    ['defaultWalletId rỗng', { settings: { ...makeData().settings, defaultWalletId: '' } }],
+    ['ví loại lạ', { wallets: [{ ...wallet, type: 'CRYPTO' as never }] }],
+    ['ví tên 31 ký tự', { wallets: [{ ...wallet, name: 'a'.repeat(31) }] }],
+    ['ví số dư ban đầu âm', { wallets: [{ ...wallet, openingBalance: -1 }] }],
+    ['ví trạng thái lạ', { wallets: [{ ...wallet, status: 'DELETED' as never }] }],
+  ])('%s → ERR_IMPORT_INVALID_FILE', (_label, patch) => {
+    const raw = withData({ ...makeData(), ...patch } as BackupData);
+    expect(parseBackupJson(raw, 12, () => true)).toEqual({ ok: false, code: 'ERR_IMPORT_INVALID_FILE' });
+  });
+
+  test('quy tắc định kỳ vẫn chỉ nhận EXPENSE / INCOME', () => {
+    const base = makeData();
+    const rule = {
+      id: 'r1', type: 'TRANSFER_OUT', amount: 1_000, amountIsEstimate: false, categoryId: null, note: null,
+      frequency: 'MONTHLY', interval: 1, startDate: '2026-11-01', endDate: null, maxOccurrences: null, dayOfMonth: 1,
+      postingMode: 'CONFIRM', remindDaysBefore: 0, isFixedCost: false, nextDueDate: '2026-12-01', generatedCount: 1,
+      status: 'ACTIVE', createdAt: stamp, updatedAt: stamp,
+    };
+    expect(parseBackupJson(withData({ ...base, recurringRules: [rule] } as never), 12, () => true)).toMatchObject({ ok: false });
+  });
+
+  test('CSV ghi đúng loại chuyển tiền / điều chỉnh', () => {
+    const csv = serializeTransactionsToCsv([
+      tx('o1', { type: 'TRANSFER_OUT', categoryId: null, amount: 300_000, transferPeerId: 'i1' }),
+      tx('a1', { type: 'ADJUSTMENT', categoryId: null, amount: 15_000, signedDelta: -15_000 }),
+    ]);
+    expect(csv).toContain('2026-11-30,TRANSFER_OUT,,300000,,');
+    expect(csv).toContain('2026-11-30,ADJUSTMENT,,15000,,');
+  });
+});

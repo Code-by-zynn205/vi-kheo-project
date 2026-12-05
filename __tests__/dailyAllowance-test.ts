@@ -615,3 +615,118 @@ describe('computeMonthlyRemaining (US26 MONTHLY_ONLY, Review Focus #3)', () => {
     expect(result.remainingMonth).toBe(900_000);
   });
 });
+
+// US13a/US13b: biên ngân sách theo ví (BR-24, BR-15, BR-36, BR-32, BR-33). Tháng 11/2026, ngân sách 3.000.000,
+// hôm nay 16/11 (còn 15 ngày). Ví `wallet_default` và `bank` tính ngân sách; `save` (tiết kiệm) thì không.
+describe('US13: budgetWalletIds (biên ngân sách theo ví)', () => {
+  const budget = budgetOf(3_000_000, '2026-11');
+  const today = '2026-11-16';
+  const budgetWalletIds: ReadonlySet<string> = new Set(['wallet_default', 'bank']);
+  let n = 0;
+  const inWallet = (t: Transaction, walletId: string): Transaction =>
+    walletId === 'wallet_default' ? t : { ...t, walletId };
+  const pair = (from: string, to: string, amount: number, date: string, deletedAt: string | null = null) => {
+    n += 1;
+    const outId = `out-${n}`;
+    const inId = `in-${n}`;
+    const base = { amount, categoryId: null, date, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z', deletedAt };
+    return [
+      inWallet({ ...base, id: outId, type: 'TRANSFER_OUT', transferPeerId: inId }, from),
+      inWallet({ ...base, id: inId, type: 'TRANSFER_IN', transferPeerId: outId }, to),
+    ];
+  };
+  const adjustment = (signedDelta: number, date: string, walletId = 'wallet_default'): Transaction =>
+    inWallet({ ...tx('ADJUSTMENT', Math.abs(signedDelta), date), categoryId: null, signedDelta }, walletId);
+  // TC3: chi trước hôm nay 1.800.000 ở ví trong ngân sách → hạn mức 80.000.
+  const base = () => [expense(1_000_000, '2026-11-05'), inWallet(expense(800_000, '2026-11-10'), 'bank')];
+
+  test('không truyền budgetWalletIds → y hệt cũ (TC3: hạn mức 80.000)', () => {
+    expect(computeDailyAllowance({ budget, transactions: base(), today })).toEqual(
+      computeDailyAllowance({ budget, transactions: base(), today, budgetWalletIds }),
+    );
+    expect(computeDailyAllowance({ budget, transactions: base(), today, budgetWalletIds }).dayLimit).toBe(80_000);
+  });
+
+  test('BR-24: chi/thu ở ví ngoài ngân sách không đổi hạn mức ngày', () => {
+    const list = [...base(), inWallet(expense(500_000, '2026-11-12'), 'save'), inWallet(income(2_000_000, '2026-11-12'), 'save'),
+      inWallet(expense(60_000, today), 'save')];
+    expect(computeDailyAllowance({ budget, transactions: list, today, budgetWalletIds })).toEqual({
+      status: 'SAFE', dayLimit: 80_000, remainingToday: 80_000, overBy: 0,
+    });
+  });
+
+  test('vắng budgetWalletIds thì chi ví ngoài ngân sách vẫn tính như cũ (tương thích ngược)', () => {
+    const list = [...base(), inWallet(expense(500_000, '2026-11-12'), 'save')];
+    // (3.000.000 − 2.300.000) ÷ 15 = 46.666 → 46.000
+    expect(computeDailyAllowance({ budget, transactions: list, today }).dayLimit).toBe(46_000);
+  });
+
+  test('BR-15/BR-36: ADJUSTMENT (số dư ban đầu, đối chiếu) không bao giờ đổi hạn mức', () => {
+    const list = [...base(), adjustment(1_000_000, '2026-11-05'), adjustment(-200_000, today, 'bank')];
+    expect(computeDailyAllowance({ budget, transactions: list, today, budgetWalletIds }).dayLimit).toBe(80_000);
+    expect(computeDailyAllowance({ budget, transactions: list, today }).dayLimit).toBe(80_000);
+  });
+
+  test('BR-32: chuyển nội bộ (trong↔trong, ngoài↔ngoài) bỏ qua', () => {
+    const list = [...base(), ...pair('wallet_default', 'bank', 300_000, '2026-11-12'), ...pair('bank', 'wallet_default', 70_000, today)];
+    expect(computeDailyAllowance({ budget, transactions: list, today, budgetWalletIds })).toEqual({
+      status: 'SAFE', dayLimit: 80_000, remainingToday: 80_000, overBy: 0,
+    });
+    const outside: ReadonlySet<string> = new Set(['wallet_default']);
+    const saves = [expense(1_800_000, '2026-11-05'), ...pair('bank', 'save', 500_000, '2026-11-12')];
+    expect(computeDailyAllowance({ budget, transactions: saves, today, budgetWalletIds: outside }).dayLimit).toBe(80_000);
+  });
+
+  test('BR-33: chuyển từ ví trong ngân sách ra ví ngoài trước hôm nay → trừ quỹ (900.000 ÷ 15 = 60.000)', () => {
+    const list = [...base(), ...pair('wallet_default', 'save', 300_000, '2026-11-12')];
+    expect(computeDailyAllowance({ budget, transactions: list, today, budgetWalletIds })).toEqual({
+      status: 'SAFE', dayLimit: 60_000, remainingToday: 60_000, overBy: 0,
+    });
+  });
+
+  test('BR-33: chuyển từ ví ngoài vào ví trong ngân sách → cộng quỹ (1.650.000 ÷ 15 = 110.000)', () => {
+    const list = [...base(), ...pair('save', 'bank', 450_000, '2026-11-14')];
+    expect(computeDailyAllowance({ budget, transactions: list, today, budgetWalletIds }).dayLimit).toBe(110_000);
+  });
+
+  test('BR-33: chuyển ra ngoài ngân sách hôm nay tính như chi hôm nay (50.000 / 80.000 → SAFE, còn 30.000)', () => {
+    const list = [...base(), ...pair('bank', 'save', 50_000, today)];
+    expect(computeDailyAllowance({ budget, transactions: list, today, budgetWalletIds })).toEqual({
+      status: 'SAFE', dayLimit: 80_000, remainingToday: 30_000, overBy: 0,
+    });
+  });
+
+  test('cặp chuyển đã xoá mềm, hoặc thiếu dòng đối ứng → bỏ qua', () => {
+    const [orphanOut] = pair('wallet_default', 'save', 300_000, '2026-11-12');
+    const list = [...base(), ...pair('wallet_default', 'save', 400_000, '2026-11-12', '2026-11-13T00:00:00.000Z'), orphanOut];
+    expect(computeDailyAllowance({ budget, transactions: list, today, budgetWalletIds }).dayLimit).toBe(80_000);
+  });
+
+  test('computeMonthlyRemaining áp dụng đồng nhất (BR-24, BR-15, BR-32, BR-33)', () => {
+    const list = [
+      ...base(),
+      inWallet(expense(500_000, '2026-11-12'), 'save'),
+      adjustment(1_000_000, '2026-11-02'),
+      ...pair('wallet_default', 'bank', 300_000, '2026-11-12'),
+      ...pair('wallet_default', 'save', 300_000, '2026-11-13'),
+      ...pair('save', 'bank', 450_000, '2026-11-14'),
+    ];
+    expect(computeMonthlyRemaining({ budget, transactions: list, today, budgetWalletIds })).toEqual({
+      status: 'SAFE', remainingMonth: 1_350_000, overBy: 0, monthBase: 3_450_000, spentThisMonth: 2_100_000,
+    });
+    // Vắng budgetWalletIds: như cũ, chỉ EXPENSE/INCOME, kể cả ví tiết kiệm.
+    expect(computeMonthlyRemaining({ budget, transactions: list, today })).toEqual({
+      status: 'WARNING', remainingMonth: 700_000, overBy: 0, monthBase: 3_000_000, spentThisMonth: 2_300_000,
+    });
+  });
+
+  test('TC22 vẫn đúng khi có budgetWalletIds: khoản cố định POSTED hôm nay không trừ 2 lần', () => {
+    const rent = expense(1_200_000, '2026-11-05');
+    const before = [1, 2, 3, 4].map((d) => expense(60_000, `2026-11-0${d}`));
+    const withIds = computeDailyAllowance({
+      budget, transactions: [...before, rent], today: '2026-11-05', reservedAmount: 0,
+      reservedTodayTransactionIds: new Set([rent.id]), budgetWalletIds,
+    });
+    expect(withIds).toEqual({ status: 'SAFE', dayLimit: 60_000, remainingToday: 60_000, overBy: 0 });
+  });
+});

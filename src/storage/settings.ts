@@ -1,4 +1,5 @@
 import { isValidReminderTime } from '@/logic/reminderSchedule';
+import { DEFAULT_WALLET_ID } from '@/logic/wallets';
 import type { BudgetMode, Settings, ThemeMode, WeekStartsOn } from '@/types';
 import { getDb, type SqlDb } from './db';
 
@@ -13,11 +14,12 @@ interface SettingsRow {
   reminder_invite_shown_at: string | null;
   budget_mode: BudgetMode | null;
   theme_mode: ThemeMode | null;
+  default_wallet_id: string | null;
 }
 
 const selectSettings = `
   SELECT reminder_enabled, reminder_time, week_starts_on, onboarding_done_at, reminder_invite_shown_at,
-    budget_mode, theme_mode
+    budget_mode, theme_mode, default_wallet_id
   FROM settings WHERE id = 1
 `;
 
@@ -42,6 +44,7 @@ export async function getSettings(): Promise<Settings> {
     reminderInviteShownAt: row.reminder_invite_shown_at,
     budgetMode: row.budget_mode ?? 'DAILY_ALLOWANCE',
     themeMode: row.theme_mode ?? 'SYSTEM',
+    defaultWalletId: row.default_wallet_id ?? DEFAULT_WALLET_ID,
   };
 }
 
@@ -57,6 +60,14 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
     throw new RangeError('Chế độ giao diện không hợp lệ.');
   }
   const db = getDb();
+  // US13a: ví mặc định phải là ví đang hoạt động.
+  if (patch.defaultWalletId !== undefined) {
+    const wallet = await db.getFirstAsync<{ id: string }>(
+      "SELECT id FROM wallets WHERE id = ? AND status = 'ACTIVE'",
+      [patch.defaultWalletId],
+    );
+    if (!wallet) throw new RangeError('Ví mặc định phải là ví đang hoạt động.');
+  }
   await createSettings(db);
   await db.runAsync(
     `UPDATE settings SET
@@ -66,7 +77,8 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
        onboarding_done_at = CASE WHEN ? = 1 THEN ? ELSE onboarding_done_at END,
        reminder_invite_shown_at = CASE WHEN ? = 1 THEN ? ELSE reminder_invite_shown_at END,
        budget_mode = COALESCE(?, budget_mode),
-       theme_mode = COALESCE(?, theme_mode)
+       theme_mode = COALESCE(?, theme_mode),
+       default_wallet_id = COALESCE(?, default_wallet_id)
      WHERE id = 1`,
     [
       patch.reminderEnabled === undefined ? null : Number(patch.reminderEnabled),
@@ -78,6 +90,7 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
       patch.reminderInviteShownAt ?? null,
       patch.budgetMode ?? null,
       patch.themeMode ?? null,
+      patch.defaultWalletId ?? null,
     ],
   );
 }

@@ -1,9 +1,10 @@
 import { clampNote } from '@/logic/amountInput';
+import { DEFAULT_WALLET_ID } from '@/logic/wallets';
 import type { CategoryId, Transaction, TransactionSource, TransactionType } from '@/types';
 import { daysInMonth } from '@/utils/date';
 import { getDb } from './db';
 
-interface TransactionRow {
+export interface TransactionRow {
   id: string;
   type: TransactionType;
   amount: number;
@@ -18,11 +19,14 @@ interface TransactionRow {
   exclude_from_report: number;
   budget_month: string | null;
   has_splits: number;
+  wallet_id: string | null;
+  transfer_peer_id: string | null;
+  signed_delta: number | null;
 }
 
-const SELECT_COLUMNS =
+export const SELECT_COLUMNS =
   'id, type, amount, category_id, note, date, created_at, updated_at, deleted_at, source, recurring_occurrence_id, ' +
-  'exclude_from_report, budget_month, has_splits';
+  'exclude_from_report, budget_month, has_splits, wallet_id, transfer_peer_id, signed_delta';
 
 export async function saveTransaction(t: Transaction): Promise<void> {
   // SQLite INTEGER vẫn nhận số lẻ nếu giá trị thỏa CHECK khoảng tiền.
@@ -31,12 +35,14 @@ export async function saveTransaction(t: Transaction): Promise<void> {
   await getDb().runAsync(
     `INSERT INTO transactions
       (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at, source, recurring_occurrence_id,
-       exclude_from_report, budget_month, has_splits)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       exclude_from_report, budget_month, has_splits, wallet_id, transfer_peer_id, signed_delta)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       t.id, t.type, t.amount, t.categoryId, t.note ?? null, t.date, t.createdAt, t.updatedAt, t.deletedAt,
       t.source ?? 'MANUAL', t.recurringOccurrenceId ?? null,
       Number(t.excludeFromReport === true), t.budgetMonth ?? null, Number(t.hasSplits === true),
+      // US13a/US13b: vắng mặt = ví mặc định / không có dòng đối ứng / không có delta.
+      t.walletId ?? DEFAULT_WALLET_ID, t.transferPeerId ?? null, t.signedDelta ?? null,
     ],
   );
 }
@@ -109,26 +115,51 @@ export async function updateTransaction(t: Transaction, now: Date = new Date()):
   if (!Number.isInteger(t.amount)) throw new RangeError('Số tiền phải là số nguyên VND.');
 
   const note = clampNote(t.note?.trim() ?? '').trimEnd() || null;
-  await getDb().runAsync(
+  const db = getDb();
+  const iso = now.toISOString();
+  const update = () => db.runAsync(
     `UPDATE transactions
      SET amount = ?,
          category_id = CASE
-           WHEN has_splits = 1 THEN NULL
+           WHEN has_splits = 1 OR type IN ('TRANSFER_OUT', 'TRANSFER_IN', 'ADJUSTMENT') THEN NULL
            WHEN type = 'INCOME' THEN (SELECT id FROM categories WHERE id = ? AND kind = 'INCOME')
            ELSE ?
          END,
          note = ?,
          exclude_from_report = COALESCE(?, exclude_from_report),
-         budget_month = CASE WHEN type = 'EXPENSE' THEN NULL WHEN ? = 1 THEN ? ELSE budget_month END,
+         budget_month = CASE WHEN type <> 'INCOME' THEN NULL WHEN ? = 1 THEN ? ELSE budget_month END,
+         wallet_id = CASE WHEN transfer_peer_id IS NULL THEN COALESCE(?, wallet_id) ELSE wallet_id END,
+         signed_delta = CASE
+           WHEN type <> 'ADJUSTMENT' THEN signed_delta
+           WHEN signed_delta < 0 THEN -?
+           ELSE ?
+         END,
          updated_at = ?
      WHERE id = ? AND deleted_at IS NULL`,
     [
       t.amount, t.categoryId, t.categoryId, note,
       t.excludeFromReport === undefined ? null : Number(t.excludeFromReport),
       t.budgetMonth === undefined ? 0 : 1, t.budgetMonth ?? null,
-      now.toISOString(), t.id,
+      t.walletId ?? null, t.amount, t.amount,
+      iso, t.id,
     ],
   );
+
+  // US13b (EC-17): khoản chuyển tiền đồng bộ số tiền & ghi chú sang dòng đối ứng trong cùng một transaction.
+  if (!(await linksOf(t.id))?.transferPeerId) {
+    await update();
+    return;
+  }
+  await runExclusiveTransaction(async () => {
+    const res = await update();
+    if (res.changes === 0) return;
+    const peerId = (await linksOf(t.id))?.transferPeerId;
+    if (!peerId) return;
+    await db.runAsync(
+      'UPDATE transactions SET amount = ?, note = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
+      [t.amount, note, iso, peerId],
+    );
+  });
 }
 
 // Hàng đợi cấp module cho các transaction định kỳ: `withTransactionAsync` không lồng nhau được, nên hai thao tác
@@ -142,13 +173,23 @@ export function runExclusiveTransaction(task: () => Promise<void>): Promise<void
   return run;
 }
 
-async function occurrenceIdOf(id: string): Promise<string | null> {
-  const row = await getDb().getFirstAsync<{ recurring_occurrence_id: string | null }>(
-    'SELECT recurring_occurrence_id FROM transactions WHERE id = ?',
+interface TransactionLinks {
+  occurrenceId: string | null;
+  transferPeerId: string | null;
+}
+
+/** Liên kết của một giao dịch: kỳ định kỳ (EC-16) và dòng đối ứng chuyển tiền (EC-17). `null` khi không có dòng. */
+async function linksOf(id: string): Promise<TransactionLinks | null> {
+  const row = await getDb().getFirstAsync<{ recurring_occurrence_id: string | null; transfer_peer_id: string | null }>(
+    'SELECT recurring_occurrence_id, transfer_peer_id FROM transactions WHERE id = ?',
     [id],
   );
-  return row?.recurring_occurrence_id ?? null;
+  if (!row) return null;
+  return { occurrenceId: row.recurring_occurrence_id ?? null, transferPeerId: row.transfer_peer_id ?? null };
 }
+
+const hasLinks = (links: TransactionLinks | null): boolean =>
+  links !== null && (links.occurrenceId !== null || links.transferPeerId !== null);
 
 /**
  * US06 (BR-90, Q6): xoá mềm; gọi lại trên khoản đã xoá là no-op, giữ nguyên `deleted_at` cũ.
@@ -160,14 +201,17 @@ export async function deleteTransaction(id: string, now: Date = new Date()): Pro
   const iso = now.toISOString();
   const softDelete = 'UPDATE transactions SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL';
 
-  if ((await occurrenceIdOf(id)) === null) {
+  if (!hasLinks(await linksOf(id))) {
     await db.runAsync(softDelete, [iso, iso, id]);
     return;
   }
   await runExclusiveTransaction(async () => {
     const res = await db.runAsync(softDelete, [iso, iso, id]);
     if (res.changes === 0) return;
-    const occurrenceId = await occurrenceIdOf(id);
+    const links = await linksOf(id);
+    // US13b (EC-17): xoá mềm luôn dòng đối ứng của cặp chuyển tiền.
+    if (links?.transferPeerId) await db.runAsync(softDelete, [iso, iso, links.transferPeerId]);
+    const occurrenceId = links?.occurrenceId ?? null;
     if (occurrenceId === null) return;
     await db.runAsync(
       `UPDATE recurring_occurrences SET status = 'PENDING', transaction_id = NULL, updated_at = ?
@@ -186,14 +230,17 @@ export async function restoreTransaction(id: string, now: Date = new Date()): Pr
   const iso = now.toISOString();
   const restore = 'UPDATE transactions SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL';
 
-  if ((await occurrenceIdOf(id)) === null) {
+  if (!hasLinks(await linksOf(id))) {
     await db.runAsync(restore, [iso, id]);
     return;
   }
   await runExclusiveTransaction(async () => {
     const res = await db.runAsync(restore, [iso, id]);
     if (res.changes === 0) return;
-    const occurrenceId = await occurrenceIdOf(id);
+    const links = await linksOf(id);
+    // US13b (EC-17): khôi phục luôn dòng đối ứng của cặp chuyển tiền.
+    if (links?.transferPeerId) await db.runAsync(restore, [iso, links.transferPeerId]);
+    const occurrenceId = links?.occurrenceId ?? null;
     if (occurrenceId === null) return;
     await db.runAsync(
       `UPDATE recurring_occurrences SET status = 'POSTED', transaction_id = ?, updated_at = ?
@@ -201,6 +248,29 @@ export async function restoreTransaction(id: string, now: Date = new Date()): Pr
       [id, iso, occurrenceId],
     );
   });
+}
+
+/** US13a: giao dịch chưa xoá của một ví (mới nhất trước) — dùng cho màn chi tiết ví. */
+export async function listTransactionsByWallet(walletId: string): Promise<Transaction[]> {
+  const rows = await getDb().getAllAsync<TransactionRow>(
+    `SELECT ${SELECT_COLUMNS}
+     FROM transactions
+     WHERE deleted_at IS NULL AND wallet_id = ?
+     ORDER BY date DESC, created_at DESC, rowid DESC`,
+    [walletId],
+  );
+  return rows.map(toTransaction);
+}
+
+/** US13a: mọi giao dịch chưa xoá (mọi ví, mọi ngày) — nguồn để tính số dư từng ví. */
+export async function listAllActiveTransactions(): Promise<Transaction[]> {
+  const rows = await getDb().getAllAsync<TransactionRow>(
+    `SELECT ${SELECT_COLUMNS}
+     FROM transactions
+     WHERE deleted_at IS NULL
+     ORDER BY date DESC, created_at DESC, rowid DESC`,
+  );
+  return rows.map(toTransaction);
 }
 
 /** US21 (AC4, BR-91): xoá vĩnh viễn khoản đã xoá mềm trước `cutoffIso`; không đụng khoản đang hoạt động hay bản xoá chưa đủ hạn. Trả số dòng đã xoá. */
@@ -219,7 +289,7 @@ export async function purgeDeletedTransactions(cutoffIso: string): Promise<numbe
   return res.changes ?? 0;
 }
 
-function toTransaction(row: TransactionRow): Transaction {
+export function toTransaction(row: TransactionRow): Transaction {
   return {
     id: row.id,
     type: row.type,
@@ -237,5 +307,9 @@ function toTransaction(row: TransactionRow): Transaction {
     ...(row.exclude_from_report === 1 ? { excludeFromReport: true } : {}),
     ...(row.budget_month === null ? {} : { budgetMonth: row.budget_month }),
     ...(row.has_splits === 1 ? { hasSplits: true } : {}),
+    // US13a/US13b: chỉ ghi khi khác mặc định ('wallet_default' / null) để giao dịch cũ giữ nguyên hình dạng.
+    ...(row.wallet_id && row.wallet_id !== DEFAULT_WALLET_ID ? { walletId: row.wallet_id } : {}),
+    ...(row.transfer_peer_id ? { transferPeerId: row.transfer_peer_id } : {}),
+    ...(row.signed_delta === null || row.signed_delta === undefined ? {} : { signedDelta: row.signed_delta }),
   };
 }
