@@ -278,6 +278,8 @@ export function SettingsScreen() {
           Tiện ích mở rộng
         </Text>
         <View style={styles.card}>
+          <ListRow label="Ví của tôi" onPress={() => router.push('/wallets')} />
+          <View style={styles.divider} />
           <ListRow label="Chia tiền nhóm" onPress={() => router.push('/groups')} />
           <View style={styles.divider} />
           <ListRow label="Vay mượn bạn bè" onPress={() => router.push('/debts')} />

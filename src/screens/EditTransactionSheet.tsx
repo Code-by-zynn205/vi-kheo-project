@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AmountInput } from '@/components/AmountInput';
 import { Button } from '@/components/Button';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { applyGoalAmountKey, GOAL_AMOUNT_MAX_ERROR_TEXT } from '@/components/ContributeSheet';
 import { EmptyState } from '@/components/EmptyState';
 import { NoteInput } from '@/components/NoteInput';
 import { NumericKeypad } from '@/components/NumericKeypad';
@@ -30,10 +31,12 @@ import { TagPickerButton, TagPickerSheet } from '@/components/TagPickerSheet';
 import { TopBar } from '@/components/TopBar';
 import { setReportDetailFeedback } from '@/hooks/reportDetailFeedback';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
+import { buildTransferTitles, readWalletsSafely } from '@/hooks/useWallets';
 import { applyAmountKey, canSaveAmount, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
 import { DEFAULT_EXPENSE_CATEGORY } from '@/logic/categories';
 import { isEdited } from '@/logic/editForm';
 import { nextMonthOf } from '@/logic/entryOptions';
+import { MAX_WALLET_AMOUNT } from '@/logic/wallets';
 import { syncReminders } from '@/reminder/scheduler';
 import { listCategories } from '@/storage/categories';
 import { getTransactionSplits, updateTransactionWithSplits } from '@/storage/splits';
@@ -76,7 +79,8 @@ type LoadState = { status: 'loading' } | { status: 'error' } | { status: 'ready'
 
 /**
  * EditTransactionSheet (US06): sửa số tiền, danh mục (khoản chi) và ghi chú của một khoản, hoặc xoá khoản đó.
- * Không đổi loại Chi/Thu và không đổi ngày (BR-11). Mở không có `id`, khoản không tồn tại hoặc đã xoá → đóng ngay.
+ * Không đổi loại Chi/Thu và không đổi ngày (BR-11). US13b: khoản chuyển tiền / đối chiếu chỉ sửa số tiền, ghi chú
+ * hoặc xoá; cặp chuyển tiền được đồng bộ ở tầng lưu trữ (EC-17). Mở không có `id`, khoản không tồn tại hoặc đã xoá → đóng ngay.
  */
 export function EditTransactionSheet() {
   const styles = useThemedStyles(createStyles);
@@ -84,7 +88,9 @@ export function EditTransactionSheet() {
   const { id, from } = useLocalSearchParams<{ id?: string; from?: string }>();
   // Mở từ Lịch sử (US08) thì lưu/xoá xong quay về /history; mở từ chi tiết danh mục (US25) thì `router.back()`;
   // mặc định về Home (US06).
-  const returnPath: ReturnPath = from === 'history' ? '/history' : from === 'report-detail' ? 'back' : '/';
+  // Mở từ chi tiết ví (US13) cũng `router.back()` và nhận phản hồi như chi tiết danh mục.
+  const returnPath: ReturnPath =
+    from === 'history' ? '/history' : from === 'report-detail' || from === 'wallet' ? 'back' : '/';
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [reloadKey, setReloadKey] = useState(0);
   // Chỉ đóng tự động đúng một lần dù effect chạy lại (Review Focus #3).
@@ -145,6 +151,13 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const isExpense = tx.type === 'EXPENSE';
+  const isTransfer = tx.type === 'TRANSFER_OUT' || tx.type === 'TRANSFER_IN';
+  const isAdjustment = tx.type === 'ADJUSTMENT';
+  // US13b: chuyển tiền / đối chiếu không có danh mục, nhãn hay tuỳ chọn thu chi; trần số tiền theo ví.
+  const isWalletEntry = isTransfer || isAdjustment;
+  const adjustmentDown = isAdjustment && (tx.signedDelta ?? tx.amount) < 0;
+  const amountAllowed = (value: number) =>
+    isWalletEntry ? Number.isInteger(value) && value >= 1 && value <= MAX_WALLET_AMOUNT : canSaveAmount(value);
   const hadSplits = isExpense && tx.hasSplits === true;
   // US23 AC7: khoản thu có thể mang danh mục thu; khoản chi chia nhỏ thì không có danh mục.
   const originalCategory: CategoryId | null = isExpense
@@ -154,6 +167,7 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
     : tx.categoryId;
 
   const [amount, setAmount] = useState(tx.amount);
+  const [transferTitle, setTransferTitle] = useState<string | undefined>();
   const [categoryId, setCategoryId] = useState<CategoryId>(tx.categoryId ?? DEFAULT_EXPENSE_CATEGORY);
   const [incomeCategoryId, setIncomeCategoryId] = useState<CategoryId | null>(isExpense ? null : tx.categoryId);
   // US23: danh mục (kể cả đã ẩn) đọc best-effort; chưa đọc được thì chip hiện 6 danh mục hệ thống như cũ.
@@ -205,7 +219,26 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
     };
   }, []);
 
+  // Tên hai ví của lần chuyển, best-effort: không đọc được thì chỉ thiếu dòng này.
   useEffect(() => {
+    const peerId = tx.transferPeerId;
+    if (!isTransfer || !peerId) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [peer, wallets] = await Promise.all([getTransaction(peerId), readWalletsSafely()]);
+        if (!cancelled && peer) setTransferTitle(buildTransferTitles([tx, peer], wallets)[tx.id]);
+      } catch {
+        // Bỏ qua.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isTransfer, tx]);
+
+  useEffect(() => {
+    if (isWalletEntry) return;
     let cancelled = false;
     getTransactionTags(tx.id).then(
       (tags) => {
@@ -221,7 +254,7 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
     return () => {
       cancelled = true;
     };
-  }, [tx.id]);
+  }, [isWalletEntry, tx.id]);
 
   useEffect(() => {
     if (!hadSplits) return;
@@ -295,15 +328,15 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
   const onKey = useCallback(
     (key: AmountKey) => {
       if (busyRef.current) return;
-      const result = applyAmountKey(amount, key);
+      const result = isWalletEntry ? applyGoalAmountKey(amount, key) : applyAmountKey(amount, key);
       setAmount(result.value);
       if (result.error === 'ERR_AMOUNT_MAX') {
-        setAmountError(AMOUNT_ERROR_TEXT);
+        setAmountError(isWalletEntry ? GOAL_AMOUNT_MAX_ERROR_TEXT : AMOUNT_ERROR_TEXT);
         clearTimeout(amountErrorTimer.current);
         amountErrorTimer.current = setTimeout(() => setAmountError(undefined), AMOUNT_ERROR_MS);
       }
     },
-    [amount],
+    [amount, isWalletEntry],
   );
 
   const onClearAmount = useCallback(() => {
@@ -326,7 +359,7 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
   };
 
   const onSave = async () => {
-    if (busyRef.current || !dirty || !canSaveAmount(amount) || splitStale) return;
+    if (busyRef.current || !dirty || !amountAllowed(amount) || splitStale) return;
     busyRef.current = true;
     setBusy(true);
     setFailure(null);
@@ -403,7 +436,13 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <View {...swipeHandlers}>
         <View style={styles.handle} />
-        <TopBar variant="sheet" title={isExpense ? 'Sửa khoản chi' : 'Sửa khoản thu'} onClose={onClose} />
+        <TopBar
+          variant="sheet"
+          title={
+            isTransfer ? 'Sửa chuyển tiền' : isAdjustment ? 'Sửa đối chiếu số dư' : isExpense ? 'Sửa khoản chi' : 'Sửa khoản thu'
+          }
+          onClose={onClose}
+        />
         <Text style={styles.recordedAt}>{formatRecordedAt(tx.createdAt, tx.date)}</Text>
       </View>
 
@@ -412,10 +451,22 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
         contentContainerStyle={styles.bodyContent}
         keyboardShouldPersistTaps="handled"
       >
+        {isTransfer ? (
+          <View>
+            {transferTitle ? <Text style={styles.walletTitle}>{transferTitle}</Text> : null}
+            <Text style={styles.caption}>Sửa hoặc xoá sẽ áp dụng cho cả hai ví.</Text>
+          </View>
+        ) : null}
+        {isAdjustment ? (
+          <Text style={styles.caption}>
+            {adjustmentDown ? 'Điều chỉnh giảm số dư ví' : 'Điều chỉnh tăng số dư ví'}
+          </Text>
+        ) : null}
         <AmountInput
           ref={amountRef}
           amount={amount}
-          tone={isExpense ? 'expense' : 'income'}
+          // `expense` là màu chữ trung tính: dùng cho cả chuyển tiền.
+          tone={isExpense || isTransfer || adjustmentDown ? 'expense' : 'income'}
           error={amountError}
           focused={!noteFocused}
         />
@@ -445,7 +496,7 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
         {isExpense && !splitActive ? (
           <QuickCategoryChip value={categoryId} onChange={onCategoryChange} categories={chipCategories} />
         ) : null}
-        {!isExpense && incomeOptionCount >= 2 ? (
+        {tx.type === 'INCOME' && incomeOptionCount >= 2 ? (
           <QuickCategoryChip
             value={incomeCategoryId}
             onChange={(next) => !busyRef.current && setIncomeCategoryId(next)}
@@ -455,7 +506,13 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
           />
         ) : null}
         <NoteInput
-          placeholder={isExpense ? 'Ghi chú nhanh (không bắt buộc)…' : 'Ví dụ: lương làm thêm, nhà gửi'}
+          placeholder={
+            isExpense
+              ? 'Ghi chú nhanh (không bắt buộc)…'
+              : isWalletEntry
+                ? 'Ghi chú (không bắt buộc)…'
+                : 'Ví dụ: lương làm thêm, nhà gửi'
+          }
           value={note}
           onChange={(next) => {
             if (!busyRef.current) setNote(next);
@@ -463,35 +520,39 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
           onFocus={() => setNoteFocused(true)}
           onBlur={() => setNoteFocused(false)}
         />
-        <View style={styles.chipRow}>
-          {isExpense && !splitActive ? (
-            <OptionChip label="Chia danh mục" onPress={() => setSplitOpen(true)} disabled={busy || amount <= 0} />
-          ) : null}
-          {isExpense ? (
-            <OptionChip
-              label="Không tính vào báo cáo"
-              role="switch"
-              active={excludeFromReport}
-              onPress={() => setExcludeFromReport((v) => !v)}
-              disabled={busy}
-              hint={EXCLUDE_REPORT_NOTE}
-            />
-          ) : (
-            <OptionChip
-              label="Tính vào quỹ tháng sau"
-              role="switch"
-              active={nextMonthIncome}
-              onPress={() => setNextMonthIncome((v) => !v)}
-              disabled={busy}
-            />
-          )}
-        </View>
+        {isWalletEntry ? null : (
+          <View style={styles.chipRow}>
+            {isExpense && !splitActive ? (
+              <OptionChip label="Chia danh mục" onPress={() => setSplitOpen(true)} disabled={busy || amount <= 0} />
+            ) : null}
+            {isExpense ? (
+              <OptionChip
+                label="Không tính vào báo cáo"
+                role="switch"
+                active={excludeFromReport}
+                onPress={() => setExcludeFromReport((v) => !v)}
+                disabled={busy}
+                hint={EXCLUDE_REPORT_NOTE}
+              />
+            ) : (
+              <OptionChip
+                label="Tính vào quỹ tháng sau"
+                role="switch"
+                active={nextMonthIncome}
+                onPress={() => setNextMonthIncome((v) => !v)}
+                disabled={busy}
+              />
+            )}
+          </View>
+        )}
         {isExpense && excludeFromReport ? <Text style={styles.caption}>{EXCLUDE_REPORT_NOTE}</Text> : null}
-        <TagPickerButton
-          count={selectedTagIds.length}
-          onPress={() => setTagPickerOpen(true)}
-          disabled={busy || originalTagIds === null}
-        />
+        {isWalletEntry ? null : (
+          <TagPickerButton
+            count={selectedTagIds.length}
+            onPress={() => setTagPickerOpen(true)}
+            disabled={busy || originalTagIds === null}
+          />
+        )}
         {/* Xoá không hỏi lại: có "Hoàn tác" 8 giây ở màn quay về thay thế (AC6); nằm cuối vùng cuộn, tách khỏi nút Lưu ghim ở dưới. */}
         <Pressable
           onPress={onDelete}
@@ -509,7 +570,7 @@ function EditForm({ tx, returnPath }: { tx: Transaction; returnPath: ReturnPath 
         <Button
           label="Lưu thay đổi"
           onPress={onSave}
-          disabled={!dirty || !canSaveAmount(amount) || busy || splitStale}
+          disabled={!dirty || !amountAllowed(amount) || busy || splitStale}
         />
         {noteFocused ? null : <NumericKeypad onKey={onKey} onClear={onClearAmount} disabled={busy} />}
       </View>
@@ -575,6 +636,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   bodyContent: { paddingHorizontal: spacing.page, paddingTop: spacing.lg, paddingBottom: spacing.lg, gap: spacing.lg },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   caption: { ...typography.caption, color: colors.textSecondary },
+  walletTitle: { ...typography.sectionTitle, color: colors.textPrimary },
   staleText: { ...typography.body, color: colors.dangerText },
   footer: { paddingHorizontal: spacing.page, paddingBottom: spacing.sm, gap: spacing.sm },
   deleteButton: {

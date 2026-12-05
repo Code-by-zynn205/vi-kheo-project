@@ -239,6 +239,7 @@ export function HomeScreen() {
               <TransactionItem
                 transaction={item}
                 categories={categories}
+                transferTitle={data.transferTitles?.[item.id]}
                 onPress={() => router.push({ pathname: '/edit/[id]', params: { id: item.id } })}
               />
             )}

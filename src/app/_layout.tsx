@@ -94,6 +94,9 @@ function RootNavigator({ bootstrap }: { bootstrap: ReturnType<typeof useAppBoots
         <Stack.Screen name="debts/index" />
         <Stack.Screen name="debts/form" />
         <Stack.Screen name="debts/[id]" />
+        <Stack.Screen name="wallets/index" />
+        <Stack.Screen name="wallets/form" />
+        <Stack.Screen name="wallets/[id]" />
       </Stack>
     </BootstrapContext.Provider>
   );

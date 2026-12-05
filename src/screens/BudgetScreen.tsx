@@ -212,6 +212,7 @@ export function BudgetScreen() {
               ) : null}
             </View>
 
+            <ListRow label="Ví của tôi" onPress={() => router.push('/wallets')} />
             <ListRow label="Khoản định kỳ" onPress={() => router.push('/recurring')} />
             <ListRow label="Mục tiêu tiết kiệm" onPress={() => router.push('/goals')} />
             <ListRow label="Hạn mức theo danh mục" onPress={() => router.push('/category-budgets')} />
