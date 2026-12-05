@@ -138,7 +138,7 @@ export function filterTransactions(
   let totalIncome = 0;
   for (const t of items) {
     if (t.type === 'EXPENSE') totalExpense += t.amount;
-    else totalIncome += t.amount;
+    else if (t.type === 'INCOME') totalIncome += t.amount;
   }
   return { items, count: items.length, totalExpense, totalIncome };
 }
