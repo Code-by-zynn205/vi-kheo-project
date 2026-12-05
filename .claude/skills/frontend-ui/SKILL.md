@@ -57,7 +57,7 @@ Màn hình chỉ gọi `logic/` và `storage/`, không tự tính tiền.
 | Bước | Việc | Skill | File sinh ra |
 | :-: | :--- | :--- | :--- |
 | 1 | Kiểm tra PRD có trạng thái `Đã duyệt`, không còn câu hỏi mở; đã có ADR nền tảng `Đã chấp nhận` và `technical-design.md` | `tech-decision` (nếu chưa có) | — |
-| 2 | Tạo nhánh `feature/USxx-<english-slug>` | `using-git-worktrees` (tuỳ chọn) | — |
+| 2 | Tạo nhánh `feature/USxx-<english-slug>` từ `main` | — | — |
 | 3 | Làm rõ cách làm với AI, chốt thiết kế kỹ thuật | `brainstorming` | `docs/plans/specs/YYYY-MM-DD-USxx-<english-slug>-design.md` |
 | 4 | Viết plan: phần đầu có PRD và skill áp dụng; Global Constraints chép mục 6 của từng skill nhóm liên quan; task giao diện theo `templates/screen-task.md`, task tính tiền theo `budget-logic/templates/logic-task.md` | `writing-plans` | `docs/plans/YYYY-MM-DD-USxx-<english-slug>.md` |
 | 5 | Làm theo plan, mỗi task một commit | `executing-plans` | code trong `src/` |

@@ -1,11 +1,12 @@
 # Màn hình `PrivacyScreen`
 
-> **Giai đoạn:** 2 – Design System & Prototype · **Skill:** design-system (mục 4.4a) · **Trạng thái:** Đang làm – chờ cặp UI/UX duyệt · **Phụ trách:** Lê Thị Nhật Vy, Phạm Viết Hưng · **Cập nhật:** 21/11/2026
+> **Giai đoạn:** 2 – Design System & Prototype · **Skill:** design-system (mục 4.4a) · **Trạng thái:** Xong – cặp UI/UX (Lê Thị Nhật Vy, Phạm Viết Hưng) đã duyệt & đối chiếu code (05/12/2026) · **Phụ trách:** Lê Thị Nhật Vy, Phạm Viết Hưng · **Cập nhật:** 05/12/2026
 
-- **User Story:** Chưa có User Story – đề xuất PO duyệt cùng `SettingsScreen` (US05); nội dung bám EC-10, Q4
-- **Sprint:** 3 (Cần bổ sung – SM chốt)
-- **Figma:** [trang Demo UI](https://www.figma.com/design/r3QiOYkP7orX9dNyDEDmvl/V%C3%AD-Kh%C3%A9o?node-id=111-1476) – `PrivacyScreen / Default` ở hàng `SettingsScreen – states` · đối chiếu lần cuối 21/11/2026 (bản AI dựng, chờ cặp UI/UX duyệt)
-- **Prototype:** Chưa có – nối ở trang [Prototype](https://www.figma.com/design/r3QiOYkP7orX9dNyDEDmvl/V%C3%AD-Kh%C3%A9o?node-id=112-2259) khi mở rộng lên 18 luồng (`screen-inventory.md` mục 4)
+- **User Story:** US20 (Done, PR #17 – Quyền riêng tư, giới thiệu & xoá toàn bộ dữ liệu; nội dung bám EC-10, Q4)
+- **Sprint:** 4 (R1.5 – Done, PR #17)
+- **Mã nguồn đã triển khai:** `src/screens/PrivacyScreen.tsx`
+- **Figma:** [trang Demo UI](https://www.figma.com/design/r3QiOYkP7orX9dNyDEDmvl/V%C3%AD-Kh%C3%A9o?node-id=111-1476) – `PrivacyScreen / Default` ở hàng `SettingsScreen – states` · đối chiếu lần cuối 05/12/2026 (cặp UI/UX đã duyệt & đối chiếu code)
+- **Prototype:** [trang Prototype](https://www.figma.com/design/r3QiOYkP7orX9dNyDEDmvl/V%C3%AD-Kh%C3%A9o?node-id=112-2259) (Figma)
 - **Mở từ:** mục "Quyền riêng tư" trong danh sách "Khác" của `SettingsScreen`
 
 > Số liệu trong file là dữ liệu minh hoạ để dựng giao diện, không phải số liệu thật.
@@ -13,13 +14,13 @@
 ## 1. Bố cục (từ trên xuống)
 
 1. `TopBar` back-title: "Quyền riêng tư".
-2. 4 thẻ nối tiếp, mỗi thẻ: tiêu đề kiểu BodyStrong `--color-text-primary` + nội dung kiểu Body `--color-text-secondary`.
+2. 4 thẻ nối tiếp trong `ScrollView`, mỗi thẻ: tiêu đề kiểu `sectionTitle` `--color-text-primary` + nội dung kiểu `body` `--color-text-secondary`.
 
 ## 2. Trạng thái
 
 | Trạng thái | Khi nào | Hiển thị |
 | :--- | :--- | :--- |
-| Mặc định | Luôn | 4 thẻ nội dung tĩnh |
+| Mặc định | Luôn | 4 thẻ nội dung tĩnh giải thích rõ nguyên tắc lưu cục bộ |
 
 ## 3. Thao tác
 
@@ -39,5 +40,5 @@
 
 ## 5. Ngoài phạm vi
 
-- Đây là lời giải thích cho người dùng thử ở R1, không phải văn bản pháp lý.
-- Khi có R3 (đăng nhập, đồng bộ), thẻ 1 và 2 **phải viết lại**: chữ hiện tại chỉ đúng khi không có máy chủ.
+- Đây là lời giải thích minh bạch cho người dùng ở R1/R2 (lưu cục bộ 100%), không phải văn bản điều khoản pháp lý đám mây.
+- Khi nâng lên R3 (`US17a–d` – đăng nhập, đồng bộ đám mây), thẻ 1 và 2 bắt buộc phải cập nhật lại theo `ConsentRecord` và quyết định `Q14`.

@@ -29,7 +29,7 @@ Lệnh lỗi thì sửa rồi chạy lại cả bảng của phần đó, không
 
 Kết thúc bằng:
 
-- **Đã chạy:** từng lệnh + kết quả (vd. `bash scripts/sync-skills.sh --check` – "Kiểm tra xong: 30 skill, không có lỗi").
+- **Đã chạy:** từng lệnh + kết quả (vd. `bash scripts/sync-skills.sh --check` – "Kiểm tra xong: 24 skill, không có lỗi").
 - **Chạy thật trên điện thoại:** máy nào, AC nào Đạt; ảnh chụp ở đâu.
 - **Giả lập:** phần nào thử trên trình giả lập / trình duyệt và vì sao.
 - **Chưa kiểm chứng:** việc chưa chạy thật – ghi "không có" nếu đủ.

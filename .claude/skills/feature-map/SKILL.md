@@ -23,7 +23,7 @@ Không đề xuất gì cho một khu mình chưa lập bản đồ. Bản đồ
 
 3. **Ghi ranh giới:** dữ liệu thuộc thực thể nào, hai nơi nào phải khớp nhau (đặc tả ↔ Figma, PRD ↔ `data-analysis.md`, công thức trong code ↔ `budget-logic` mục 4.2).
 4. **Ghi mục "Chưa rõ":** những gì chưa đọc tới. Không lấp chỗ trống bằng phỏng đoán.
-5. **Trình bày** bằng một cây hoặc bảng ≤ 20 dòng (xem `show-me`).
+5. **Trình bày** bằng một cây hoặc bảng <= 20 dòng.
 
 ## Ví dụ (đọc ngày 26/11/2026, đọc lại trước khi dựa vào)
 
