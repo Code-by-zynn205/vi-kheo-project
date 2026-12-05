@@ -1,6 +1,8 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { budgetWalletIdsOf, readWalletsSafely } from '@/hooks/useWallets';
 import { applyAmountKey, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
+import { toBudgetView } from '@/logic/dailyAllowance';
 import { computeReservedFixedCosts } from '@/logic/reservedFixedCosts';
 import { computeGoalsFundImpact } from '@/logic/savingsGoal';
 import { getBudget, getPreviousBudget } from '@/storage/budgets';
@@ -47,7 +49,8 @@ interface BudgetData {
   month: string;
   current: MonthlyBudget | null;
   previous: MonthlyBudget | null;
-  transactions: Transaction[];
+  /** Giao dịch tháng theo góc nhìn ngân sách (US13a BR-24, US13b BR-33), cùng quy ước với Home. */
+  transactions: readonly Transaction[];
   /** US09b: tổng và số khoản cố định chưa chi trong tháng (0 khi lỗi đọc hoặc chưa có quy tắc). */
   reservedFixed: { total: number; count: number };
   /** US11: tác động của mục tiêu tiết kiệm lên quỹ chi tiêu tháng (cộng vào `reservedAmount`); 0 khi lỗi đọc hoặc chưa có mục tiêu. */
@@ -106,7 +109,7 @@ async function readGoalImpact(month: string, today: string): Promise<number> {
 }
 
 /**
- * Ngân sách tháng của `today`, ngân sách tháng liền trước và giao dịch tháng này.
+ * Ngân sách tháng của `today`, ngân sách tháng liền trước và giao dịch tháng này (đã bỏ ví ngoài ngân sách).
  * Đọc lại khi màn hình lấy focus hoặc khi tháng đổi; chỉ nhận kết quả của lần đọc mới nhất
  * và không bao giờ ghép dữ liệu của tháng khác (giống `useTodayTransactions`).
  */
@@ -128,13 +131,14 @@ export function useBudgetData(today: string): BudgetDataState & {
       readMonthTransactions(month, monthStart, monthEnd),
       readReservedFixed(month),
       readGoalImpact(month, today),
+      readWalletsSafely(),
     ]).then(
-      ([current, previous, transactions, reservedFixed, goalImpact]): LoadedBudget => ({
+      ([current, previous, transactions, reservedFixed, goalImpact, wallets]): LoadedBudget => ({
         failed: false,
         month,
         current,
         previous,
-        transactions,
+        transactions: toBudgetView(transactions, budgetWalletIdsOf(wallets)),
         reservedFixed,
         goalImpact,
       }),

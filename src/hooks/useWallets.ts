@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatTransferTitle } from '@/logic/transfers';
 import {
   DEFAULT_WALLET_ID,
@@ -54,7 +54,38 @@ export function buildTransferTitles(
   return titles;
 }
 
-/** Danh sách chung (Home): một lần chuyển tiền chỉ hiện một hàng (dòng ra). */
+const NO_WALLETS: Wallet[] = [];
+const NO_TITLES: Record<string, string> = {};
+
+/**
+ * Tiêu đề chuyển tiền cho danh sách đang hiển thị (BR-02). Chỉ đọc ví khi `shown` thật sự có khoản chuyển tiền;
+ * tên hai ví được ghép từ `source` (danh sách đầy đủ, trước khi lọc) và đọc lại khi `source` được tải lại.
+ */
+export function useTransferTitles(
+  shown: readonly Transaction[] | null,
+  source: readonly Transaction[] | null,
+): Record<string, string> {
+  const needed = shown?.some((t) => t.type === 'TRANSFER_OUT' || t.type === 'TRANSFER_IN') ?? false;
+  const [wallets, setWallets] = useState<Wallet[]>(NO_WALLETS);
+
+  useEffect(() => {
+    if (!needed) return undefined;
+    let cancelled = false;
+    void readWalletsSafely().then((rows) => {
+      if (!cancelled) setWallets(rows);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [needed, source]);
+
+  return useMemo(
+    () => (needed && source ? buildTransferTitles(source, wallets) : NO_TITLES),
+    [needed, source, wallets],
+  );
+}
+
+/** Danh sách chung (Home, Lịch sử): một lần chuyển tiền chỉ hiện một hàng (dòng ra). */
 export function collapseTransferPairs(transactions: readonly Transaction[]): Transaction[] {
   const ids = new Set(transactions.map((t) => t.id));
   return transactions.filter(
