@@ -1,6 +1,6 @@
 # SPEC-UI-BUGS-PRE-DEMO — Sửa 9 lỗi giao diện trước demo (UI-BUG-01..09)
 
-> **Giai đoạn:** 3 – Triển khai & Kiểm thử · **Skill:** design-system, verify-change · **Trạng thái:** Đang làm · **Nguồn:** `docs/design/ui-review-full-app.md` (PR #29, 3 thẻ Trello Sprint 3) · **Cập nhật:** 05/12/2026
+> **Giai đoạn:** 3 – Triển khai & Kiểm thử · **Skill:** design-system, verify-change · **Trạng thái:** Xong · **Nguồn:** `docs/design/ui-review-full-app.md` (PR #29, 3 thẻ Trello Sprint 3) · **Cập nhật:** 05/12/2026
 
 ## 1. Mục tiêu & Phạm vi
 
