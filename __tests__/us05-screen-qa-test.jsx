@@ -255,7 +255,7 @@ test('AC1: cài mới, mục Nhắc nhở đứng trước Về dữ liệu và 
   await render('/settings');
 
   expect([...container.querySelectorAll('[role="heading"]')].map((node) => node.textContent))
-    .toEqual(['Cài đặt', 'Nhắc nhở', 'Về dữ liệu', 'Tiện ích mở rộng', 'Khác']);
+    .toEqual(['Cài đặt', 'Nhắc nhở', 'Hiển thị & Ngân sách', 'Về dữ liệu', 'Tiện ích mở rộng', 'Khác']);
   expect(button('Chia tiền nhóm')?.textContent).toBe('Chia tiền nhóm');
   const toggle = button(toggleLabel);
   expect([...toggle.querySelectorAll('span')].map((node) => node.textContent))

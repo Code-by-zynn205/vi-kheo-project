@@ -376,12 +376,13 @@ test('AC11: bootstrap chờ Settings, vào onboarding một lần, ba trang đú
   await renderApp();
   expect(text('Ví Khéo')).toBeDefined();
   expect(path()).toBeUndefined();
+  expect(getSettings).toHaveBeenCalledTimes(1);
   expect(getTestNavigation().replace).not.toHaveBeenCalled();
   await act(async () => reading.resolve({ onboardingDoneAt: null }));
   expect(path()).toBe('/onboarding');
   expect(openAppDb).toHaveBeenCalledTimes(1);
   expect(ensureAppMeta).toHaveBeenCalledWith(today);
-  expect(getSettings).toHaveBeenCalledTimes(1);
+  expect(getSettings).toHaveBeenCalledTimes(3); // Bootstrap, Home lấy focus trước redirect, ThemeProvider.
   expect(getTestNavigation().replace.mock.calls).toEqual([['/onboarding']]);
   const [list] = FlatList.mock.lastCall;
   expect(list.horizontal).toBe(true);
@@ -421,7 +422,7 @@ test('AC11: bootstrap chờ Settings, vào onboarding một lần, ba trang đú
   expect(text(noBudget)).toBeDefined();
   expect(getTestNavigation().replace.mock.calls).toEqual([['/onboarding'], ['/onboarding-budget'], ['/']]);
   expect(openAppDb).toHaveBeenCalledTimes(1);
-  expect(getSettings).toHaveBeenCalledTimes(1);
+  expect(getSettings).toHaveBeenCalledTimes(4); // Home lấy focus sau khi hoàn tất onboarding.
 });
 
 test('BR-120: Back trên Home sau khi hoàn tất bước ngân sách không được mở lại onboarding', async () => {
@@ -476,13 +477,14 @@ test('AC12 / Focus 5: lần gọi đúp khi đang ghi chỉ lưu một lần, m�
   expect(getTestNavigation().replace.mock.calls).toEqual([['/onboarding']]);
   await act(async () => writing.resolve());
   expect(path()).toBe('/');
+  expect(getSettings).toHaveBeenCalledTimes(4);
   await act(async () => root.unmount());
   root = createRoot(container);
   await renderApp();
   expect(path()).toBe('/');
   expect(text(noBudget)).toBeDefined();
   expect(button(skipLabel)).toBeNull();
-  expect(getSettings).toHaveBeenCalledTimes(2);
+  expect(getSettings).toHaveBeenCalledTimes(7); // Mở lại: bootstrap, Home lấy focus, ThemeProvider.
   expect(getTestNavigation().replace).not.toHaveBeenCalled();
 });
 
@@ -508,11 +510,12 @@ test('bootstrap Settings lỗi mở Home, Thử lại đọc thành công bản 
   await renderApp();
   expect(path()).toBe('/');
   expect(text('Không tải được dữ liệu. Thử mở lại app.')).toBeDefined();
+  expect(getSettings).toHaveBeenCalledTimes(2); // Bootstrap lỗi, Home lấy focus ở trạng thái lỗi.
   expect(getTestNavigation().replace).not.toHaveBeenCalled();
   await press('Thử lại');
   expect(openAppDb).toHaveBeenCalledTimes(2);
   expect(ensureAppMeta).toHaveBeenCalledTimes(2);
-  expect(getSettings).toHaveBeenCalledTimes(2);
+  expect(getSettings).toHaveBeenCalledTimes(5); // Sau thử lại: bootstrap, Home lấy focus, ThemeProvider.
   expect(path()).toBe('/onboarding');
   expect(getTestNavigation().replace.mock.calls).toEqual([['/onboarding']]);
   await press(skipLabel);
