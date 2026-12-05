@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { LoggingStreak } from '@/logic/streak';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { Icon } from './Icon';
@@ -11,6 +12,8 @@ interface StreakCardProps {
 
 /** Chuỗi ngày ghi chép liên tiếp (US16). Chuỗi < 1 thì ẩn hoàn toàn (AC3). */
 export function StreakCard({ streak }: StreakCardProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   if (streak.currentStreak < 1) return null;
 
   return (
@@ -26,7 +29,7 @@ export function StreakCard({ streak }: StreakCardProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -12,7 +12,8 @@ import { canSaveAmount } from '@/logic/amountInput';
 import { budgetPreview, createMonthlyBudget } from '@/logic/budgetForm';
 import { saveOnboardingBudget } from '@/storage/budgets';
 import { updateSettings } from '@/storage/settings';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatMonthYear, monthOf } from '@/utils/date';
@@ -22,6 +23,7 @@ const SAVE_ERROR_TEXT = 'Chưa lưu được. Thử lại.';
 
 /** OnboardingBudgetScreen (US02): hỏi ngân sách tháng này ngay lần đầu dùng app. Lối vào từ `OnboardingScreen` làm ở US03. */
 export function OnboardingBudgetScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const today = useToday();
   const { amount, error, onKey, onClear } = useBudgetAmount();
@@ -115,7 +117,7 @@ export function OnboardingBudgetScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: spacing.page, paddingTop: spacing.xl, paddingBottom: spacing.lg, gap: spacing.md },

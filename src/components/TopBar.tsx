@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { Icon } from './Icon';
@@ -14,6 +15,7 @@ interface TopBarProps {
 }
 
 export function TopBar({ variant, title, subtitle, onBack, onClose }: TopBarProps) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.bar}>
       {variant === 'back-title' ? (
@@ -36,7 +38,7 @@ export function TopBar({ variant, title, subtitle, onBack, onClose }: TopBarProp
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   bar: {
     minHeight: 56,
     flexDirection: 'row',

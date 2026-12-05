@@ -3,7 +3,8 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { applyAmountKey, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
 import { computeEqualShares, computePercentShares, validateExactShares } from '@/logic/splitGroup';
 import { addSharedExpense, SplitGroupError } from '@/storage/splitGroups';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { SplitMember, SplitMethod } from '@/types';
@@ -67,6 +68,8 @@ interface SharedExpenseSheetProps {
 
 /** Sheet "Ghi khoản chung" (US15, M12): chia đều / số cụ thể / phần trăm; chỉ tính qua `@/logic/splitGroup`. */
 export function SharedExpenseSheet({ visible, groupId, members, date, onSaved, onClose }: SharedExpenseSheetProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const me = members.find((m) => m.isMe);
   const defaultPayer = me?.id ?? members[0]?.id ?? '';
 
@@ -301,7 +304,7 @@ export function SharedExpenseSheet({ visible, groupId, members, date, onSaved, o
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim },
   sheet: {

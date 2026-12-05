@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { GoalProgress } from '@/logic/savingsGoal';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { SavingsGoal } from '@/types';
@@ -17,6 +18,7 @@ interface GoalCardProps {
 
 /** Thẻ một mục tiêu trong danh sách (GoalListScreen): cả thẻ là vùng bấm cao >= 48. */
 export function GoalCard({ goal, progress, onPress }: GoalCardProps) {
+  const styles = useThemedStyles(createStyles);
   const status = goalDisplayStatus(goal, progress);
   const amountLine = `${formatMoney(progress.savedAmount)} / ${formatMoney(goal.targetAmount)} (${progress.percent}%)`;
   const deadlineLine =
@@ -49,7 +51,7 @@ export function GoalCard({ goal, progress, onPress }: GoalCardProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   card: {
     minHeight: spacing.touch,
     gap: spacing.sm,

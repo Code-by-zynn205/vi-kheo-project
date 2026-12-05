@@ -26,7 +26,8 @@ import {
   setRecurringRuleStatus,
   updateRecurringRule,
 } from '@/storage/recurring';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type {
@@ -58,6 +59,7 @@ const REMIND_CHOICES = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 
 /** RecurringFormScreen (US09a): thêm quy tắc định kỳ, hoặc sửa khi có `params.id`. */
 export function RecurringFormScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const today = useToday();
   const categories = useCategoryList();
@@ -339,7 +341,7 @@ export function RecurringFormScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: spacing.page, paddingBottom: spacing.lg, gap: spacing.lg },

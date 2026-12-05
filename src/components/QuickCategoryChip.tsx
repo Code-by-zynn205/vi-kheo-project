@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { buildCategoryTree, CATEGORIES } from '@/logic/categories';
-import { colors, resolveCategoryColor } from '@/theme/colors';
+import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryId, CategoryKind } from '@/types';
@@ -52,6 +53,8 @@ export function QuickCategoryChip({
   onManagePress,
   onDeselect,
 }: QuickCategoryChipProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const items = toItems(categories, kind);
   const cells: (ChipItem | 'manage')[] = onManagePress ? [...items, 'manage'] : items;
   const rows: (ChipItem | 'manage' | null)[][] = [];
@@ -90,7 +93,7 @@ export function QuickCategoryChip({
                 accessibilityState={{ selected, checked: selected }}
                 style={[styles.chip, selected ? styles.chipSelected : styles.chipIdle]}
               >
-                <Icon name={cell.iconKey as IconName} color={resolveCategoryColor(cell.colorKey)} />
+                <Icon name={cell.iconKey as IconName} color={resolveCategoryColor(cell.colorKey, colors)} />
                 <Text numberOfLines={2} style={[styles.name, selected && styles.nameSelected]}>
                   {cell.name}
                 </Text>
@@ -103,7 +106,7 @@ export function QuickCategoryChip({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   grid: { gap: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.sm },
   spacer: { flex: 1 },

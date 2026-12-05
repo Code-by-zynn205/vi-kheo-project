@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, shadow, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
@@ -28,6 +29,7 @@ export function Snackbar({
   placement = 'bottom',
   offset = spacing.lg,
 }: SnackbarProps) {
+  const styles = useThemedStyles(createStyles);
   const dismissRef = useRef(onDismiss);
   dismissRef.current = onDismiss;
 
@@ -64,7 +66,7 @@ export function Snackbar({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   wrapper: { position: 'absolute', left: spacing.page, right: spacing.page, zIndex: 10 },
   bar: {
     minHeight: spacing.touch,

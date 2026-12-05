@@ -18,6 +18,8 @@ const defaults = {
   weekStartsOn: 'MONDAY',
   onboardingDoneAt: null,
   reminderInviteShownAt: null,
+  budgetMode: 'DAILY_ALLOWANCE',
+  themeMode: 'SYSTEM',
 };
 
 function enterAmount(...keys: AmountKey[]): number {

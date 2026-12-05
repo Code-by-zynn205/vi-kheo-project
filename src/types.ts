@@ -128,12 +128,20 @@ export interface MonthlyBudget {
 
 export type WeekStartsOn = 'MONDAY';
 
+/** US26: chế độ ngân sách (hạn mức ngày hay chỉ xem ngân sách tháng). */
+export type BudgetMode = 'DAILY_ALLOWANCE' | 'MONTHLY_ONLY';
+/** US26: giao diện sáng/tối. */
+export type ThemeMode = 'SYSTEM' | 'LIGHT' | 'DARK';
+
 export interface Settings {
   reminderEnabled: boolean;
-  reminderTime: string; // Mặc định 21:00.
+  reminderTime: string; // 'HH:mm', mặc định '21:00' (US26: người dùng tự chọn).
   weekStartsOn: WeekStartsOn;
   onboardingDoneAt: string | null;
   reminderInviteShownAt: string | null; // ISO 8601; null = chưa mời bật nhắc (US05, AC6).
+  // US26 (tương thích ngược: vắng mặt trong dữ liệu cũ = 'DAILY_ALLOWANCE' / 'SYSTEM').
+  budgetMode?: BudgetMode;
+  themeMode?: ThemeMode;
 }
 
 export interface AppMeta {

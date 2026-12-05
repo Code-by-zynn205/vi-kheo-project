@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { GoalProgress } from '@/logic/savingsGoal';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { SavingsGoal } from '@/types';
@@ -30,6 +31,8 @@ interface StatusChipProps {
 
 /** Chip trạng thái mục tiêu: luôn có chữ, màu chỉ là tín hiệu phụ (design-system mục 6). */
 export function StatusChip({ status }: StatusChipProps) {
+  const styles = useThemedStyles(createStyles);
+  const textStyles = useThemedStyles(createTextStyles);
   return (
     <View style={[styles.base, styles[status]]} accessible accessibilityLabel={`Trạng thái: ${GOAL_STATUS_LABELS[status]}`}>
       <Text style={[styles.text, textStyles[status]]} numberOfLines={1}>
@@ -39,7 +42,7 @@ export function StatusChip({ status }: StatusChipProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   base: {
     alignSelf: 'flex-start',
     flexShrink: 0,
@@ -55,7 +58,7 @@ const styles = StyleSheet.create({
   text: { ...typography.captionStrong },
 });
 
-const textStyles = StyleSheet.create({
+const createTextStyles = (colors: ThemeColors) => StyleSheet.create({
   IN_PROGRESS: { color: colors.primary },
   BEHIND: { color: colors.warningText },
   ACHIEVED: { color: colors.successText },

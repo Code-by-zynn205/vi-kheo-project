@@ -211,10 +211,12 @@ test('AC1: từ Cài đặt mở nhóm trống, tạo nhóm 2 người, chỉ c�
   await mount('/settings');
   const headings = [...container.querySelectorAll('[role="heading"]')];
   expect(headings.map((node) => node.textContent)).toEqual([
-    'Cài đặt', 'Nhắc nhở', 'Về dữ liệu', 'Tiện ích mở rộng', 'Khác',
+    'Cài đặt', 'Nhắc nhở', 'Hiển thị & Ngân sách', 'Về dữ liệu', 'Tiện ích mở rộng', 'Khác',
   ]);
-  expect([...headings[3].nextElementSibling.querySelectorAll('button')].map(labelOf)).toEqual(['Chia tiền nhóm', 'Vay mượn bạn bè']);
-  expect([...headings[4].nextElementSibling.querySelectorAll('button')].map(labelOf)).toEqual([
+  const extensionHeading = headings.find((node) => node.textContent === 'Tiện ích mở rộng');
+  expect([...extensionHeading.nextElementSibling.querySelectorAll('button')].map(labelOf)).toEqual(['Chia tiền nhóm', 'Vay mượn bạn bè']);
+  const otherHeading = headings.find((node) => node.textContent === 'Khác');
+  expect([...otherHeading.nextElementSibling.querySelectorAll('button')].map(labelOf)).toEqual([
     'Thông tin dùng thử', 'Quyền riêng tư', 'Giới thiệu', 'Sao lưu & khôi phục', 'Xoá toàn bộ dữ liệu',
   ]);
   await press('Chia tiền nhóm');

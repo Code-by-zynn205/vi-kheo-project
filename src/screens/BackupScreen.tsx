@@ -18,7 +18,8 @@ import {
 import { syncReminders } from '@/reminder/scheduler';
 import { exportSnapshot, getLastBackupRecord, importSnapshotAtomic, recordBackup } from '@/storage/backup';
 import { CURRENT_SCHEMA_VERSION } from '@/storage/migrations';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useTheme, useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, shadow, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { BackupRecord } from '@/types';
@@ -40,6 +41,9 @@ interface SnackbarState {
  * mọi việc đọc/ghi dữ liệu nằm ở `src/logic/backup.ts` và `src/storage/backup.ts`.
  */
 export function BackupScreen() {
+  const colors = useThemeColors();
+  const { refreshTheme } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const [lastRecord, setLastRecord] = useState<BackupRecord | null>(null);
   const [busy, setBusy] = useState(false);
@@ -189,6 +193,8 @@ export function BackupScreen() {
       } catch {
         // Best-effort: hẹn lại nhắc nhở lỗi không làm hỏng việc khôi phục.
       }
+      // US26: file sao lưu có thể mang chế độ giao diện khác.
+      await refreshTheme();
       await reloadLastRecord();
       if (mountedRef.current) showSnackbar(`Đã khôi phục ${result.totalProcessed} bản ghi`);
     } catch {
@@ -251,7 +257,7 @@ export function BackupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   content: { paddingHorizontal: spacing.page, paddingTop: spacing.sm, paddingBottom: spacing.xl, gap: spacing.lg },
   card: {

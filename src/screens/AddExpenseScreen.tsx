@@ -26,7 +26,8 @@ import { getSettings, updateSettings } from '@/storage/settings';
 import { saveTransactionWithSplits } from '@/storage/splits';
 import { setTransactionTags } from '@/storage/tags';
 import { countAllTransactions, saveTransaction } from '@/storage/transactions';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryId, TransactionSplitInput, TransactionType } from '@/types';
@@ -48,6 +49,7 @@ const MODE_OPTIONS = [
  * Mặc định mở ở chế độ Chi; đổi chế độ giữ nguyên số tiền, ghi chú và danh mục đã chọn.
  */
 export function AddExpenseScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
 
   const [mode, setMode] = useState<TransactionType>('EXPENSE');
@@ -428,7 +430,7 @@ export function AddExpenseScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   handle: {
     alignSelf: 'center',

@@ -3,7 +3,8 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { applyAmountKey, MAX_AMOUNT, type AmountKey } from '@/logic/amountInput';
 import type { SettlementSuggestion } from '@/logic/splitGroup';
 import { recordSettlement, SplitGroupError } from '@/storage/splitGroups';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatFullDate } from '@/utils/date';
@@ -28,6 +29,7 @@ interface SettlementSheetProps {
 
 /** Sheet "Ghi nhận thanh toán" (US15, AC6): xác nhận hoặc sửa số tiền (trả một phần) rồi ghi `Settlement`. */
 export function SettlementSheet({ visible, groupId, suggestion, date, onSaved, onClose }: SettlementSheetProps) {
+  const styles = useThemedStyles(createStyles);
   const [amount, setAmount] = useState(suggestion?.amount ?? 0);
   const [amountError, setAmountError] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
@@ -110,7 +112,7 @@ export function SettlementSheet({ visible, groupId, suggestion, date, onSaved, o
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim },
   sheet: {

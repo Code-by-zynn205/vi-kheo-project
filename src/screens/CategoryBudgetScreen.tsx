@@ -21,7 +21,8 @@ import { listCategories } from '@/storage/categories';
 import { deleteCategoryBudget, listCategoryBudgets, upsertCategoryBudget } from '@/storage/categoryBudgets';
 import { listSplitsByTransactions } from '@/storage/splits';
 import { listTransactions } from '@/storage/transactions';
-import { colors, resolveCategoryColor } from '@/theme/colors';
+import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryBudget, Transaction } from '@/types';
@@ -64,6 +65,8 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 
 /** CategoryBudgetScreen (US14, M14): hạn mức chi theo từng danh mục cấp 1 trong tháng. */
 export function CategoryBudgetScreen() {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const today = useToday();
   const params = useLocalSearchParams<{ month?: string }>();
@@ -186,7 +189,7 @@ export function CategoryBudgetScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={`Đặt hạn mức ${category.name}`}
                   >
-                    <View style={[styles.dot, { backgroundColor: resolveCategoryColor(category.colorKey) }]} />
+                    <View style={[styles.dot, { backgroundColor: resolveCategoryColor(category.colorKey, colors) }]} />
                     <Text style={styles.unbudgetedName} numberOfLines={1}>
                       {category.name}
                     </Text>
@@ -213,7 +216,7 @@ export function CategoryBudgetScreen() {
 
 const DOT_SIZE = 12;
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   body: { flex: 1 },
   content: { paddingHorizontal: spacing.page, paddingBottom: spacing.xl, gap: spacing.lg },

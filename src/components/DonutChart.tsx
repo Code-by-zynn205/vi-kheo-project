@@ -1,7 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { CategoryReportRow } from '@/logic/reportByCategory';
-import { colors, resolveCategoryColor } from '@/theme/colors';
+import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import type { CategoryId } from '@/types';
 import { typography } from '@/theme/typography';
 import { formatMoney } from '@/utils/formatMoney';
@@ -22,7 +23,10 @@ const STROKE_WIDTH = 28;
  * (dash = độ dài cung) nên 1 danh mục 100% là vòng khép kín, không dính lỗi arc 360°.
  * Tỷ lệ lấy từ `amount / total` thật, không dùng `percent` đã làm tròn.
  */
-export function DonutChart({ rows, total, size = DEFAULT_SIZE, colorOf = resolveCategoryColor }: DonutChartProps) {
+export function DonutChart({ rows, total, size = DEFAULT_SIZE, colorOf: colorOfProp }: DonutChartProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
+  const colorOf = colorOfProp ?? ((id: CategoryId) => resolveCategoryColor(id, colors));
   const center = size / 2;
   const radius = (size - STROKE_WIDTH) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -83,7 +87,7 @@ export function DonutChart({ rows, total, size = DEFAULT_SIZE, colorOf = resolve
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   center: {
     position: 'absolute',
     top: 0,

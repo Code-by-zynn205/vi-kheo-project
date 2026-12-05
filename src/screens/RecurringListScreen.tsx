@@ -13,7 +13,8 @@ import { TopBar } from '@/components/TopBar';
 import { useCategoryList } from '@/hooks/useCategoryList';
 import { useToday } from '@/hooks/useToday';
 import { listPendingOccurrences, listRecurringRules } from '@/storage/recurring';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { RecurringRule, RecurringRuleStatus } from '@/types';
@@ -33,6 +34,7 @@ type ListState =
 
 /** RecurringListScreen (US09a): danh sách quy tắc chia nhóm Đang chạy / Tạm dừng / Đã kết thúc. */
 export function RecurringListScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const today = useToday();
   const categories = useCategoryList();
@@ -134,7 +136,7 @@ export function RecurringListScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   topRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.bgPage },
   topBar: { flex: 1 },

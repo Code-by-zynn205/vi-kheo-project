@@ -32,7 +32,8 @@ import { syncReminders } from '@/reminder/scheduler';
 import { ensureAppMeta } from '@/storage/appMeta';
 import { listAllActiveTransactions, listTags, listTagsByTransactions } from '@/storage/tags';
 import { listEntryDates, restoreTransaction } from '@/storage/transactions';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { CategoryId, Tag, Transaction, TransactionType } from '@/types';
@@ -145,6 +146,8 @@ function useTagList(enabled: boolean): Tag[] {
  * thì quay lại đúng ngày đang xem. Bấm một khoản để sửa/xoá (EditTransactionSheet, `from='history'`).
  */
 export function HistoryScreen() {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { edited, deletedId, deletedAmount } = useLocalSearchParams<{
     edited?: string;
@@ -591,6 +594,7 @@ export function HistoryScreen() {
 }
 
 function Separator() {
+  const styles = useThemedStyles(createStyles);
   return <View style={styles.separator} />;
 }
 
@@ -606,6 +610,7 @@ function OptionChip({
   selected: boolean;
   onPress: () => void;
 }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <Pressable
       onPress={onPress}
@@ -619,7 +624,7 @@ function OptionChip({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   searchRow: {
     flexDirection: 'row',

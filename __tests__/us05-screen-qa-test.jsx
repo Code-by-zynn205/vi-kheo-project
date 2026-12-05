@@ -255,7 +255,7 @@ test('AC1: cài mới, mục Nhắc nhở đứng trước Về dữ liệu và 
   await render('/settings');
 
   expect([...container.querySelectorAll('[role="heading"]')].map((node) => node.textContent))
-    .toEqual(['Cài đặt', 'Nhắc nhở', 'Về dữ liệu', 'Tiện ích mở rộng', 'Khác']);
+    .toEqual(['Cài đặt', 'Nhắc nhở', 'Hiển thị & Ngân sách', 'Về dữ liệu', 'Tiện ích mở rộng', 'Khác']);
   expect(button('Chia tiền nhóm')?.textContent).toBe('Chia tiền nhóm');
   const toggle = button(toggleLabel);
   expect([...toggle.querySelectorAll('span')].map((node) => node.textContent))
@@ -320,7 +320,7 @@ test('AC4: từ chối lưu false, hiện snackbar và nút mở cài đặt đi
   await press(toggleLabel, 'Bật nhắc');
 
   expectToggle(false);
-  expect(write).toHaveBeenCalledWith(expect.stringContaining('UPDATE settings SET'), [0, null, null, 0, null, 0, null]);
+  expect(write).toHaveBeenCalledWith(expect.stringContaining('UPDATE settings SET'), [0, null, null, 0, null, 0, null, null, null]);
   expect((await getSettings()).reminderEnabled).toBe(false);
   expect(alert(deniedCopy)).toBeTruthy();
   const settingsButton = button('Mở cài đặt điện thoại');

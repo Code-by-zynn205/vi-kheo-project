@@ -1,28 +1,42 @@
 import Constants from 'expo-constants';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ListRow } from '@/components/ListRow';
+import { SegmentedControl, type SegmentedOption } from '@/components/SegmentedControl';
 import { Snackbar } from '@/components/Snackbar';
 import { ToggleRow } from '@/components/ToggleRow';
 import { TopBar } from '@/components/TopBar';
+import { DEFAULT_REMINDER_TIME, REMINDER_TIME_OPTIONS } from '@/logic/reminderSchedule';
 import { ensureReminderPermission, getReminderPermissionStatus, syncReminders } from '@/reminder/scheduler';
 import { getSettings, updateSettings } from '@/storage/settings';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useTheme, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, shadow, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
+import type { BudgetMode, ThemeMode } from '@/types';
 
 type PermissionStatus = 'granted' | 'denied' | 'undetermined';
 
 const DENIED_HINT = 'Bạn có thể bật lại trong cài đặt điện thoại';
 const SAVE_ERROR_TEXT = 'Chưa lưu được. Thử lại.';
+const BUDGET_MODE_OPTIONS: readonly SegmentedOption<BudgetMode>[] = [
+  { value: 'DAILY_ALLOWANCE', label: 'Hạn mức ngày' },
+  { value: 'MONTHLY_ONLY', label: 'Chỉ xem ngân sách tháng' },
+];
+const THEME_OPTIONS: readonly SegmentedOption<ThemeMode>[] = [
+  { value: 'SYSTEM', label: 'Hệ thống' },
+  { value: 'LIGHT', label: 'Sáng' },
+  { value: 'DARK', label: 'Tối' },
+];
 
 /**
- * SettingsScreen: mục "Nhắc nhở" (US05), "Về dữ liệu", "Tiện ích mở rộng" (US15), "Khác" (5 dòng, US10 + US19 + US20) và dòng phiên bản.
+ * SettingsScreen: mục "Nhắc nhở" (US05, US26), "Hiển thị & Ngân sách" (US26), "Về dữ liệu", "Tiện ích mở rộng" (US15), "Khác" (5 dòng, US10 + US19 + US20) và dòng phiên bản.
  */
 export function SettingsScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { askReminder } = useLocalSearchParams<{ askReminder?: string }>();
   const version = Constants.expoConfig?.version ?? '1.0.0';
@@ -35,6 +49,11 @@ export function SettingsScreen() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [snackbar, setSnackbar] = useState<string | null>(null);
+  const [reminderTime, setReminderTime] = useState(DEFAULT_REMINDER_TIME);
+  const [budgetMode, setBudgetMode] = useState<BudgetMode>('DAILY_ALLOWANCE');
+  const [themeMode, setSelectedTheme] = useState<ThemeMode>('SYSTEM');
+  const [timeSheetOpen, setTimeSheetOpen] = useState(false);
+  const { setThemeMode } = useTheme();
 
   // Khoá đồng bộ chống bấm nhanh hai lần trước khi state kịp cập nhật.
   const busyRef = useRef(false);
@@ -58,6 +77,9 @@ export function SettingsScreen() {
       const previous = permissionRef.current;
       permissionRef.current = status;
       setReminderEnabled(settings.reminderEnabled);
+      setReminderTime(settings.reminderTime ?? DEFAULT_REMINDER_TIME);
+      setBudgetMode(settings.budgetMode ?? 'DAILY_ALLOWANCE');
+      setSelectedTheme(settings.themeMode ?? 'SYSTEM');
       setPermissionStatus(status);
       if (status === 'granted') setDeniedNotice(false);
       if (settings.reminderEnabled && previous === 'denied' && status === 'granted') {
@@ -150,6 +172,45 @@ export function SettingsScreen() {
     });
   };
 
+  // Chọn lại đúng giờ đang hiện vẫn ghi và hẹn lại: lần trước có thể đã lưu giờ nhưng đặt lịch lỗi.
+  const onSelectTime = (next: string) => {
+    setTimeSheetOpen(false);
+    void runLocked(async () => {
+      await updateSettings({ reminderTime: next });
+      await syncReminders();
+      if (mountedRef.current) setReminderTime(next);
+    });
+  };
+
+  const onChangeBudgetMode = (next: BudgetMode) => {
+    const previous = budgetMode;
+    void runLocked(async () => {
+      setBudgetMode(next);
+      try {
+        await updateSettings({ budgetMode: next });
+      } catch (error) {
+        if (mountedRef.current) setBudgetMode(previous);
+        throw error;
+      }
+    });
+  };
+
+  // Đổi màu ngay, ghi sau; ghi lỗi thì trả về giao diện cũ.
+  const onChangeTheme = (next: ThemeMode) => {
+    const previous = themeMode;
+    void runLocked(async () => {
+      setSelectedTheme(next);
+      setThemeMode(next);
+      try {
+        await updateSettings({ themeMode: next });
+      } catch (error) {
+        setThemeMode(previous);
+        if (mountedRef.current) setSelectedTheme(previous);
+        throw error;
+      }
+    });
+  };
+
   const openPhoneSettings = () => {
     void Linking.openSettings().catch(() => {});
   };
@@ -167,12 +228,18 @@ export function SettingsScreen() {
         <View style={[styles.card, styles.reminderCard]}>
           <ToggleRow
             label="Nhắc ghi chép mỗi tối"
-            description="Khoảng 21:00, chỉ nhắc khi hôm nay bạn chưa ghi khoản nào"
+            description={`Khoảng ${reminderTime}, chỉ nhắc khi hôm nay bạn chưa ghi khoản nào`}
             value={reminderEnabled}
             onValueChange={onToggle}
             disabled={busy}
             testID="reminder-toggle"
           />
+          {reminderEnabled ? (
+            <>
+              <View style={styles.divider} />
+              <ListRow label="Giờ nhắc" value={reminderTime} onPress={() => setTimeSheetOpen(true)} />
+            </>
+          ) : null}
         </View>
         {showBlockedCard ? (
           <View style={styles.warning} accessibilityRole="alert">
@@ -187,6 +254,20 @@ export function SettingsScreen() {
             </Pressable>
           </View>
         ) : null}
+
+        <Text style={[styles.sectionTitle, styles.dataTitle]} accessibilityRole="header">
+          Hiển thị & Ngân sách
+        </Text>
+        <Text style={styles.fieldLabel}>Chế độ ngân sách</Text>
+        <SegmentedControl
+          options={BUDGET_MODE_OPTIONS}
+          value={budgetMode}
+          onChange={onChangeBudgetMode}
+          disabled={!loaded || busy}
+          wrap
+        />
+        <Text style={styles.fieldLabel}>Giao diện</Text>
+        <SegmentedControl options={THEME_OPTIONS} value={themeMode} onChange={onChangeTheme} disabled={!loaded || busy} />
 
         <Text style={[styles.sectionTitle, styles.dataTitle]} accessibilityRole="header">
           Về dữ liệu
@@ -222,6 +303,10 @@ export function SettingsScreen() {
 
       <Snackbar message={snackbar ?? ''} visible={snackbar !== null} onDismiss={() => setSnackbar(null)} />
 
+      {timeSheetOpen ? (
+        <ReminderTimeSheet selected={reminderTime} onSelect={onSelectTime} onClose={() => setTimeSheetOpen(false)} />
+      ) : null}
+
       <ConfirmDialog
         visible={confirmOpen}
         title="Bật nhắc ghi chép?"
@@ -236,7 +321,46 @@ export function SettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+/** Bảng chọn giờ nhắc: 18:00 đến 23:30, bước 15 phút. */
+function ReminderTimeSheet({
+  selected,
+  onSelect,
+  onClose,
+}: {
+  selected: string;
+  onSelect: (time: string) => void;
+  onClose: () => void;
+}) {
+  const styles = useThemedStyles(createStyles);
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <View style={styles.sheetScrim}>
+        <View style={styles.sheet} accessibilityViewIsModal>
+          <TopBar variant="sheet" title="Giờ nhắc" onClose={onClose} />
+          <ScrollView contentContainerStyle={styles.timeGrid}>
+            {REMINDER_TIME_OPTIONS.map((time) => {
+              const isSelected = time === selected;
+              return (
+                <Pressable
+                  key={time}
+                  onPress={() => onSelect(time)}
+                  style={[styles.timeOption, isSelected && styles.timeOptionSelected]}
+                  accessibilityRole="button"
+                  accessibilityLabel={time}
+                  accessibilityState={{ selected: isSelected }}
+                >
+                  <Text style={isSelected ? styles.timeLabelSelected : styles.timeLabel}>{time}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   content: { paddingHorizontal: spacing.page, paddingTop: spacing.sm, paddingBottom: spacing.xl },
   sectionTitle: { ...typography.sectionTitle, color: colors.textPrimary },
@@ -267,4 +391,29 @@ const styles = StyleSheet.create({
   },
   warningActionLabel: { ...typography.bodyStrong, color: colors.warningText, textDecorationLine: 'underline' },
   version: { marginTop: spacing.xl, textAlign: 'center' },
+  fieldLabel: { ...typography.body, color: colors.textPrimary, marginTop: spacing.md, marginBottom: spacing.sm },
+  sheetScrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
+  sheet: {
+    maxHeight: '80%',
+    paddingBottom: spacing.lg,
+    borderTopLeftRadius: radius.card,
+    borderTopRightRadius: radius.card,
+    backgroundColor: colors.bgPage,
+    overflow: 'hidden',
+  },
+  timeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.page },
+  timeOption: {
+    minWidth: 72,
+    minHeight: spacing.touch,
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.bgCard,
+  },
+  timeOptionSelected: { borderColor: colors.primary, backgroundColor: colors.primary },
+  timeLabel: { ...typography.body, color: colors.textPrimary },
+  timeLabelSelected: { ...typography.bodyStrong, color: colors.onPrimary },
 });

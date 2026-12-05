@@ -11,7 +11,8 @@ import { useBootstrap } from '@/hooks/BootstrapContext';
 import { isDeleteConfirmValid } from '@/logic/deleteConfirm';
 import { syncReminders } from '@/reminder/scheduler';
 import { deleteAllData } from '@/storage/reset';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
@@ -22,6 +23,8 @@ const DELETE_ERROR_TEXT = 'Chưa xoá được dữ liệu. Thử lại.';
  * Xoá xong: hẹn lại lịch nhắc (đã tắt), về onboarding và khởi tạo lại app.
  */
 export function DeleteAllDataScreen() {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const bootstrap = useBootstrap();
 
@@ -128,7 +131,7 @@ export function DeleteAllDataScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   flex: { flex: 1 },
   content: { paddingHorizontal: spacing.page, paddingTop: spacing.sm, paddingBottom: spacing.xl, gap: spacing.lg },

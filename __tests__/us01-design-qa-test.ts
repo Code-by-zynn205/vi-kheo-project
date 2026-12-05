@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { CATEGORIES } from '@/logic/categories';
-import { categoryColors, colors } from '@/theme/colors';
+import { categoryColors, colors, darkColors, getColors, lightColors } from '@/theme/colors';
 import { radius, shadow, spacing } from '@/theme/spacing';
 import { fontFamily, typography } from '@/theme/typography';
 
@@ -41,6 +41,50 @@ test('design-system §4.2: bảng màu và ánh xạ màu danh mục khớp ngu�
   });
 });
 
+test('US26 AC4: 21 mã hex và scrim của bảng tối khớp design-system §4.2', () => {
+  const expected = {
+    bgPage: '#111827', bgCard: '#1F2937', border: '#374151',
+    textPrimary: '#F9FAFB', textSecondary: '#9CA3AF',
+    primary: '#818CF8', onPrimary: '#111827', primaryLight: '#1E1B4B',
+    success: '#34D399', warning: '#FBBF24', danger: '#F87171',
+    successText: '#34D399', warningText: '#FBBF24', dangerText: '#F87171', warningLight: '#451A03',
+    catAnUong: '#F97316', catDiChuyen: '#0EA5E9', catNhaTro: '#8B5CF6',
+    catHocTap: '#14B8A6', catMuaSam: '#EC4899', catKhac: '#94A3B8',
+    scrim: 'rgba(0, 0, 0, 0.65)',
+  };
+  const skill = readFileSync('.agents/skills/design-system/SKILL.md', 'utf8');
+  const dark = skill.match(/\[data-theme="dark"\]\s*\{([^}]+)\}/)?.[1] ?? '';
+  const entries = [...dark.matchAll(/--color-([a-z-]+):\s*(#[0-9A-Fa-f]{6}|rgba\([^;]+\));/g)];
+  expect(entries.filter(([, , value]) => value.startsWith('#'))).toHaveLength(21);
+  expect(entries).toHaveLength(22);
+  expect(Object.fromEntries(entries.map(([, name, value]) => [
+    name.replace(/-([a-z])/g, (_: string, letter: string) => letter.toUpperCase()), value,
+  ]))).toEqual(expected);
+  expect(darkColors).toEqual(expected);
+  expect(getColors('dark')).toBe(darkColors);
+  expect(getColors('light')).toBe(lightColors);
+  expect(colors).toBe(lightColors);
+});
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((offset) => {
+    const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+test.each(['successText', 'warningText', 'dangerText'] as const)(
+  'US26 AC3: %s đạt tương phản 4,5:1 trên nền tối',
+  (status) => {
+    const text = luminance(darkColors[status]);
+    for (const background of [darkColors.bgPage, darkColors.bgCard, darkColors.primaryLight]) {
+      const bg = luminance(background);
+      expect((Math.max(text, bg) + 0.05) / (Math.min(text, bg) + 0.05)).toBeGreaterThanOrEqual(4.5);
+    }
+  },
+);
+
 test('design-system §4.2: cỡ chữ, độ đậm, lề, bo góc và bóng', () => {
   expect(['Inter', 'Roboto', 'sans-serif']).toContain(fontFamily);
   expect(typography).toMatchObject({
@@ -62,10 +106,10 @@ test('design-system §4.2: cỡ chữ, độ đậm, lề, bo góc và bóng', (
   });
 });
 
-test('không viết cứng mã màu hex sáu chữ số trong màn hình và component', () => {
-  const files = ['src/screens', 'src/components'].flatMap(sourceFiles);
+test('không viết cứng mã màu hex trong app, màn hình và component', () => {
+  const files = ['src/app', 'src/screens', 'src/components'].flatMap(sourceFiles);
   expect(files.length).toBeGreaterThan(0);
-  const matches = files.filter((path) => /#[0-9A-Fa-f]{6}/.test(readFileSync(path, 'utf8')));
+  const matches = files.filter((path) => /#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/i.test(readFileSync(path, 'utf8')));
   expect(matches).toEqual([]);
 });
 

@@ -6,7 +6,8 @@ import { TopBar } from '@/components/TopBar';
 import { useToday } from '@/hooks/useToday';
 import { useTrialInfo } from '@/hooks/useTrialInfo';
 import type { Day7Status, TrialStats } from '@/logic/trialStats';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, shadow, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatFullDate } from '@/utils/date';
@@ -21,6 +22,7 @@ const DAY7_TEXT: Record<Day7Status, string> = {
 
 /** TrialInfoScreen (US19): số ngày dùng / số ngày có ghi chép. Tuyệt đối không hiện số tiền (BR-126). */
 export function TrialInfoScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const today = useToday();
   const info = useTrialInfo(today);
@@ -52,6 +54,7 @@ export function TrialInfoScreen() {
 }
 
 function SummaryCard({ stats }: { stats: TrialStats }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.summary}>
       <Text style={styles.summaryLead}>Bạn đã dùng Ví Khéo {stats.daysUsed} ngày</Text>
@@ -64,6 +67,8 @@ function SummaryCard({ stats }: { stats: TrialStats }) {
 }
 
 function DotsRow({ stats }: { stats: TrialStats }) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.dotsRow}>
       {stats.last7.map((day) => (
@@ -82,6 +87,7 @@ function DotsRow({ stats }: { stats: TrialStats }) {
 }
 
 function InfoRow({ label, value }: { label: string; value: string }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.infoRow}>
       <Text style={styles.infoLabel}>{label}</Text>
@@ -90,7 +96,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   content: { paddingHorizontal: spacing.page, paddingTop: spacing.sm, paddingBottom: spacing.xl, gap: spacing.lg },
   caption: { ...typography.caption, color: colors.textSecondary },

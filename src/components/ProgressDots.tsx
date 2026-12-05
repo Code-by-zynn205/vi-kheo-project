@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import { colors } from '@/theme/colors';
+import { useThemeColors } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 
 interface ProgressDotsProps {
@@ -11,6 +11,7 @@ interface ProgressDotsProps {
 const DOT_SIZE = 8;
 
 export function ProgressDots({ count, current }: ProgressDotsProps) {
+  const colors = useThemeColors();
   return (
     <View
       style={styles.row}

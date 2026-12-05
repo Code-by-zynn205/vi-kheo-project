@@ -1,13 +1,24 @@
 import { Stack, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
+import { StatusBar } from 'react-native';
 import { BootstrapContext } from '@/hooks/BootstrapContext';
 import { useAppBootstrap } from '@/hooks/useAppBootstrap';
 import { subscribeReminderTap, syncReminders } from '@/reminder/scheduler';
 import { SplashScreen } from '@/screens/SplashScreen';
-import { colors } from '@/theme/colors';
+import { ThemeProvider, useTheme } from '@/theme/ThemeContext';
 
 export default function RootLayout() {
   const bootstrap = useAppBootstrap();
+  // US26: CSDL chỉ đọc được sau khi khởi tạo xong nên giao diện đã lưu được đọc khi bootstrap sẵn sàng.
+  return (
+    <ThemeProvider ready={bootstrap.status === 'ready'}>
+      <RootNavigator bootstrap={bootstrap} />
+    </ThemeProvider>
+  );
+}
+
+function RootNavigator({ bootstrap }: { bootstrap: ReturnType<typeof useAppBootstrap> }) {
+  const { colors, resolvedScheme } = useTheme();
   const router = useRouter();
   // Chuyển sang onboarding đúng một lần (BR-120); `initialRoute` thiếu coi như '/(tabs)'.
   const redirectedRef = useRef(false);
@@ -37,10 +48,23 @@ export default function RootLayout() {
   }, [bootstrap.status]);
 
   // Splash chỉ hiện trong lúc đang khởi tạo. Lỗi (AC17) thì vào thẳng Home với trạng thái lỗi + "Thử lại".
-  if (bootstrap.status === 'loading') return <SplashScreen />;
+  // Chữ và icon thanh hệ thống tương phản với nền; môi trường test không có `StatusBar`.
+  const statusBar = StatusBar ? (
+    <StatusBar barStyle={resolvedScheme === 'dark' ? 'light-content' : 'dark-content'} />
+  ) : null;
+
+  if (bootstrap.status === 'loading') {
+    return (
+      <>
+        {statusBar}
+        <SplashScreen />
+      </>
+    );
+  }
 
   return (
     <BootstrapContext.Provider value={bootstrap}>
+      {statusBar}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bgPage } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { applyAmountKey, type AmountKey } from '@/logic/amountInput';
 import { MAX_DEBT_AMOUNT, validateDebtPayment } from '@/logic/debt';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatMoney } from '@/utils/formatMoney';
@@ -54,6 +55,7 @@ interface DebtPaymentSheetProps {
 
 /** Sheet "Ghi nhận trả tiền" (US12): số còn lại, nhập số tiền, chặn trả vượt (BR-71), khoá chống bấm đúp. */
 export function DebtPaymentSheet({ visible, remainingAmount, onSubmit, onClose }: DebtPaymentSheetProps) {
+  const styles = useThemedStyles(createStyles);
   const { amount, error: amountError, onKey, onClear, reset } = useDebtAmount();
   const [submitError, setSubmitError] = useState<string | undefined>();
   // Lỗi vượt số còn lại do dữ liệu đổi đồng thời: khoá Lưu cho tới khi người dùng đổi số tiền (BR-71).
@@ -141,7 +143,7 @@ export function DebtPaymentSheet({ visible, remainingAmount, onSubmit, onClose }
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.scrim },
   sheet: {

@@ -117,6 +117,8 @@ describe('exportSnapshot', () => {
     expect(snapshot.data.transactions.find((t) => t.id === 't3')?.deletedAt).toBe(MID);
     expect(snapshot.data.monthlyBudgets.map((b) => b.month)).toEqual(['2026-10', '2026-11']);
     expect(snapshot.data.settings).toEqual({
+      budgetMode: 'DAILY_ALLOWANCE',
+      themeMode: 'SYSTEM',
       reminderEnabled: true,
       reminderTime: '20:30',
       weekStartsOn: 'MONDAY',
@@ -273,6 +275,8 @@ describe('settings khi khôi phục', () => {
     };
     await importSnapshotAtomic(toPayload(data), CURRENT_SCHEMA_VERSION, NOW);
     expect(await getSettings()).toEqual({
+      budgetMode: 'DAILY_ALLOWANCE',
+      themeMode: 'SYSTEM',
       reminderEnabled: true,
       reminderTime: '19:00',
       weekStartsOn: 'MONDAY',
@@ -441,6 +445,7 @@ describe('migration v1 → v2 → v3 giữ dữ liệu', () => {
     expect(await legacy.getFirstAsync('SELECT * FROM settings')).toEqual({
       id: 1, reminder_enabled: 1, reminder_time: '20:30', week_starts_on: 'MONDAY',
       onboarding_done_at: OLD, reminder_invite_shown_at: null,
+      budget_mode: 'DAILY_ALLOWANCE', theme_mode: 'SYSTEM',
     });
     expect(await legacy.getAllAsync('SELECT * FROM backup_records')).toEqual([]);
 
@@ -1730,5 +1735,42 @@ describe('US23 + US14: danh mục tự tạo và hạn mức danh mục trong sa
     const { data } = await exportSnapshot(NOW);
     expect(data).not.toHaveProperty('categories');
     expect(data).not.toHaveProperty('categoryBudgets');
+  });
+});
+
+describe('US26: chế độ ngân sách, giao diện và giờ nhắc trong sao lưu', () => {
+  test('xuất từ máy đã đổi chế độ rồi khôi phục lên máy khác → đúng budgetMode / themeMode / reminderTime', async () => {
+    await updateSettings({ reminderEnabled: true, reminderTime: '22:45', budgetMode: 'MONTHLY_ONLY', themeMode: 'DARK' });
+    const snapshot = await exportSnapshot(NOW);
+    expect(snapshot.data.settings).toMatchObject({ reminderTime: '22:45', budgetMode: 'MONTHLY_ONLY', themeMode: 'DARK' });
+    const payload = toPayload(snapshot.data);
+    expect(JSON.parse(serializeBackupData(snapshot.data)).settings).toMatchObject({ budgetMode: 'MONTHLY_ONLY', themeMode: 'DARK' });
+
+    const target = await freshDb();
+    await initStorage(target);
+    await importSnapshotAtomic(payload, CURRENT_SCHEMA_VERSION, NOW);
+
+    expect(await getSettings()).toMatchObject({
+      reminderEnabled: true, reminderTime: '22:45', budgetMode: 'MONTHLY_ONLY', themeMode: 'DARK',
+    });
+  });
+
+  test('file cũ (v1–v10) không có budgetMode / themeMode → khôi phục về mặc định', async () => {
+    await updateSettings({ budgetMode: 'MONTHLY_ONLY', themeMode: 'LIGHT' });
+    const data: BackupData = {
+      transactions: [],
+      monthlyBudgets: [],
+      settings: { reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: OLD, reminderInviteShownAt: null },
+      appMeta: { firstOpenDate: '2026-11-01' },
+    };
+    await importSnapshotAtomic(toPayload(data, 10), CURRENT_SCHEMA_VERSION, NOW);
+    expect(await getSettings()).toMatchObject({ budgetMode: 'DAILY_ALLOWANCE', themeMode: 'SYSTEM' });
+  });
+
+  test('máy mặc định xuất ra file không chứa budgetMode / themeMode (checksum như bản cũ)', async () => {
+    const snapshot = await exportSnapshot(NOW);
+    const json = serializeBackupData(snapshot.data);
+    expect(json).not.toContain('budgetMode');
+    expect(json).not.toContain('themeMode');
   });
 });

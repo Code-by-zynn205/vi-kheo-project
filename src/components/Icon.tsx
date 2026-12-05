@@ -1,5 +1,5 @@
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { colors } from '@/theme/colors';
+import { useThemeColors } from '@/theme/ThemeContext';
 
 export type IconName =
   | 'an_uong'
@@ -118,7 +118,9 @@ interface IconProps {
   accessibilityLabel?: string;
 }
 
-export function Icon({ name, size = 24, color = colors.textPrimary, style, accessibilityLabel }: IconProps) {
+export function Icon({ name, size = 24, color: colorProp, style, accessibilityLabel }: IconProps) {
+  const colors = useThemeColors();
+  const color = colorProp ?? colors.textPrimary;
   const scale = size / 24;
   const stroke = Math.max(1, 2 * scale);
   const labelled = accessibilityLabel !== undefined;

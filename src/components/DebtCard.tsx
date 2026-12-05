@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { DebtSummary } from '@/logic/debt';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { DebtDisplayStatus } from '@/types';
@@ -21,6 +22,8 @@ interface DebtStatusChipProps {
 
 /** Chip trạng thái khoản vay: luôn có chữ, màu chỉ là tín hiệu phụ (design-system mục 6). `OVERDUE` dùng `dangerText`. */
 export function DebtStatusChip({ status }: DebtStatusChipProps) {
+  const chipStyles = useThemedStyles(createChipStyles);
+  const chipTextStyles = useThemedStyles(createChipTextStyles);
   return (
     <View style={[chipStyles.base, chipStyles[status]]} accessible accessibilityLabel={`Trạng thái: ${DEBT_STATUS_LABELS[status]}`}>
       <Text style={[chipStyles.text, chipTextStyles[status]]} numberOfLines={1}>
@@ -44,6 +47,7 @@ interface DebtCardProps {
 
 /** Thẻ một khoản vay mượn trong danh sách (DebtListScreen): cả thẻ là vùng bấm cao >= 48. */
 export function DebtCard({ summary, onPress }: DebtCardProps) {
+  const styles = useThemedStyles(createStyles);
   const { debt, displayStatus } = summary;
   const amountLine = debtAmountLine(summary);
   const dueLine = debt.dueDate === null ? null : `Hạn trả: ${formatFullDate(debt.dueDate)}`;
@@ -68,7 +72,7 @@ export function DebtCard({ summary, onPress }: DebtCardProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   card: {
     minHeight: spacing.touch,
     gap: spacing.sm,
@@ -83,7 +87,7 @@ const styles = StyleSheet.create({
   detailOverdue: { color: colors.dangerText },
 });
 
-const chipStyles = StyleSheet.create({
+const createChipStyles = (colors: ThemeColors) => StyleSheet.create({
   base: {
     alignSelf: 'flex-start',
     flexShrink: 0,
@@ -100,7 +104,7 @@ const chipStyles = StyleSheet.create({
   text: { ...typography.captionStrong },
 });
 
-const chipTextStyles = StyleSheet.create({
+const createChipTextStyles = (colors: ThemeColors) => StyleSheet.create({
   OPEN: { color: colors.primary },
   PARTIALLY_PAID: { color: colors.warningText },
   OVERDUE: { color: colors.dangerText },

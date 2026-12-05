@@ -106,7 +106,13 @@ async function runSyncReminders(now: Date): Promise<void> {
   if (settings.reminderEnabled) {
     const todayDates = await listEntryDates(today, today);
     const hasEntryToday = todayDates.includes(today);
-    const slots = computeReminderSlots({ enabled: true, today, nowMinutes, hasEntryToday });
+    const slots = computeReminderSlots({
+      enabled: true,
+      today,
+      nowMinutes,
+      hasEntryToday,
+      reminderTime: settings.reminderTime,
+    });
 
     for (const slot of slots) {
       await Notifications.scheduleNotificationAsync({

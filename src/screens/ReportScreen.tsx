@@ -23,7 +23,8 @@ import {
 import { listCategories } from '@/storage/categories';
 import { listSplitsByTransactions } from '@/storage/splits';
 import { listTransactions } from '@/storage/transactions';
-import { colors, resolveCategoryColor } from '@/theme/colors';
+import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryId, Transaction } from '@/types';
@@ -65,6 +66,8 @@ type Loaded =
 
 /** ReportScreen (US04 + US25): chi tiêu theo danh mục, chọn kỳ quá khứ, tóm tắt thu – chi, mở chi tiết danh mục. */
 export function ReportScreen() {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const today = useToday();
   const [period, setPeriod] = useState<ReportPeriod>('month');
@@ -151,7 +154,7 @@ export function ReportScreen() {
 
   const reportCategories = current !== null && current.status === 'ok' ? current.categories : undefined;
   const nameOf = (id: CategoryId) => resolveCategoryMeta(id, reportCategories).name;
-  const colorOf = (id: CategoryId) => resolveCategoryColor(resolveCategoryMeta(id, reportCategories).colorKey);
+  const colorOf = (id: CategoryId) => resolveCategoryColor(resolveCategoryMeta(id, reportCategories).colorKey, colors);
 
   const comparison = current !== null && current.status === 'ok' ? formatExpenseComparison(current.cashflow) : null;
 
@@ -298,7 +301,7 @@ export function ReportScreen() {
 
 const DOT_SIZE = 12;
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: spacing.page, paddingBottom: spacing.xl, gap: spacing.lg },

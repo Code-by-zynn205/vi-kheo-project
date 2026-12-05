@@ -22,7 +22,8 @@ import {
   monthsRemaining,
 } from '@/logic/savingsGoal';
 import { createGoal, getGoal, listGoalContributions, updateGoal } from '@/storage/goals';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { addDays, formatFullDate } from '@/utils/date';
@@ -38,6 +39,7 @@ const MAX_DATE_YEARS = 30;
 
 /** GoalFormScreen (US11, M10): tạo mục tiêu mới, hoặc sửa khi có `params.id`. */
 export function GoalFormScreen() {
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const today = useToday();
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -242,7 +244,7 @@ export function GoalFormScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: spacing.page, paddingBottom: spacing.lg, gap: spacing.lg },

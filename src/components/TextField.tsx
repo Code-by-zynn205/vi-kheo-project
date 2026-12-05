@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { colors } from '@/theme/colors';
+import { type ThemeColors } from '@/theme/colors';
+import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
@@ -31,6 +32,8 @@ export function TextField({
   autoCorrect,
   testID,
 }: TextFieldProps) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const [focused, setFocused] = useState(false);
   const caption = error ?? helperText;
   const borderColor = error ? colors.danger : focused ? colors.primary : colors.border;
@@ -64,7 +67,7 @@ export function TextField({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   wrapper: { gap: spacing.xs },
   label: { ...typography.body, color: colors.textPrimary },
   input: {

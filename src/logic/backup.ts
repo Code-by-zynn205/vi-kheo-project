@@ -328,6 +328,9 @@ function pickSettings(s: Settings) {
     weekStartsOn: s.weekStartsOn,
     onboardingDoneAt: s.onboardingDoneAt ?? null,
     reminderInviteShownAt: s.reminderInviteShownAt ?? null,
+    // US26: chỉ ghi khi khác mặc định để checksum của dữ liệu mặc định/cũ (v1–v10) không đổi.
+    ...(s.budgetMode !== undefined && s.budgetMode !== 'DAILY_ALLOWANCE' ? { budgetMode: s.budgetMode } : {}),
+    ...(s.themeMode !== undefined && s.themeMode !== 'SYSTEM' ? { themeMode: s.themeMode } : {}),
   };
 }
 
@@ -673,7 +676,9 @@ function isValidSettings(v: unknown): boolean {
     isStr(v.reminderTime) &&
     (v.weekStartsOn === undefined || v.weekStartsOn === 'MONDAY') &&
     (v.onboardingDoneAt === undefined || isNullableStr(v.onboardingDoneAt)) &&
-    (v.reminderInviteShownAt === undefined || isNullableStr(v.reminderInviteShownAt))
+    (v.reminderInviteShownAt === undefined || isNullableStr(v.reminderInviteShownAt)) &&
+    (v.budgetMode === undefined || v.budgetMode === 'DAILY_ALLOWANCE' || v.budgetMode === 'MONTHLY_ONLY') &&
+    (v.themeMode === undefined || v.themeMode === 'SYSTEM' || v.themeMode === 'LIGHT' || v.themeMode === 'DARK')
   );
 }
 
