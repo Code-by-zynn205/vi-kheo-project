@@ -21,7 +21,7 @@ import { getSettings, updateSettings } from '@/storage/settings';
 import { createTag, getTransactionTags, listTags, setTransactionTags } from '@/storage/tags';
 import { getTransaction, listAllActiveTransactions, saveTransaction } from '@/storage/transactions';
 import { createTransferAtomic, reconcileWalletBalance } from '@/storage/transfers';
-import { archiveWallet, createWallet, getWallet, listWallets } from '@/storage/wallets';
+import { archiveWallet, createWallet, getWallet, listWallets, updateWallet } from '@/storage/wallets';
 import { SEED_DEFAULT_WALLET, computeAllWalletBalances } from '@/logic/wallets';
 import { getBudget, setBudget } from '@/storage/budgets';
 import {
@@ -1925,3 +1925,33 @@ describe('US13: ví, chuyển tiền và đối chiếu số dư trong sao lưu 
 async function countRows(target: TestDb, sql: string): Promise<number> {
   return (await target.getFirstAsync<{ c: number }>(sql))?.c ?? -1;
 }
+
+test('US13 BR-31: khôi phục khi trùng tên ví vẫn giữ hai đầu chuyển tiền ở hai ví khác nhau', async () => {
+  const seed = 'wallet_default';
+  await updateWallet(seed, { name: 'Tiền mặt' }, { now: NOW });
+  let nextId = 0;
+  const sourceDeps = { now: NOW, newId: () => `source-${++nextId}` };
+  const savings = await createWallet({ name: 'Ví chính', type: 'SAVINGS' }, sourceDeps);
+  const { outTx, inTx } = await createTransferAtomic({
+    fromWalletId: seed, toWalletId: savings.id, amount: 500_000, date: '2026-11-30',
+  }, sourceDeps);
+  const snapshot = await exportSnapshot(NOW);
+
+  const target = await freshDb();
+  await initStorage(target);
+  await createWallet({ name: 'Tiền mặt', type: 'BANK' }, { now: NOW, newId: () => 'local-bank' });
+
+  await importSnapshotAtomic(toPayload(snapshot.data), CURRENT_SCHEMA_VERSION, NOW);
+  const restoredOut = await getTransaction(outTx.id);
+  const restoredIn = await getTransaction(inTx.id);
+
+  expect(restoredOut).toMatchObject({ type: 'TRANSFER_OUT', transferPeerId: inTx.id, amount: 500_000 });
+  expect(restoredIn).toMatchObject({ type: 'TRANSFER_IN', transferPeerId: outTx.id, amount: 500_000 });
+  const rawWallets = await target.getAllAsync(
+    'SELECT wallet_id FROM transactions WHERE id IN (?, ?) ORDER BY type DESC',
+    [outTx.id, inTx.id],
+  );
+  expect(rawWallets).toEqual([
+    { wallet_id: seed }, { wallet_id: expect.not.stringMatching(/^wallet_default$/) },
+  ]);
+});

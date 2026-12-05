@@ -205,6 +205,7 @@ test('AC1 / AC8: Home → Cài đặt → Thông tin dùng thử → Cài đặt
     'Về dữ liệu',
     'Dữ liệu chỉ lưu trên điện thoại này. Gỡ app sẽ mất toàn bộ dữ liệu.',
     'Tiện ích mở rộng',
+    'Ví của tôi',
     'Chia tiền nhóm',
     'Vay mượn bạn bè',
     'Khác',
@@ -218,7 +219,7 @@ test('AC1 / AC8: Home → Cài đặt → Thông tin dùng thử → Cài đặt
   expect([...container.querySelectorAll('button:not([role="switch"])')].map((element) => element.getAttribute('aria-label')))
     .toEqual([
       'Quay lại', 'Hạn mức ngày', 'Chỉ xem ngân sách tháng', 'Hệ thống', 'Sáng', 'Tối',
-      'Chia tiền nhóm', 'Vay mượn bạn bè', trialTitle, 'Quyền riêng tư', 'Giới thiệu',
+      'Ví của tôi', 'Chia tiền nhóm', 'Vay mượn bạn bè', trialTitle, 'Quyền riêng tư', 'Giới thiệu',
       'Sao lưu & khôi phục', 'Xoá toàn bộ dữ liệu',
     ]);
   expect(button(trialTitle).style.minHeight).toBe('48px');

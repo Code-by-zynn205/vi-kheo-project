@@ -199,3 +199,18 @@ describe('filterTransactions', () => {
     expect(input).toEqual(all);
   });
 });
+
+test('filterTransactions: tổng thu và chi bỏ qua cả hai phía chuyển ví và điều chỉnh số dư', () => {
+  const transactions = [
+    tx('thu', { type: 'INCOME', amount: 270_000 }),
+    tx('chi', { type: 'EXPENSE', amount: 100_000 }),
+    tx('chuyen-di', { type: 'TRANSFER_OUT', amount: 500_000, transferPeerId: 'chuyen-den' }),
+    tx('chuyen-den', { type: 'TRANSFER_IN', amount: 500_000, transferPeerId: 'chuyen-di' }),
+    tx('doi-chieu-tang', { type: 'ADJUSTMENT', amount: 30_000, signedDelta: 30_000 }),
+    tx('doi-chieu-giam', { type: 'ADJUSTMENT', amount: 5_000, signedDelta: -5_000 }),
+  ];
+
+  expect(filterTransactions(transactions, {}, {})).toMatchObject({
+    count: 6, totalIncome: 270_000, totalExpense: 100_000,
+  });
+});
