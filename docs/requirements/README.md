@@ -42,11 +42,11 @@ Mỗi User Story trước khi code phải có PRD (`AGENTS.md` quy tắc 1). B�
 | 20 | US24 – Gắn nhãn `#tag`, tìm kiếm & lọc giao dịch | [US24-tags-search-filter.md](US24-tags-search-filter.md) | 6 | Done (PR #22) | [Xong](../plans/2026-12-01-US24-tags-search-filter.md) |
 | 21 | US23 – Danh mục tự tạo 2 cấp, gộp danh mục & danh mục thu | [US23-custom-categories.md](US23-custom-categories.md) | 7 | Done (PR #28) | [Xong](../plans/2026-12-01-US23-custom-categories.md) |
 | 22 | US14 – Hạn mức chi theo từng danh mục | [US14-category-budgets.md](US14-category-budgets.md) | 7 | Done (PR #28) | [Xong](../plans/2026-12-01-US14-category-budgets.md) |
-| 23 | US26 – Đổi giờ nhắc, chế độ ngân sách tháng & Dark Mode | [US26-preferences-dark-mode.md](US26-preferences-dark-mode.md) | 7 | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US26-preferences-dark-mode.md) |
+| 23 | US26 – Đổi giờ nhắc, chế độ ngân sách tháng & Dark Mode | [US26-preferences-dark-mode.md](US26-preferences-dark-mode.md) | 7 | Done (PR #31) | [Xong](../plans/2026-12-01-US26-preferences-dark-mode.md) |
 | 24 | US15 – Chia tiền nhóm phòng trọ & gợi ý thanh toán | [US15-split-group-expenses.md](US15-split-group-expenses.md) | 8a | Done (PR #25) | [Xong](../plans/2026-12-01-US15-split-group-expenses.md) |
 | 25 | US12 – Vay mượn bạn bè & nhắc đến hạn | [US12-friend-debts.md](US12-friend-debts.md) | 8a | Done (PR #27) | [Xong](../plans/2026-12-01-US12-friend-debts.md) |
-| 26 | US13a – Quản lý đa ví & số dư | [US13a-multi-wallets.md](US13a-multi-wallets.md) | 8b | Chờ duyệt (xác nhận PV) | [Nháp](../plans/2026-12-01-US13a-multi-wallets.md) |
-| 27 | US13b – Chuyển tiền giữa ví & đối chiếu số dư | [US13b-wallet-transfers.md](US13b-wallet-transfers.md) | 8b | Chờ duyệt (mới 01/12) | [Nháp](../plans/2026-12-01-US13b-wallet-transfers.md) |
+| 26 | US13a – Quản lý đa ví & số dư | [US13a-multi-wallets.md](US13a-multi-wallets.md) | 8b | Done (PR #32) | [Xong](../plans/2026-12-01-US13a-multi-wallets.md) |
+| 27 | US13b – Chuyển tiền giữa ví & đối chiếu số dư | [US13b-wallet-transfers.md](US13b-wallet-transfers.md) | 8b | Done (PR #32) | [Xong](../plans/2026-12-01-US13b-wallet-transfers.md) |
 
 ## 4. Sprint 9 – 11 (R3 – Cloud, Đồng bộ & Web Admin · chặn bởi ADR-06 & Q14)
 
