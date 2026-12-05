@@ -1,4 +1,7 @@
+import { DEFAULT_WALLET_ID } from '@/logic/wallets';
 import type { SqlDb } from './db';
+
+export { DEFAULT_WALLET_ID };
 
 const createSchemaV1 = `
   CREATE TABLE IF NOT EXISTS transactions (
@@ -356,7 +359,135 @@ async function runMigrateV10ToV11(db: SqlDb): Promise<void> {
   await db.execAsync(parts.filter(Boolean).join(' '));
 }
 
-export const CURRENT_SCHEMA_VERSION = 11;
+/**
+ * US13a: seed ví mặc định. Dùng chung cho migration v12 và `deleteAllData`. `INSERT OR IGNORE` nên chạy lại an toàn.
+ */
+export const SEED_DEFAULT_WALLET_SQL = `
+  INSERT OR IGNORE INTO wallets
+    (id, name, normalized_name, type, opening_balance, include_in_budget, status, sort_order, created_at, updated_at)
+  VALUES
+    ('wallet_default', 'Ví chính', 'ví chính', 'CASH', 0, 1, 'ACTIVE', 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+`;
+
+const CREATE_WALLETS_TABLE = `
+  CREATE TABLE IF NOT EXISTS wallets (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 30),
+    normalized_name TEXT NOT NULL UNIQUE,
+    type TEXT NOT NULL CHECK (type IN ('CASH', 'BANK', 'EWALLET', 'SAVINGS', 'OTHER')),
+    opening_balance INTEGER NOT NULL DEFAULT 0 CHECK (opening_balance BETWEEN 0 AND 999999999),
+    include_in_budget INTEGER NOT NULL DEFAULT 1 CHECK (include_in_budget IN (0, 1)),
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'ARCHIVED')),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_wallets_status_sort ON wallets(status, sort_order);
+`;
+
+const ADD_DEFAULT_WALLET_COLUMN =
+  "ALTER TABLE settings ADD COLUMN default_wallet_id TEXT NOT NULL DEFAULT 'wallet_default';";
+
+/**
+ * Cột của `transactions` v12 theo đúng thứ tự (v1 → v4 → v7 → v12) kèm biểu thức mặc định khi bảng cũ thiếu cột.
+ * Bảng cũ luôn đủ cột v1–v11 ở bước v11 → v12; biểu thức mặc định chỉ để rebuild chịu được DB dở dang.
+ */
+const TRANSACTION_V12_COLUMNS: ReadonlyArray<readonly [name: string, fallback: string]> = [
+  ['id', 'NULL'],
+  ['type', 'NULL'],
+  ['amount', 'NULL'],
+  ['category_id', 'NULL'],
+  ['note', 'NULL'],
+  ['date', 'NULL'],
+  ['created_at', 'NULL'],
+  ['updated_at', 'NULL'],
+  ['deleted_at', 'NULL'],
+  ['source', "'MANUAL'"],
+  ['recurring_occurrence_id', 'NULL'],
+  ['exclude_from_report', '0'],
+  ['budget_month', 'NULL'],
+  ['has_splits', '0'],
+  ['wallet_id', `'${DEFAULT_WALLET_ID}'`],
+  ['transfer_peer_id', 'NULL'],
+  ['signed_delta', 'NULL'],
+];
+
+const CREATE_TRANSACTIONS_V12 = `
+  CREATE TABLE transactions_v12 (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL CHECK (type IN ('EXPENSE', 'INCOME', 'TRANSFER_OUT', 'TRANSFER_IN', 'ADJUSTMENT')),
+    amount INTEGER NOT NULL CHECK (
+      amount BETWEEN 1 AND 999999999 AND (type NOT IN ('EXPENSE', 'INCOME') OR amount <= 99999999)
+    ),
+    category_id TEXT,
+    note TEXT CHECK (note IS NULL OR length(note) <= 100),
+    date TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT,
+    source TEXT NOT NULL DEFAULT 'MANUAL',
+    recurring_occurrence_id TEXT,
+    exclude_from_report INTEGER NOT NULL DEFAULT 0,
+    budget_month TEXT,
+    has_splits INTEGER NOT NULL DEFAULT 0,
+    wallet_id TEXT NOT NULL DEFAULT 'wallet_default',
+    transfer_peer_id TEXT,
+    signed_delta INTEGER
+  );
+`;
+
+/** Mọi chỉ mục của `transactions` v12 (DROP TABLE xoá chỉ mục cũ nên tạo lại đủ). */
+const CREATE_TRANSACTION_INDEXES_V12 = `
+  CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date);
+  CREATE INDEX IF NOT EXISTS idx_transactions_budget_month ON transactions(budget_month);
+  CREATE INDEX IF NOT EXISTS idx_transactions_occurrence ON transactions(recurring_occurrence_id);
+  CREATE INDEX IF NOT EXISTS idx_transactions_wallet ON transactions(wallet_id, date);
+  CREATE INDEX IF NOT EXISTS idx_transactions_transfer_peer ON transactions(transfer_peer_id);
+`;
+
+async function columnNames(db: SqlDb, table: string): Promise<Set<string>> {
+  const columns = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${table})`);
+  return new Set(columns.map((c) => c.name));
+}
+
+/**
+ * US13a + US13b: v11 → v12, idempotent (chạy lại sau khi hạ `user_version` không lỗi, không mất dữ liệu).
+ * Rebuild `transactions` (SQLite không sửa được CHECK bằng ALTER) để nới `type` (5 loại) và `amount` (<= 999.999.999
+ * cho chuyển tiền / điều chỉnh số dư; thu/chi vẫn giữ trần 99.999.999 như v1–v11),
+ * thêm `wallet_id` / `transfer_peer_id` / `signed_delta`; giữ 100% dòng và cột v1–v11, gán ví mặc định cho dòng cũ.
+ * Chạy bên trong transaction của `migrate`, nên lỗi ở bất kỳ bước nào rollback toàn bộ.
+ */
+async function runMigrateV11ToV12(db: SqlDb): Promise<void> {
+  await db.execAsync(CREATE_WALLETS_TABLE);
+  await db.execAsync(SEED_DEFAULT_WALLET_SQL);
+
+  if (!(await columnNames(db, 'settings')).has('default_wallet_id')) {
+    await db.execAsync(ADD_DEFAULT_WALLET_COLUMN);
+  }
+
+  const txColumns = await columnNames(db, 'transactions');
+  const needsRebuild = ['wallet_id', 'transfer_peer_id', 'signed_delta'].some((c) => !txColumns.has(c));
+  if (needsRebuild) {
+    // Không có khoá ngoại nào trỏ vào `transactions`; PRAGMA foreign_keys bên trong transaction là no-op của SQLite,
+    // nên chỉ tắt/bật lại khi đang bật để giữ đúng trạng thái kết nối.
+    const fk = await db.getFirstAsync<{ foreign_keys: number }>('PRAGMA foreign_keys');
+    const fkWasOn = fk?.foreign_keys === 1;
+    if (fkWasOn) await db.execAsync('PRAGMA foreign_keys = OFF;');
+
+    const names = TRANSACTION_V12_COLUMNS.map(([name]) => name).join(', ');
+    const select = TRANSACTION_V12_COLUMNS.map(([name, fallback]) => (txColumns.has(name) ? name : fallback)).join(', ');
+    await db.execAsync('DROP TABLE IF EXISTS transactions_v12;');
+    await db.execAsync(CREATE_TRANSACTIONS_V12);
+    await db.execAsync(`INSERT INTO transactions_v12 (${names}) SELECT ${select} FROM transactions;`);
+    await db.execAsync('DROP TABLE transactions; ALTER TABLE transactions_v12 RENAME TO transactions;');
+
+    if (fkWasOn) await db.execAsync('PRAGMA foreign_keys = ON;');
+  }
+  await db.execAsync(CREATE_TRANSACTION_INDEXES_V12);
+  await db.execAsync('PRAGMA user_version = 12;');
+}
+
+export const CURRENT_SCHEMA_VERSION = 12;
 
 const pendingMigrations = new WeakMap<SqlDb, Promise<void>>();
 
@@ -408,7 +539,11 @@ export function migrate(db: SqlDb): Promise<void> {
       await db.execAsync(migrateV9ToV10);
       current = 10;
     }
-    if (current === 10) await runMigrateV10ToV11(db);
+    if (current === 10) {
+      await runMigrateV10ToV11(db);
+      current = 11;
+    }
+    if (current === 11) await runMigrateV11ToV12(db);
   }).finally(() => pendingMigrations.delete(db));
 
   pendingMigrations.set(db, migration);

@@ -31,13 +31,20 @@ async function readMonthlyRemaining(
   budget: MonthlyBudget,
   today: string,
   fixedReserved: number,
+  budgetWalletIds: ReadonlySet<string> | undefined,
 ): Promise<MonthlyRemaining> {
   const month = monthOf(today);
   const [transactions, goalImpact] = await Promise.all([
     listTransactionsForBudgetMonth(month),
     readGoalImpact(month, today),
   ]);
-  return computeMonthlyRemaining({ budget, transactions, today, reservedAmount: fixedReserved + goalImpact });
+  return computeMonthlyRemaining({
+    budget,
+    transactions,
+    today,
+    reservedAmount: fixedReserved + goalImpact,
+    ...(budgetWalletIds ? { budgetWalletIds } : {}),
+  });
 }
 
 /**
@@ -65,12 +72,14 @@ export function useHomeBudgetMode(today: string, data: TodayTransactionsState) {
   const source = data.status === 'ok' ? data.allowance : null;
   const budget = data.status === 'ok' ? data.budget : null;
   const fixedReserved = data.status === 'ok' ? (data.reservedSummary?.total ?? 0) : 0;
+  // US13a: cùng tập ví tính ngân sách mà hạn mức ngày đang dùng (đổi cùng lúc với `allowance`).
+  const budgetWalletIds = data.status === 'ok' ? data.budgetWalletIds : undefined;
   const needed = budgetMode === 'MONTHLY_ONLY' && source !== null && budget !== null;
 
   useEffect(() => {
     if (!needed || source === null || budget === null) return;
     let active = true;
-    void readMonthlyRemaining(budget, today, fixedReserved).then(
+    void readMonthlyRemaining(budget, today, fixedReserved, budgetWalletIds).then(
       (value) => {
         if (active) setComputed({ source, value });
       },
@@ -81,7 +90,7 @@ export function useHomeBudgetMode(today: string, data: TodayTransactionsState) {
     return () => {
       active = false;
     };
-  }, [needed, source, budget, today, fixedReserved]);
+  }, [needed, source, budget, today, fixedReserved, budgetWalletIds]);
 
   const current = needed && computed?.source === source ? computed : null;
   return { budgetMode, monthlyRemaining: current?.value ?? null, pending: needed && current === null };

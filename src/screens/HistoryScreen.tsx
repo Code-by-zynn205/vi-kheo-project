@@ -13,6 +13,7 @@ import { TransactionItem } from '@/components/TransactionItem';
 import { useCategoryList } from '@/hooks/useCategoryList';
 import { useHistoryDay } from '@/hooks/useHistoryDay';
 import { useToday } from '@/hooks/useToday';
+import { collapseTransferPairs, useTransferTitles } from '@/hooks/useWallets';
 import { CATEGORIES } from '@/logic/categories';
 import {
   canStepNext,
@@ -21,6 +22,7 @@ import {
   formatDaySummary,
   initialHistoryDate,
   stepHistoryDate,
+  summarizeDay,
 } from '@/logic/historyDay';
 import {
   filterTransactions,
@@ -248,6 +250,17 @@ export function HistoryScreen() {
   const result = useMemo(
     () => (search.state.status === 'ok' ? filterTransactions(search.state.items, search.state.tagsByTx, filter) : null),
     [search.state, filter],
+  );
+
+  // US13b (BR-02): một lần chuyển tiền là một hàng "<Từ ví> → <Đến ví>", ở cả chế độ từng ngày lẫn tìm/lọc.
+  const dayRows = useMemo(() => (dayItems ? collapseTransferPairs(dayItems) : []), [dayItems]);
+  const resultRows = useMemo(() => (result ? collapseTransferPairs(result.items) : []), [result]);
+  // Tổng của kết quả chỉ gồm chi và thu thật: chuyển tiền và đối chiếu không phải thu nhập (BR-02, BR-15).
+  const resultSummary = useMemo(() => (result ? summarizeDay(result.items) : null), [result]);
+  const searchItems = search.state.status === 'ok' ? search.state.items : null;
+  const transferTitles = useTransferTitles(
+    searching ? (result?.items ?? null) : dayItems,
+    searching ? searchItems : dayItems,
   );
 
   const clearFilter = () => {
@@ -501,21 +514,22 @@ export function HistoryScreen() {
 
               {search.state.status === 'error' ? (
                 <EmptyState message={LOAD_ERROR_MESSAGE} actionLabel="Thử lại" onAction={search.reload} />
-              ) : result === null ? null : result.count === 0 ? (
+              ) : result === null || resultSummary === null ? null : result.count === 0 ? (
                 <EmptyState message={NO_RESULT_MESSAGE} actionLabel={CLEAR_FILTER_LABEL} onAction={clearFilter} />
               ) : (
                 <>
                   <Text style={styles.summary}>
-                    {`${result.count} khoản · Chi ${formatMoney(result.totalExpense, 'minus')} · Thu ${formatMoney(result.totalIncome, 'plus')}`}
+                    {`${resultRows.length} khoản · Chi ${formatMoney(resultSummary.totalExpense, 'minus')} · Thu ${formatMoney(resultSummary.totalIncome, 'plus')}`}
                   </Text>
                   <FlatList
-                    data={result.items}
+                    data={resultRows}
                     keyExtractor={(item) => item.id}
                     renderItem={({ item }) => (
                       <TransactionItem
                         transaction={item}
                         categories={categories}
                         showDate
+                        transferTitle={transferTitles[item.id]}
                         tags={search.state.status === 'ok' ? search.state.tagsByTx[item.id] : undefined}
                         onPress={() => openEdit(item.id)}
                       />
@@ -550,13 +564,14 @@ export function HistoryScreen() {
                     </View>
                   ) : (
                     <FlatList
-                      data={data.items}
+                      data={dayRows}
                       keyExtractor={(item) => item.id}
                       renderItem={({ item }) => (
                         <TransactionItem
                           transaction={item}
                           categories={categories}
                           tags={dayTags[item.id]}
+                          transferTitle={transferTitles[item.id]}
                           onPress={() => openEdit(item.id)}
                         />
                       )}

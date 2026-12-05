@@ -18,8 +18,10 @@ import { applyAmountKey, canSaveAmount, MAX_AMOUNT, type AmountKey } from '@/log
 import { DEFAULT_EXPENSE_CATEGORY } from '@/logic/categories';
 import { createTransaction, type CreateTransactionInput } from '@/logic/createTransaction';
 import { MAX_PAST_DAYS, nextMonthOf, validateEntryDate } from '@/logic/entryOptions';
+import { DEFAULT_WALLET_ID } from '@/logic/wallets';
 import { shouldInviteReminder } from '@/logic/reminderSchedule';
 import { useSwipeDownToClose } from '@/hooks/useSwipeDownToClose';
+import { readWalletsSafely } from '@/hooks/useWallets';
 import { syncReminders } from '@/reminder/scheduler';
 import { listCategories } from '@/storage/categories';
 import { getSettings, updateSettings } from '@/storage/settings';
@@ -30,7 +32,7 @@ import { type ThemeColors } from '@/theme/colors';
 import { useThemedStyles } from '@/theme/ThemeContext';
 import { radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
-import type { Category, CategoryId, TransactionSplitInput, TransactionType } from '@/types';
+import type { Category, CategoryId, TransactionSplitInput, TransactionType, Wallet } from '@/types';
 import { addDays, formatFullDate, toLocalDate } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
 
@@ -43,6 +45,34 @@ const MODE_OPTIONS = [
   { value: 'EXPENSE', label: 'Chi' },
   { value: 'INCOME', label: 'Thu' },
 ] as const;
+
+interface WalletChoices {
+  /** Chỉ ví đang hoạt động; rỗng khi không đọc được. */
+  active: Wallet[];
+  defaultId: string;
+}
+
+// US13a: best-effort — không đọc được ví hay cài đặt thì vẫn ghi vào ví khởi tạo như trước.
+async function readWalletChoices(): Promise<WalletChoices> {
+  const active = (await readWalletsSafely()).filter((w) => w.status === 'ACTIVE');
+  // Chỉ có một ví đang dùng thì đó là ví ghi, không cần đọc cài đặt (`getSettings` có thể phải tạo dòng cài đặt).
+  if (active.length === 1) return { active, defaultId: active[0].id };
+  let defaultId = DEFAULT_WALLET_ID;
+  try {
+    defaultId = (await getSettings())?.defaultWalletId ?? DEFAULT_WALLET_ID;
+  } catch {
+    // Giữ ví khởi tạo.
+  }
+  return { active, defaultId };
+}
+
+/** Ví sẽ ghi: ví người dùng vừa chọn, không thì ví mặc định (đã lưu trữ thì lấy ví đang dùng đầu tiên). */
+function resolveWalletId(picked: string | null, choices: WalletChoices): string {
+  const { active, defaultId } = choices;
+  if (picked !== null && active.some((w) => w.id === picked)) return picked;
+  if (active.length === 0 || active.some((w) => w.id === defaultId)) return defaultId;
+  return active[0].id;
+}
 
 /**
  * AddExpenseScreen: ghi khoản chi (US01) và khoản thu (US07) qua công tắc Chi | Thu.
@@ -78,6 +108,12 @@ export function AddExpenseScreen() {
   const [categories, setCategories] = useState<Category[] | undefined>(undefined);
   // US23 AC7: danh mục của khoản thu là tuỳ chọn; để trống thì lưu như trước (không danh mục).
   const [incomeCategoryId, setIncomeCategoryId] = useState<CategoryId | null>(null);
+  // US13a: ví ghi khoản. Chip chọn ví là phụ: không chạm vẫn ghi vào ví mặc định (AC6).
+  const [walletChoices, setWalletChoices] = useState<WalletChoices | null>(null);
+  const [pickedWalletId, setPickedWalletId] = useState<string | null>(null);
+  const [walletPickerOpen, setWalletPickerOpen] = useState(false);
+  const walletChoicesRef = useRef<WalletChoices | null>(null);
+  const walletLoadRef = useRef<Promise<WalletChoices> | null>(null);
 
   // Khoá đồng bộ chống bấm Lưu hai lần trước khi state kịp cập nhật (EC-11).
   const savingRef = useRef(false);
@@ -100,6 +136,22 @@ export function AddExpenseScreen() {
           // Giữ danh mục mặc định.
         }
       })();
+      return () => {
+        cancelled = true;
+      };
+    }, []),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      const load = readWalletChoices();
+      walletLoadRef.current = load;
+      void load.then((choices) => {
+        if (cancelled) return;
+        walletChoicesRef.current = choices;
+        setWalletChoices(choices);
+      });
       return () => {
         cancelled = true;
       };
@@ -167,6 +219,11 @@ export function AddExpenseScreen() {
     setEntryDate(date === nowDate ? null : date);
   };
 
+  const selectedWalletId = walletChoices ? resolveWalletId(pickedWalletId, walletChoices) : null;
+  const selectedWallet = walletChoices?.active.find((w) => w.id === selectedWalletId);
+  // Chỉ có một ví thì không có gì để chọn: màn nhập giữ như cũ.
+  const showWalletChip = (walletChoices?.active.length ?? 0) >= 2 && selectedWallet !== undefined;
+
   const onClose = () => router.back();
   // Vuốt xuống đi chung đường đóng với nút X (usePreventRemove quyết định hỏi hay đóng ngay).
   const swipeHandlers = useSwipeDownToClose(onClose);
@@ -206,7 +263,10 @@ export function AddExpenseScreen() {
         ...(!isExpense && nextMonthIncome ? { budgetMonth: nextMonthOf(entryDate ?? toLocalDate(now)) } : {}),
         ...(activeSplits !== null ? { hasSplits: true } : {}),
       };
-      const created = createTransaction(input, now);
+      // Bấm Lưu trước khi đọc xong ví thì chờ, để không ghi nhầm ra khỏi ví mặc định.
+      const choices = walletChoicesRef.current ??
+        (await walletLoadRef.current) ?? { active: [], defaultId: DEFAULT_WALLET_ID };
+      const created = { ...createTransaction(input, now), walletId: resolveWalletId(pickedWalletId, choices) };
       // US23 AC7: khoản thu giữ danh mục thu người dùng đã chọn (không chọn thì vẫn không có danh mục).
       const transaction =
         !isExpense && incomeCategoryId !== null ? { ...created, categoryId: incomeCategoryId } : created;
@@ -325,6 +385,15 @@ export function AddExpenseScreen() {
           onBlur={() => setNoteFocused(false)}
         />
         <View style={styles.chipRow}>
+          {showWalletChip ? (
+            <OptionChip
+              label={`Ví: ${selectedWallet.name}`}
+              active={walletPickerOpen}
+              onPress={() => setWalletPickerOpen((v) => !v)}
+              disabled={saving}
+              hint="Chọn ví ghi khoản"
+            />
+          ) : null}
           <OptionChip
             label={entryDate === null ? 'Hôm nay' : formatFullDate(entryDate)}
             active={entryDate !== null}
@@ -354,6 +423,25 @@ export function AddExpenseScreen() {
             />
           )}
         </View>
+        {showWalletChip && walletPickerOpen ? (
+          <View style={styles.walletPicker}>
+            <Text style={styles.caption}>{isExpense ? 'Chi từ ví' : 'Thu vào ví'}</Text>
+            <View style={styles.chipRow}>
+              {walletChoices!.active.map((wallet) => (
+                <OptionChip
+                  key={wallet.id}
+                  label={wallet.name}
+                  active={wallet.id === selectedWalletId}
+                  onPress={() => {
+                    setPickedWalletId(wallet.id);
+                    setWalletPickerOpen(false);
+                  }}
+                  disabled={saving}
+                />
+              ))}
+            </View>
+          </View>
+        ) : null}
         {entryDate !== null ? (
           <Text style={styles.caption}>{`Khoản này sẽ tính vào ngày ${entryDate.slice(8, 10)}/${entryDate.slice(5, 7)}`}</Text>
         ) : null}
@@ -443,6 +531,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   body: { flex: 1 },
   bodyContent: { paddingHorizontal: spacing.page, paddingBottom: spacing.lg, gap: spacing.lg },
   incomeCategory: { gap: spacing.sm },
+  walletPicker: { gap: spacing.sm },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   caption: { ...typography.caption, color: colors.textSecondary },
   errorText: { ...typography.caption, color: colors.dangerText },

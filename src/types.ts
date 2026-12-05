@@ -1,4 +1,22 @@
-export type TransactionType = 'EXPENSE' | 'INCOME';
+/** US13a/US13b: thêm chuyển tiền giữa ví (cặp TRANSFER_OUT/TRANSFER_IN) và điều chỉnh số dư (ADJUSTMENT). */
+export type TransactionType = 'EXPENSE' | 'INCOME' | 'TRANSFER_OUT' | 'TRANSFER_IN' | 'ADJUSTMENT';
+
+// US13a (E02): ví tiền. Số dư KHÔNG lưu cứng, luôn tính lại từ giao dịch (BR-06, BR-34).
+export type WalletType = 'CASH' | 'BANK' | 'EWALLET' | 'SAVINGS' | 'OTHER';
+export type WalletStatus = 'ACTIVE' | 'ARCHIVED';
+
+export interface Wallet {
+  id: string;
+  name: string; // 1..30 ký tự (đã trim).
+  normalizedName: string; // trim().toLowerCase(), duy nhất (ERR_NAME_DUPLICATE).
+  type: WalletType;
+  openingBalance: number; // Số nguyên VND 0..999_999_999 (siêu dữ liệu; số dư thật nằm ở ADJUSTMENT ban đầu).
+  includeInBudget: boolean; // Mặc định true, riêng SAVINGS mặc định false.
+  status: WalletStatus;
+  sortOrder: number;
+  createdAt: string; // ISO 8601.
+  updatedAt: string; // ISO 8601.
+}
 
 export type BuiltinCategoryId =
   | 'an_uong'
@@ -96,6 +114,10 @@ export interface Transaction {
   excludeFromReport?: boolean; // Khoản chi không tính vào báo cáo danh mục (BR-16); vẫn trừ hạn mức ngày.
   budgetMonth?: string | null; // 'YYYY-MM': khoản thu tính vào quỹ tháng sau (PD4).
   hasSplits?: boolean; // true: khoản chi chia nhiều danh mục, `categoryId = null`.
+  // US13a/US13b (tương thích ngược: vắng mặt = 'wallet_default' / null).
+  walletId?: string;
+  transferPeerId?: string | null; // Id dòng đối ứng của cặp TRANSFER_OUT/TRANSFER_IN.
+  signedDelta?: number | null; // Dùng cho ADJUSTMENT (âm hoặc dương); `amount = |signedDelta|`.
 }
 
 // US22b (E07): một phần của khoản chi chia nhiều danh mục.
@@ -142,6 +164,8 @@ export interface Settings {
   // US26 (tương thích ngược: vắng mặt trong dữ liệu cũ = 'DAILY_ALLOWANCE' / 'SYSTEM').
   budgetMode?: BudgetMode;
   themeMode?: ThemeMode;
+  // US13a (tương thích ngược: vắng mặt = 'wallet_default').
+  defaultWalletId?: string;
 }
 
 export interface AppMeta {

@@ -1,9 +1,11 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
+import { budgetWalletIdsOf, buildTransferTitles, collapseTransferPairs, readWalletsSafely } from '@/hooks/useWallets';
 import {
   computeDailyAllowance,
   computeMonthUsage,
   sumIncomeForMonth,
+  toBudgetView,
   type DailyAllowance,
   type MonthUsage,
 } from '@/logic/dailyAllowance';
@@ -40,6 +42,10 @@ type HomeOk = {
   pendingOccurrences: PendingOccurrence[];
   /** US09b: tổng dành sẵn cho khoản cố định; `null` khi `reserveFixedCosts` tắt. */
   reservedSummary: { total: number; count: number } | null;
+  /** US13b: "<Từ ví> → <Đến ví>" theo id giao dịch chuyển tiền. */
+  transferTitles: Record<string, string>;
+  /** US13a: ví tính vào ngân sách; `undefined` khi mọi ví đều tính (hoặc không đọc được ví). */
+  budgetWalletIds?: ReadonlySet<string>;
 };
 
 export type TodayTransactionsState =
@@ -128,10 +134,14 @@ async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }
   const monthStart = `${month}-01`;
   const monthEnd = `${month}-${String(daysInMonth(month)).padStart(2, '0')}`;
   try {
-    const [monthTransactions, budget] = await Promise.all([
+    const [monthTransactions, budget, wallets] = await Promise.all([
       readMonthTransactions(month, monthStart, monthEnd),
       getBudget(month),
+      readWalletsSafely(),
     ]);
+    // US13a/US13b (BR-24, BR-33): giao dịch ví ngoài ngân sách không đụng hạn mức; chuyển qua biên tính như chi/thu.
+    const budgetWalletIds = budgetWalletIdsOf(wallets);
+    const budgetTransactions = toBudgetView(monthTransactions, budgetWalletIds);
     // Gợi ý "Tháng trước bạn đặt…" và chuỗi ghi chép là phần phụ: lỗi đọc chúng không làm hỏng màn Home.
     const previousBudgetAmount =
       budget === null ? await readPreviousBudgetAmount(month) : null;
@@ -145,8 +155,7 @@ async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }
     const goalImpact = await readGoalImpact(month, today);
     const reservedAmount = (reserved?.total ?? 0) + goalImpact;
     // Khi trùng thời điểm, sort ổn định giữ thứ tự bản ghi SQLite trả về.
-    const items = monthTransactions
-      .filter((t) => t.date === today)
+    const items = collapseTransferPairs(monthTransactions.filter((t) => t.date === today))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return {
       status: 'ok',
@@ -157,20 +166,23 @@ async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }
         budget,
         transactions: monthTransactions,
         today,
+        ...(budgetWalletIds ? { budgetWalletIds } : {}),
         ...(reserved || goalImpact !== 0 ? { reservedAmount } : {}),
         ...(reserved ? { reservedTodayTransactionIds: reserved.postedTodayFixedTxIds } : {}),
       }),
       monthUsage: budget
         ? computeMonthUsage({
             budget: budget.amount,
-            incomeThisMonth: sumIncomeForMonth(monthTransactions, month),
-            spentThisMonth: sumByType(monthTransactions, 'EXPENSE', monthStart, monthEnd),
+            incomeThisMonth: sumIncomeForMonth(budgetTransactions, month),
+            spentThisMonth: sumByType(budgetTransactions, 'EXPENSE', monthStart, monthEnd),
           })
         : null,
       previousBudgetAmount,
       streak: computeLoggingStreak(entryDates, today),
       pendingOccurrences,
       reservedSummary: reserved ? { total: reserved.total, count: reserved.count } : null,
+      transferTitles: buildTransferTitles(monthTransactions, wallets),
+      ...(budgetWalletIds ? { budgetWalletIds } : {}),
     };
   } catch {
     return { status: 'error' };
@@ -227,6 +239,8 @@ export function useTodayTransactions(today: string): TodayTransactionsState & { 
             streak: loaded.streak,
             pendingOccurrences: loaded.pendingOccurrences,
             reservedSummary: loaded.reservedSummary,
+            transferTitles: loaded.transferTitles,
+            budgetWalletIds: loaded.budgetWalletIds,
           }
         : { status: 'error' };
 

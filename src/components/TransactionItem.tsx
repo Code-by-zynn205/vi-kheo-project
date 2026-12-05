@@ -21,6 +21,8 @@ interface TransactionItemProps {
   splitCount?: number;
   /** US23: danh mục tự tạo để hiện tên/icon/màu của chúng (không truyền = chỉ 6 danh mục hệ thống). */
   categories?: readonly Category[];
+  /** US13b: "<Từ ví> → <Đến ví>" cho dòng chuyển tiền (BR-02); vắng mặt thì hiện "Chuyển tiền". */
+  transferTitle?: string;
 }
 
 function formatTime(iso: string): string {
@@ -40,16 +42,21 @@ export function TransactionItem({
   showDate = false,
   splitCount,
   categories,
+  transferTitle,
 }: TransactionItemProps) {
   const colors = useThemeColors();
   const styles = useThemedStyles(createStyles);
   const isExpense = transaction.type === 'EXPENSE';
+  // US13b: chuyển tiền không phải thu/chi (không dấu +/−); đối chiếu mang dấu theo chênh lệch.
+  const isTransfer = transaction.type === 'TRANSFER_OUT' || transaction.type === 'TRANSFER_IN';
+  const isAdjustment = transaction.type === 'ADJUSTMENT';
+  const signed = isAdjustment ? (transaction.signedDelta ?? transaction.amount) : 0;
   // US22b: khoản chia nhiều danh mục không có danh mục đơn, hiện nhãn "Nhiều danh mục (n)".
   const isSplit = isExpense && transaction.hasSplits === true && transaction.categoryId === null;
   // US23 AC4: khoản chi luôn hiện đúng tên/icon/màu danh mục (kể cả tự tạo đã ẩn); mã lạ thì về "Khác", không bao giờ "Khoản thu".
   // US23 AC7: khoản thu chỉ hiện icon/tên khi gắn đúng một danh mục thu; khoản thu cũ lệch sang danh mục chi vẫn là "Khoản thu".
   const incomeCategoryId =
-    !isExpense && !isSplit && transaction.categoryId !== null
+    transaction.type === 'INCOME' && !isSplit && transaction.categoryId !== null
       ? categories
         ? categories.find((c) => c.id === transaction.categoryId && c.kind === 'INCOME')?.id
         : transaction.categoryId === DEFAULT_INCOME_CATEGORY
@@ -63,8 +70,20 @@ export function TransactionItem({
       : undefined;
   const category = meta ? { name: meta.name, iconKey: meta.iconKey, color: resolveCategoryColor(meta.colorKey, colors) } : undefined;
   const splitLabel = splitCount === undefined ? 'Nhiều danh mục' : `Nhiều danh mục (${splitCount})`;
-  const title = transaction.note ?? (isSplit ? splitLabel : category?.name) ?? 'Khoản thu';
-  const amountText = formatMoney(transaction.amount, isExpense ? 'minus' : 'plus');
+  const kindLabel = isTransfer ? (transferTitle ?? 'Chuyển tiền') : isAdjustment ? 'Đối chiếu số dư' : undefined;
+  const title = isTransfer
+    ? kindLabel!
+    : (transaction.note ?? (isSplit ? splitLabel : category?.name) ?? kindLabel ?? 'Khoản thu');
+  const amountText = isTransfer
+    ? formatMoney(transaction.amount)
+    : formatMoney(transaction.amount, isExpense || signed < 0 ? 'minus' : 'plus');
+  // Dòng phụ: chuyển tiền giữ ghi chú; đối chiếu có ghi chú riêng vẫn nói rõ là đối chiếu.
+  const detail = isTransfer ? transaction.note : isAdjustment && title !== kindLabel ? kindLabel : undefined;
+  const amountStyle = isTransfer
+    ? styles.neutral
+    : isExpense || signed < 0
+      ? styles.expense
+      : styles.income;
   const hasTags = tags !== undefined && tags.length > 0;
   const tagsLabel = hasTags ? `, nhãn ${tags.map((tag) => tag.name).join(', ')}` : '';
 
@@ -82,12 +101,14 @@ export function TransactionItem({
         </View>
       ) : null}
       <View style={styles.texts}>
-        <Text style={styles.title} numberOfLines={1}>
+        {/* Tên hai ví của một lần chuyển được xuống dòng để không mất ví đích. */}
+        <Text style={styles.title} numberOfLines={isTransfer ? 2 : 1}>
           {title}
         </Text>
         <Text style={styles.time}>
           {transaction.note && category ? `${category.name} · ` : ''}
           {transaction.note && isSplit ? `${splitLabel} · ` : ''}
+          {detail ? `${detail} · ` : ''}
           {showDate ? `${formatDayMonth(transaction.date)} ` : ''}
           {formatTime(transaction.createdAt)}
         </Text>
@@ -99,7 +120,7 @@ export function TransactionItem({
           </View>
         ) : null}
       </View>
-      <Text style={[styles.amount, isExpense ? styles.expense : styles.income]}>{amountText}</Text>
+      <Text style={[styles.amount, amountStyle]}>{amountText}</Text>
     </Pressable>
   );
 }
@@ -130,4 +151,5 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   amount: { ...typography.sectionTitle, flexShrink: 0 },
   expense: { color: colors.dangerText },
   income: { color: colors.successText },
+  neutral: { color: colors.textPrimary },
 });

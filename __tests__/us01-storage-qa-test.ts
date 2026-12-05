@@ -20,6 +20,7 @@ const defaults = {
   reminderInviteShownAt: null,
   budgetMode: 'DAILY_ALLOWANCE',
   themeMode: 'SYSTEM',
+  defaultWalletId: 'wallet_default',
 };
 
 function enterAmount(...keys: AmountKey[]): number {

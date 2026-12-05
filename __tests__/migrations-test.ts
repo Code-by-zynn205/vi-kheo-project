@@ -15,12 +15,12 @@ beforeEach(async () => {
 
 afterEach(() => db.close());
 
-test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 11', async () => {
+test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version từ 0 lên 12', async () => {
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 0 });
   await initStorage(db);
   expect(getDb()).toBe(db);
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
-  expect(CURRENT_SCHEMA_VERSION).toBe(11);
+  expect(CURRENT_SCHEMA_VERSION).toBe(12);
   expect(await db.getAllAsync(
     "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
   )).toEqual([
@@ -46,6 +46,7 @@ test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version 
     { name: 'transaction_splits' },
     { name: 'transaction_tags' },
     { name: 'transactions' },
+    { name: 'wallets' },
   ]);
   expect(await db.getAllAsync('PRAGMA index_info(idx_transactions_date)')).toEqual([
     expect.objectContaining({ name: 'date' }),
@@ -140,7 +141,7 @@ test('migration v2/v3/v4/v5: DB v1 có dữ liệu được nâng lên v6, giữ
   expect(await db.getFirstAsync('SELECT * FROM settings')).toEqual({
     id: 1, reminder_enabled: 1, reminder_time: '20:30', week_starts_on: 'MONDAY',
     onboarding_done_at: '2026-11-20T01:00:00.000Z', reminder_invite_shown_at: null,
-    budget_mode: 'DAILY_ALLOWANCE', theme_mode: 'SYSTEM',
+    budget_mode: 'DAILY_ALLOWANCE', theme_mode: 'SYSTEM', default_wallet_id: 'wallet_default',
   });
   expect(await db.getAllAsync('PRAGMA index_info(idx_transactions_date)')).toEqual([
     expect.objectContaining({ name: 'date' }),
@@ -310,6 +311,7 @@ describe('migration v3 → v4 → v5 → v6 (US09a + US09b + US24 + US22)', () =
       id: 't1', type: 'EXPENSE', amount: 35000, category_id: 'an_uong', note: 'phở', date: '2026-11-26',
       created_at: 'c1', updated_at: 'u1', deleted_at: null, source: 'MANUAL', recurring_occurrence_id: null,
       exclude_from_report: 0, budget_month: null, has_splits: 0,
+      wallet_id: 'wallet_default', transfer_peer_id: null, signed_delta: null,
     });
     expect(await db.getFirstAsync('SELECT * FROM monthly_budgets')).toEqual({
       month: '2026-11', amount: 3000000, source: 'MANUAL', created_at: 'c', updated_at: 'u', reserve_fixed_costs: 0,
@@ -749,8 +751,7 @@ describe('migration v10 → v11 (US26: chế độ ngân sách & giao diện)', 
   const settingsColumns = async () =>
     ((await db.getAllAsync('PRAGMA table_info(settings)')) as { name: string }[]).map((c) => c.name);
 
-  test('CURRENT_SCHEMA_VERSION = 11; DB v10 có dữ liệu → v11: thêm 2 cột mặc định, giữ nguyên dữ liệu, chạy lại không lỗi', async () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(11);
+  test('DB v10 có dữ liệu → v11 (rồi v12): thêm 2 cột mặc định, giữ nguyên dữ liệu, chạy lại không lỗi', async () => {
     await migrate(db);
     await rewindToV10();
     expect(await settingsColumns()).not.toContain('budget_mode');
@@ -763,7 +764,7 @@ describe('migration v10 → v11 (US26: chế độ ngân sách & giao diện)', 
 
     await migrate(db);
 
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 11 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
     expect(await settingsColumns()).toEqual(expect.arrayContaining(['budget_mode', 'theme_mode']));
     expect(await db.getAllAsync('SELECT * FROM transactions')).toEqual(before);
     expect(await db.getFirstAsync('SELECT reminder_enabled, reminder_time, budget_mode, theme_mode FROM settings')).toEqual({
@@ -771,7 +772,7 @@ describe('migration v10 → v11 (US26: chế độ ngân sách & giao diện)', 
     });
 
     await migrate(db);
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 11 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
   });
 
   test('CHECK chặn giá trị lạ cho budget_mode / theme_mode', async () => {
@@ -789,7 +790,7 @@ describe('migration v10 → v11 (US26: chế độ ngân sách & giao diện)', 
     await migrate(db);
     await db.execAsync('ALTER TABLE settings DROP COLUMN theme_mode; PRAGMA user_version = 10;');
     await migrate(db);
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 11 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
     expect(await settingsColumns()).toEqual(expect.arrayContaining(['budget_mode', 'theme_mode']));
   });
 
@@ -798,7 +799,7 @@ describe('migration v10 → v11 (US26: chế độ ngân sách & giao diện)', 
     await db.runAsync("INSERT INTO settings (id, budget_mode, theme_mode) VALUES (1, 'MONTHLY_ONLY', 'LIGHT')");
     await db.execAsync('PRAGMA user_version = 10;');
     await migrate(db);
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 11 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
     expect(await db.getFirstAsync('SELECT budget_mode, theme_mode FROM settings')).toEqual({
       budget_mode: 'MONTHLY_ONLY', theme_mode: 'LIGHT',
     });
@@ -842,5 +843,217 @@ describe('settings v11 (US26: getSettings / updateSettings)', () => {
     await expect(updateSettings({ budgetMode: 'WEEKLY' as never })).rejects.toBeInstanceOf(RangeError);
     await expect(updateSettings({ themeMode: 'BLUE' as never, reminderEnabled: true })).rejects.toBeInstanceOf(RangeError);
     expect(await getSettings()).toMatchObject({ reminderEnabled: false, budgetMode: 'DAILY_ALLOWANCE', themeMode: 'SYSTEM' });
+  });
+});
+
+describe('migration v11 → v12 (US13a + US13b: đa ví, chuyển tiền, đối chiếu số dư)', () => {
+  // Dựng lại đúng bảng `transactions` v11 (CHECK cũ, chưa có 3 cột ví) — như DB thật đã chạy v1 → v11.
+  const V11_TRANSACTIONS = `
+    CREATE TABLE transactions (
+      id TEXT PRIMARY KEY,
+      type TEXT NOT NULL CHECK (type IN ('EXPENSE', 'INCOME')),
+      amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999),
+      category_id TEXT,
+      note TEXT CHECK (note IS NULL OR length(note) <= 100),
+      date TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT,
+      source TEXT NOT NULL DEFAULT 'MANUAL',
+      recurring_occurrence_id TEXT,
+      exclude_from_report INTEGER NOT NULL DEFAULT 0,
+      budget_month TEXT,
+      has_splits INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX idx_transactions_date ON transactions(date);
+    CREATE INDEX idx_transactions_budget_month ON transactions(budget_month);
+  `;
+
+  async function rewindToV11(): Promise<void> {
+    await db.execAsync(`
+      DROP TABLE transactions;
+      ${V11_TRANSACTIONS}
+      DROP TABLE wallets;
+      ALTER TABLE settings DROP COLUMN default_wallet_id;
+      PRAGMA user_version = 11;
+    `);
+  }
+
+  const V11_COLUMNS =
+    'id, type, amount, category_id, note, date, created_at, updated_at, deleted_at, source, recurring_occurrence_id, ' +
+    'exclude_from_report, budget_month, has_splits';
+
+  async function seedV11Data(): Promise<void> {
+    await db.runAsync(
+      "INSERT INTO settings (id, reminder_enabled, reminder_time, budget_mode, theme_mode) VALUES (1, 1, '20:15', 'MONTHLY_ONLY', 'DARK')",
+    );
+    await db.execAsync(`
+      INSERT INTO transactions (${V11_COLUMNS}) VALUES
+        ('t1', 'EXPENSE', 35000, 'an_uong', 'phở', '2026-12-01', 'c1', 'u1', NULL, 'MANUAL', NULL, 0, NULL, 0),
+        ('t2', 'INCOME', 2000000, 'thu_nhap', NULL, '2026-11-30', 'c2', 'u2', NULL, 'RECURRING', 'occ-1', 0, '2026-12', 0),
+        ('t3', 'EXPENSE', 99999999, NULL, 'chia', '2026-12-02', 'c3', 'u3', NULL, 'SPLIT', NULL, 1, NULL, 1),
+        ('t4', 'EXPENSE', 50000, 'khac', NULL, '2026-12-03', 'c4', 'u4', 'd4', 'DEBT', NULL, 0, NULL, 0);
+      INSERT INTO transaction_splits (id, transaction_id, category_id, amount, note) VALUES
+        ('s1', 't3', 'an_uong', 60000000, NULL), ('s2', 't3', 'hoc_tap', 39999999, 'sách');
+      INSERT INTO tags (id, name, normalized_name, color, created_at) VALUES ('g1', 'ăn sáng', 'an sang', 'primary', 'c');
+      INSERT INTO transaction_tags (transaction_id, tag_id) VALUES ('t1', 'g1');
+    `);
+  }
+
+  const snapshot = async () => ({
+    transactions: await db.getAllAsync(`SELECT ${V11_COLUMNS} FROM transactions ORDER BY id`),
+    splits: await db.getAllAsync('SELECT * FROM transaction_splits ORDER BY id'),
+    tags: await db.getAllAsync('SELECT * FROM tags'),
+    links: await db.getAllAsync('SELECT * FROM transaction_tags'),
+    settings: await db.getAllAsync('SELECT reminder_enabled, reminder_time, budget_mode, theme_mode FROM settings'),
+    rowids: await db.getAllAsync('SELECT rowid AS r, id FROM transactions ORDER BY rowid'),
+  });
+
+  const indexNames = async () =>
+    (
+      (await db.getAllAsync(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'transactions' AND name LIKE 'idx_%' ORDER BY name",
+      )) as { name: string }[]
+    ).map((r) => r.name);
+
+  const insertTx = (id: string, type: string, amount: number) =>
+    db.runAsync(
+      `INSERT INTO transactions (id, type, amount, category_id, date, created_at, updated_at)
+       VALUES (?, ?, ?, NULL, '2026-12-05', 'c', 'u')`,
+      [id, type, amount],
+    );
+
+  test('CURRENT_SCHEMA_VERSION = 12; DB v11 có giao dịch + phần chia + nhãn → v12 giữ 100% dữ liệu, gán wallet_default', async () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(12);
+    await migrate(db);
+    await rewindToV11();
+    await seedV11Data();
+    const before = await snapshot();
+
+    await migrate(db);
+
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 12 });
+    expect(await snapshot()).toEqual(before);
+    expect(await db.getAllAsync('SELECT id, wallet_id, transfer_peer_id, signed_delta FROM transactions ORDER BY id')).toEqual(
+      ['t1', 't2', 't3', 't4'].map((id) => ({ id, wallet_id: 'wallet_default', transfer_peer_id: null, signed_delta: null })),
+    );
+    expect(await db.getAllAsync('SELECT * FROM wallets')).toEqual([
+      {
+        id: 'wallet_default', name: 'Ví chính', normalized_name: 'ví chính', type: 'CASH', opening_balance: 0,
+        include_in_budget: 1, status: 'ACTIVE', sort_order: 1,
+        created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z',
+      },
+    ]);
+    expect(await db.getFirstAsync('SELECT default_wallet_id FROM settings')).toEqual({ default_wallet_id: 'wallet_default' });
+    expect(await indexNames()).toEqual([
+      'idx_transactions_budget_month',
+      'idx_transactions_date',
+      'idx_transactions_occurrence',
+      'idx_transactions_transfer_peer',
+      'idx_transactions_wallet',
+    ]);
+    expect(await db.getAllAsync('PRAGMA index_info(idx_transactions_wallet)')).toEqual([
+      expect.objectContaining({ name: 'wallet_id' }),
+      expect.objectContaining({ name: 'date' }),
+    ]);
+    expect(await db.getAllAsync('PRAGMA index_info(idx_transactions_transfer_peer)')).toEqual([
+      expect.objectContaining({ name: 'transfer_peer_id' }),
+    ]);
+    expect(await db.getAllAsync('PRAGMA index_info(idx_transactions_occurrence)')).toEqual([
+      expect.objectContaining({ name: 'recurring_occurrence_id' }),
+    ]);
+    expect(await db.getAllAsync('PRAGMA index_info(idx_wallets_status_sort)')).toEqual([
+      expect.objectContaining({ name: 'status' }),
+      expect.objectContaining({ name: 'sort_order' }),
+    ]);
+    expect(await db.getFirstAsync("SELECT name FROM sqlite_master WHERE name = 'transactions_v12'")).toBeNull();
+  });
+
+  test('chạy lại (hạ user_version về 11 hoặc 10) không rebuild lần hai, không lỗi trùng cột, giữ dữ liệu v12', async () => {
+    await migrate(db);
+    await rewindToV11();
+    await seedV11Data();
+    await migrate(db);
+    await db.runAsync("UPDATE transactions SET wallet_id = 'w2' WHERE id = 't1'");
+    await db.runAsync("UPDATE settings SET default_wallet_id = 'w2'");
+    const before = await db.getAllAsync('SELECT * FROM transactions ORDER BY id');
+
+    await db.execAsync('PRAGMA user_version = 11;');
+    await migrate(db);
+    await db.execAsync('PRAGMA user_version = 10;');
+    await migrate(db);
+
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 12 });
+    expect(await db.getAllAsync('SELECT * FROM transactions ORDER BY id')).toEqual(before);
+    expect(await db.getFirstAsync('SELECT default_wallet_id FROM settings')).toEqual({ default_wallet_id: 'w2' });
+    expect(await db.getFirstAsync('SELECT COUNT(*) AS c FROM wallets')).toEqual({ c: 1 });
+  });
+
+  test('DB dở dang: settings đã có default_wallet_id nhưng transactions chưa rebuild → chỉ làm phần còn thiếu', async () => {
+    await migrate(db);
+    await db.execAsync(`DROP TABLE transactions; ${V11_TRANSACTIONS} PRAGMA user_version = 11;`);
+    await insertTx('t1', 'EXPENSE', 1000);
+    await migrate(db);
+    expect(await db.getFirstAsync('SELECT id, wallet_id FROM transactions')).toEqual({ id: 't1', wallet_id: 'wallet_default' });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 12 });
+  });
+
+  test('DB v10 có dữ liệu → v12 một lượt (v11 rồi v12)', async () => {
+    await migrate(db);
+    await rewindToV11();
+    await db.execAsync(
+      'ALTER TABLE settings DROP COLUMN budget_mode; ALTER TABLE settings DROP COLUMN theme_mode; PRAGMA user_version = 10;',
+    );
+    await db.runAsync("INSERT INTO settings (id, reminder_time) VALUES (1, '22:00')");
+    await insertTx('t1', 'INCOME', 500000);
+    await migrate(db);
+    expect(await db.getFirstAsync('SELECT reminder_time, budget_mode, theme_mode, default_wallet_id FROM settings')).toEqual({
+      reminder_time: '22:00', budget_mode: 'DAILY_ALLOWANCE', theme_mode: 'SYSTEM', default_wallet_id: 'wallet_default',
+    });
+    expect(await db.getFirstAsync('SELECT type, amount, wallet_id FROM transactions')).toEqual({
+      type: 'INCOME', amount: 500000, wallet_id: 'wallet_default',
+    });
+  });
+
+  test('CHECK v12: nhận 5 loại; thu/chi vẫn trần 99.999.999; chuyển tiền / điều chỉnh tới 999.999.999', async () => {
+    await migrate(db);
+    for (const type of ['TRANSFER_OUT', 'TRANSFER_IN', 'ADJUSTMENT']) await insertTx(`ok-${type}`, type, 999_999_999);
+    await insertTx('ok-expense', 'EXPENSE', 99_999_999);
+    await expect(insertTx('bad-type', 'REFUND', 1)).rejects.toThrow();
+    await expect(insertTx('bad-expense', 'EXPENSE', 100_000_000)).rejects.toThrow();
+    await expect(insertTx('bad-income', 'INCOME', 100_000_000)).rejects.toThrow();
+    await expect(insertTx('bad-adj', 'ADJUSTMENT', 1_000_000_000)).rejects.toThrow();
+    await expect(insertTx('zero', 'TRANSFER_IN', 0)).rejects.toThrow();
+  });
+
+  test('CHECK của wallets: loại, trạng thái, số dư ban đầu, tên trùng chuẩn hoá', async () => {
+    await migrate(db);
+    const insert = (id: string, normalized: string, type = 'BANK', opening = 0, status = 'ACTIVE') =>
+      db.runAsync(
+        `INSERT INTO wallets (id, name, normalized_name, type, opening_balance, status, created_at, updated_at)
+         VALUES (?, 'X', ?, ?, ?, ?, 'c', 'u')`,
+        [id, normalized, type, opening, status],
+      );
+    await insert('w1', 'x');
+    await expect(insert('w2', 'x')).rejects.toThrow();
+    await expect(insert('w3', 'y', 'CRYPTO')).rejects.toThrow();
+    await expect(insert('w4', 'z', 'BANK', -1)).rejects.toThrow();
+    await expect(insert('w5', 'k', 'BANK', 1_000_000_000)).rejects.toThrow();
+    await expect(insert('w6', 'm', 'BANK', 0, 'DELETED')).rejects.toThrow();
+    expect(await db.getFirstAsync("SELECT include_in_budget, sort_order FROM wallets WHERE id = 'w1'")).toEqual({
+      include_in_budget: 1, sort_order: 0,
+    });
+  });
+
+  test('migration lỗi giữa chừng hoàn tác: user_version vẫn 11, transactions giữ schema v11', async () => {
+    await migrate(db);
+    await rewindToV11();
+    await insertTx('t1', 'EXPENSE', 1000);
+    await db.execAsync('CREATE TABLE wallets (id TEXT PRIMARY KEY);'); // thiếu cột → seed lỗi
+    await expect(migrate(db)).rejects.toThrow();
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 11 });
+    const columns = ((await db.getAllAsync('PRAGMA table_info(transactions)')) as { name: string }[]).map((c) => c.name);
+    expect(columns).not.toContain('wallet_id');
+    expect(await db.getFirstAsync('SELECT id FROM transactions')).toEqual({ id: 't1' });
   });
 });

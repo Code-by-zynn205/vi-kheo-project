@@ -180,6 +180,7 @@ const resetSettings = [{
   reminder_invite_shown_at: null,
   budget_mode: 'DAILY_ALLOWANCE',
   theme_mode: 'SYSTEM',
+  default_wallet_id: 'wallet_default',
 }];
 
 let dom;

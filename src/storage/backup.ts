@@ -3,6 +3,7 @@ import { stripVietnameseDiacritics, MAX_TAGS_PER_TRANSACTION } from '@/logic/tag
 import { computeStoredDebtStatus } from '@/logic/debt';
 import { upgradeBackupPayload, type BackupData, type BackupPayload } from '@/logic/backup';
 import { SYSTEM_CATEGORIES, isPristineSystemCategories } from '@/logic/categories';
+import { DEFAULT_WALLET_ID, isPristineDefaultWallets, normalizeWalletName } from '@/logic/wallets';
 import type {
   BackupKind,
   BackupRecord,
@@ -32,6 +33,7 @@ import type {
   TransactionSplit,
   TransactionTagLink,
   TransactionType,
+  Wallet,
   WeekStartsOn,
 } from '@/types';
 import { toLocalDate } from '@/utils/date';
@@ -80,6 +82,7 @@ import {
   type OccurrenceRow,
   type RuleRow,
 } from './recurring';
+import { WALLET_COLUMNS, toWallet, type WalletRow } from './wallets';
 
 interface TransactionRow {
   id: string;
@@ -96,6 +99,9 @@ interface TransactionRow {
   exclude_from_report: number;
   budget_month: string | null;
   has_splits: number;
+  wallet_id: string | null;
+  transfer_peer_id: string | null;
+  signed_delta: number | null;
 }
 
 interface SplitRow {
@@ -123,6 +129,7 @@ interface SettingsRow {
   reminder_invite_shown_at: string | null;
   budget_mode: BudgetMode | null;
   theme_mode: ThemeMode | null;
+  default_wallet_id: string | null;
 }
 
 interface TagRow {
@@ -184,6 +191,10 @@ function toTransaction(row: TransactionRow): Transaction {
   if (row.exclude_from_report === 1) t.excludeFromReport = true;
   if (row.budget_month !== null) t.budgetMonth = row.budget_month;
   if (row.has_splits === 1) t.hasSplits = true;
+  // US13a/US13b: chỉ gắn khi khác mặc định để dữ liệu cũ giữ nguyên hình dạng (và checksum).
+  if (row.wallet_id && row.wallet_id !== DEFAULT_WALLET_ID) t.walletId = row.wallet_id;
+  if (row.transfer_peer_id) t.transferPeerId = row.transfer_peer_id;
+  if (row.signed_delta !== null && row.signed_delta !== undefined) t.signedDelta = row.signed_delta;
   return t;
 }
 
@@ -192,7 +203,8 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
   const db = getDb();
   const transactionRows = await db.getAllAsync<TransactionRow>(
     `SELECT id, type, amount, category_id, note, date, created_at, updated_at, deleted_at, source,
-            recurring_occurrence_id, exclude_from_report, budget_month, has_splits
+            recurring_occurrence_id, exclude_from_report, budget_month, has_splits, wallet_id, transfer_peer_id,
+            signed_delta
      FROM transactions ORDER BY date ASC, created_at ASC, id ASC`,
   );
   const budgetRows = await db.getAllAsync<BudgetRow>(
@@ -242,6 +254,10 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
     `SELECT ${CATEGORY_BUDGET_COLUMNS} FROM category_budgets ORDER BY month ASC, created_at ASC, id ASC`,
   );
   const categories = categoryRows.map(toCategory);
+  const walletRows = await db.getAllAsync<WalletRow>(
+    `SELECT ${WALLET_COLUMNS} FROM wallets ORDER BY sort_order ASC, created_at ASC, id ASC`,
+  );
+  const wallets = walletRows.map(toWallet);
   const tagRows = await db.getAllAsync<TagRow>(
     'SELECT id, name, normalized_name, color, created_at FROM tags ORDER BY created_at ASC, id ASC',
   );
@@ -250,7 +266,7 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
   );
   const settingsRow = await db.getFirstAsync<SettingsRow>(
     `SELECT reminder_enabled, reminder_time, week_starts_on, onboarding_done_at, reminder_invite_shown_at,
-       budget_mode, theme_mode
+       budget_mode, theme_mode, default_wallet_id
      FROM settings WHERE id = 1`,
   );
   const meta = await db.getFirstAsync<{ first_open_date: string }>(
@@ -267,6 +283,7 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
         reminderInviteShownAt: settingsRow.reminder_invite_shown_at,
         budgetMode: settingsRow.budget_mode ?? 'DAILY_ALLOWANCE',
         themeMode: settingsRow.theme_mode ?? 'SYSTEM',
+        defaultWalletId: settingsRow.default_wallet_id ?? DEFAULT_WALLET_ID,
       }
     : {
         reminderEnabled: false,
@@ -333,6 +350,8 @@ export async function exportSnapshot(now: Date = new Date()): Promise<ExportSnap
     // US12: chỉ xuất khi có dữ liệu, để file/checksum của người chưa dùng vay mượn giữ nguyên.
     ...(debtRows.length > 0 ? { debts: debtRows.map(toDebt) } : {}),
     ...(debtPaymentRows.length > 0 ? { debtPayments: debtPaymentRows.map(toDebtPayment) } : {}),
+    // US13a: chỉ xuất khi khác đúng 1 ví seed nguyên bản, để file/checksum của người chưa dùng đa ví giữ như `<= v11`.
+    ...(wallets.length > 0 && !isPristineDefaultWallets(wallets) ? { wallets } : {}),
   };
   return { data, schemaVersion: version?.user_version ?? CURRENT_SCHEMA_VERSION, exportedAt: now.toISOString() };
 }
@@ -477,9 +496,91 @@ async function importCategoryBudget(db: SqlDb, b: CategoryBudget, newId: () => s
   }
 }
 
+const MAX_IMPORTED_WALLET_NAME_LENGTH = 30;
+
+/** Tên ví chưa ví nào trên máy dùng (theo `normalized_name`): cắt gọn và gắn hậu tố ` (2)`, ` (3)`… trong 30 ký tự. */
+async function pickUniqueWalletName(db: SqlDb, name: string): Promise<string> {
+  const base = Array.from(name.trim()).slice(0, MAX_IMPORTED_WALLET_NAME_LENGTH).join('').trim() || 'Ví';
+  const isFree = async (candidate: string): Promise<boolean> =>
+    !(await db.getFirstAsync<{ id: string }>('SELECT id FROM wallets WHERE normalized_name = ?', [
+      normalizeWalletName(candidate),
+    ]));
+  if (await isFree(base)) return base;
+  for (let n = 2; ; n++) {
+    const suffix = ` (${n})`;
+    const room = MAX_IMPORTED_WALLET_NAME_LENGTH - Array.from(suffix).length;
+    const candidate = `${Array.from(base).slice(0, room).join('').trimEnd()}${suffix}`;
+    if (await isFree(candidate)) return candidate;
+  }
+}
+
+/**
+ * US13a: nhập ví theo `id`; bản trong file chỉ ghi đè khi `updatedAt` mới hơn (tên trùng ví khác trên máy thì giữ
+ * tên trên máy). Ví mới trùng tên (đã chuẩn hoá) với ví khác id trên máy → dùng lại ví trên máy và đổi `wallet_id`
+ * của giao dịch trong file sang ví đó (như nhãn US24), CHỈ KHI ví đó chưa được ví nào khác trong file chiếm và cùng
+ * `includeInBudget` (BR-31/BR-33: không gộp hai ví khác nhau làm một, không gộp ví ngoài ngân sách vào ví trong ngân
+ * sách). Ngược lại ví được thêm riêng với `id` của nó và một tên chưa dùng. Bảng đổi id trả về luôn đơn ánh.
+ */
+async function importWallets(db: SqlDb, wallets: readonly Wallet[]): Promise<Map<string, string>> {
+  const idMap = new Map<string, string>();
+  // Ví trong file đã có cùng `id` trên máy giữ chỗ trước, để ví khác trong file không chiếm qua tên.
+  const usedTargetIds = new Set<string>();
+  for (const w of wallets) {
+    const row = await db.getFirstAsync<{ id: string }>('SELECT id FROM wallets WHERE id = ?', [w.id]);
+    if (row) usedTargetIds.add(w.id);
+  }
+  for (const w of wallets) {
+    const normalizedName = normalizeWalletName(w.name);
+    const existing = await db.getFirstAsync<{ updated_at: string }>('SELECT updated_at FROM wallets WHERE id = ?', [
+      w.id,
+    ]);
+    if (existing) {
+      idMap.set(w.id, w.id);
+      usedTargetIds.add(w.id);
+      if (!isNewer(w.updatedAt, existing.updated_at)) continue;
+      const clash = await db.getFirstAsync<{ id: string }>(
+        'SELECT id FROM wallets WHERE normalized_name = ? AND id <> ?',
+        [normalizedName, w.id],
+      );
+      await db.runAsync(
+        `UPDATE wallets SET
+           name = CASE WHEN ? = 1 THEN name ELSE ? END,
+           normalized_name = CASE WHEN ? = 1 THEN normalized_name ELSE ? END,
+           type = ?, opening_balance = ?, include_in_budget = ?, status = ?, sort_order = ?, created_at = ?,
+           updated_at = ?
+         WHERE id = ?`,
+        [
+          Number(clash !== null), w.name.trim(), Number(clash !== null), normalizedName,
+          w.type, w.openingBalance, Number(w.includeInBudget), w.status, w.sortOrder, w.createdAt, w.updatedAt, w.id,
+        ],
+      );
+      continue;
+    }
+    const byName = await db.getFirstAsync<{ id: string; include_in_budget: number }>(
+      'SELECT id, include_in_budget FROM wallets WHERE normalized_name = ?',
+      [normalizedName],
+    );
+    if (byName && !usedTargetIds.has(byName.id) && Boolean(byName.include_in_budget) === w.includeInBudget) {
+      idMap.set(w.id, byName.id);
+      usedTargetIds.add(byName.id);
+      continue;
+    }
+    const name = byName ? await pickUniqueWalletName(db, w.name) : w.name.trim();
+    await db.runAsync(`INSERT INTO wallets (${WALLET_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+      w.id, name, normalizeWalletName(name), w.type, w.openingBalance, Number(w.includeInBudget), w.status,
+      w.sortOrder, w.createdAt, w.updatedAt,
+    ]);
+    idMap.set(w.id, w.id);
+    usedTargetIds.add(w.id);
+  }
+  return idMap;
+}
+
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-async function restoreSettings(db: SqlDb, settings: Settings): Promise<void> {
+async function restoreSettings(db: SqlDb, settings: Settings, walletIdMap: ReadonlyMap<string, string>): Promise<void> {
+  const fileDefault = settings.defaultWalletId ?? DEFAULT_WALLET_ID;
+  const defaultWalletId = walletIdMap.get(fileDefault) ?? fileDefault;
   await db.runAsync('INSERT INTO settings (id) VALUES (1) ON CONFLICT(id) DO NOTHING');
   // Mốc onboarding / lời mời nhắc: file không có thì giữ giá trị trên máy, không đưa người dùng về onboarding.
   await db.runAsync(
@@ -490,7 +591,11 @@ async function restoreSettings(db: SqlDb, settings: Settings): Promise<void> {
        onboarding_done_at = COALESCE(?, onboarding_done_at),
        reminder_invite_shown_at = COALESCE(?, reminder_invite_shown_at),
        budget_mode = ?,
-       theme_mode = ?
+       theme_mode = ?,
+       default_wallet_id = CASE
+         WHEN EXISTS (SELECT 1 FROM wallets WHERE id = ? AND status = 'ACTIVE') THEN ?
+         ELSE default_wallet_id
+       END
      WHERE id = 1`,
     [
       Number(settings.reminderEnabled),
@@ -501,6 +606,8 @@ async function restoreSettings(db: SqlDb, settings: Settings): Promise<void> {
       // US26: file cũ (v1–v10) không có → mặc định; giá trị lạ (đã qua isValidSettings) cũng về mặc định.
       settings.budgetMode === 'MONTHLY_ONLY' ? 'MONTHLY_ONLY' : 'DAILY_ALLOWANCE',
       settings.themeMode === 'LIGHT' || settings.themeMode === 'DARK' ? settings.themeMode : 'SYSTEM',
+      // US13a: file cũ (v1–v11) không có → ví mặc định; ví không còn hoạt động thì giữ ví mặc định trên máy.
+      defaultWalletId, defaultWalletId,
     ],
   );
 }
@@ -755,6 +862,7 @@ export async function importSnapshotAtomic(
   const categoryBudgets = upgraded.data.categoryBudgets ?? [];
   const debts = upgraded.data.debts ?? [];
   const debtPayments = upgraded.data.debtPayments ?? [];
+  const wallets = upgraded.data.wallets ?? [];
 
   const db = getDb();
   let importedTransactions = 0;
@@ -771,11 +879,14 @@ export async function importSnapshotAtomic(
     splitExpenses.length +
     settlements.length +
     debts.length +
-    debtPayments.length;
+    debtPayments.length +
+    wallets.length;
 
   await db.withTransactionAsync(async () => {
     // US23: danh mục nhập trước giao dịch để mọi `category_id` trong file đều có danh mục tương ứng.
     for (const category of categories) await importCategory(db, category);
+    // US13a: ví nhập trước giao dịch để mọi `wallet_id` trong file đều có ví tương ứng.
+    const walletIdMap = await importWallets(db, wallets);
     for (const t of transactions) {
       const existing = await db.getFirstAsync<{ updated_at: string }>(
         'SELECT updated_at FROM transactions WHERE id = ?',
@@ -796,13 +907,18 @@ export async function importSnapshotAtomic(
         Number(t.excludeFromReport === true),
         t.type === 'INCOME' ? (t.budgetMonth ?? null) : null,
         Number(t.hasSplits === true),
+        // US13a/US13b: file cũ (<= v11) không có → ví mặc định / NULL.
+        walletIdMap.get(t.walletId ?? DEFAULT_WALLET_ID) ?? (t.walletId ?? DEFAULT_WALLET_ID),
+        t.transferPeerId ?? null,
+        t.signedDelta ?? null,
       ];
       if (!existing) {
         await db.runAsync(
           `INSERT INTO transactions
              (id, type, amount, category_id, note, date, created_at, updated_at, deleted_at, source,
-              recurring_occurrence_id, exclude_from_report, budget_month, has_splits)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              recurring_occurrence_id, exclude_from_report, budget_month, has_splits, wallet_id, transfer_peer_id,
+              signed_delta)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [t.id, ...values],
         );
         importedTransactions += 1;
@@ -811,7 +927,8 @@ export async function importSnapshotAtomic(
         await db.runAsync(
           `UPDATE transactions SET type = ?, amount = ?, category_id = ?, note = ?, date = ?,
              created_at = ?, updated_at = ?, deleted_at = ?, source = ?, recurring_occurrence_id = ?,
-             exclude_from_report = ?, budget_month = ?, has_splits = ? WHERE id = ?`,
+             exclude_from_report = ?, budget_month = ?, has_splits = ?, wallet_id = ?, transfer_peer_id = ?,
+             signed_delta = ? WHERE id = ?`,
           [...values, t.id],
         );
         importedTransactions += 1;
@@ -869,7 +986,7 @@ export async function importSnapshotAtomic(
     }
     for (const debtId of touchedDebtIds) await verifyDebtInvariant(db, debtId);
 
-    await restoreSettings(db, settings);
+    await restoreSettings(db, settings, walletIdMap);
 
     const meta = await db.getFirstAsync<{ first_open_date: string }>(
       'SELECT first_open_date FROM app_meta WHERE id = 1',
