@@ -1,8 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { resolveCategoryMeta } from '@/logic/categories';
 import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
-import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { resolveCategoryTint } from '@/theme/surfaces';
+import { useThemeColors, useThemeSurfaces, useThemedStyles } from '@/theme/ThemeContext';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, RecurringRule } from '@/types';
 import { formatMoney } from '@/utils/formatMoney';
@@ -52,6 +53,7 @@ export function frequencyLabel(rule: Pick<RecurringRule, 'frequency' | 'dayOfMon
 /** Một quy tắc định kỳ trong danh sách (RecurringListScreen); cả hàng là vùng bấm cao >= 64. */
 export function RecurringItem({ rule, categories, onPress }: RecurringItemProps) {
   const colors = useThemeColors();
+  const surfaces = useThemeSurfaces();
   const styles = useThemedStyles(createStyles);
   const isExpense = rule.type === 'EXPENSE';
   const meta = isExpense && rule.categoryId !== null ? resolveCategoryMeta(rule.categoryId, categories) : undefined;
@@ -66,14 +68,14 @@ export function RecurringItem({ rule, categories, onPress }: RecurringItemProps)
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={`${title}, ${detail}${rule.isFixedCost ? ', Cố định' : ''}, ${amountText}`}
-      style={styles.row}
+      style={({ pressed }) => [styles.row, { borderColor: surfaces.cardBorder }, onPress && pressed && styles.rowPressed]}
     >
       {meta ? (
-        <View style={styles.iconBadge}>
+        <View style={[styles.iconBadge, { backgroundColor: resolveCategoryTint(meta.colorKey, surfaces) }]}>
           <Icon name={meta.iconKey as IconName} color={resolveCategoryColor(meta.colorKey, colors)} />
         </View>
       ) : (
-        <View style={styles.iconBadge}>
+        <View style={[styles.iconBadge, { backgroundColor: resolveCategoryTint('success', surfaces) }]}>
           <Icon name="wallet" color={colors.successText} />
         </View>
       )}
@@ -103,13 +105,16 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.card,
     paddingVertical: spacing.md,
-    borderRadius: radius.control,
+    borderRadius: radius.card,
     backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    ...elevation.sm,
   },
+  rowPressed: { opacity: 0.94, transform: [{ scale: 0.985 }] },
   iconBadge: {
-    width: spacing.touch - 8,
-    height: spacing.touch - 8,
-    borderRadius: radius.pill,
+    width: spacing.touch - 6,
+    height: spacing.touch - 6,
+    borderRadius: radius.badge,
     backgroundColor: colors.bgPage,
     alignItems: 'center',
     justifyContent: 'center',

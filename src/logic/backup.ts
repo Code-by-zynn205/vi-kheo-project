@@ -738,7 +738,8 @@ function isValidSettings(v: unknown): boolean {
     (v.reminderInviteShownAt === undefined || isNullableStr(v.reminderInviteShownAt)) &&
     (v.budgetMode === undefined || v.budgetMode === 'DAILY_ALLOWANCE' || v.budgetMode === 'MONTHLY_ONLY') &&
     (v.themeMode === undefined || v.themeMode === 'SYSTEM' || v.themeMode === 'LIGHT' || v.themeMode === 'DARK') &&
-    (v.defaultWalletId === undefined || (isStr(v.defaultWalletId) && v.defaultWalletId !== ''))
+    (v.defaultWalletId === undefined || (isStr(v.defaultWalletId) && v.defaultWalletId !== '')) &&
+    (v.backupReminderSnoozedUntil === undefined || isNullableStr(v.backupReminderSnoozedUntil))
   );
 }
 

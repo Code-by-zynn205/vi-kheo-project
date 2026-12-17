@@ -1,6 +1,6 @@
 # Danh sách PRD
 
-> **Giai đoạn:** 3 – Product Requirements · **Skill:** product-requirements (mục 5) · **Phụ trách:** Coordinator & PR Lead, PA · **Cập nhật:** 01/12/2026
+> **Giai đoạn:** 3 – Product Requirements · **Skill:** product-requirements (mục 5) · **Phụ trách:** Coordinator & PR Lead, PA · **Cập nhật:** 17/12/2026
 
 **Đọc trước khi viết PRD:** [po-decision-proposals.md](po-decision-proposals.md) – đề xuất và chốt các câu hỏi Q1–Q20; [data-analysis.md](data-analysis.md) – 32 thực thể, ràng buộc, ma trận đọc/ghi, quy tắc nghiệp vụ `BR-01`–`BR-130`, trường hợp biên `EC-01`–`EC-27`.
 
@@ -47,6 +47,7 @@ Mỗi User Story trước khi code phải có PRD (`AGENTS.md` quy tắc 1). B�
 | 25 | US12 – Vay mượn bạn bè & nhắc đến hạn | [US12-friend-debts.md](US12-friend-debts.md) | 8a | Done (PR #27) | [Xong](../plans/2026-12-01-US12-friend-debts.md) |
 | 26 | US13a – Quản lý đa ví & số dư | [US13a-multi-wallets.md](US13a-multi-wallets.md) | 8b | Done (PR #32) | [Xong](../plans/2026-12-01-US13a-multi-wallets.md) |
 | 27 | US13b – Chuyển tiền giữa ví & đối chiếu số dư | [US13b-wallet-transfers.md](US13b-wallet-transfers.md) | 8b | Done (PR #32) | [Xong](../plans/2026-12-01-US13b-wallet-transfers.md) |
+| 28 | US27 – Khôi phục nhanh từ Onboarding & Nhắc sao lưu định kỳ | [US27-backup-onboarding-reminder.md](US27-backup-onboarding-reminder.md) | 8c | Done (`efaa1b4`) | [Xong](../plans/2026-12-17-US27-backup-onboarding-reminder.md) |
 
 ## 4. Sprint 9 – 11 (R3 – Cloud, Đồng bộ & Web Admin · chặn bởi ADR-06 & Q14)
 

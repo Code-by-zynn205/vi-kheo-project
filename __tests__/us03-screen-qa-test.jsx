@@ -10,6 +10,7 @@ import { openAppDb } from '@/storage/openAppDb';
 import { getSettings, updateSettings } from '@/storage/settings';
 import { listTransactions } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
+import { lightSurfaces } from '@/theme/surfaces';
 import { makeTestDb } from './helpers/sqljsDb';
 
 // Chạy màn hình, hook và lưu Settings thật. Thay phần trình bày, sự kiện và điều hướng native bằng DOM.
@@ -212,12 +213,12 @@ async function press(label) {
   await act(async () => control.click());
 }
 
-function expectProgress(percent, fill, label, labelColor = colors.textSecondary) {
+function expectProgress(percent, fill, label, labelColor = lightSurfaces.onHeroMuted) {
   const bar = progress();
   expect(bar).not.toBeNull();
   const clamped = Math.min(percent, 100);
   expect(bar.getAttribute('aria-valuenow')).toBe(String(clamped));
-  expect(bar.style.backgroundColor).toBe(cssColor(colors.border));
+  expect(bar.style.backgroundColor).toBe(cssColor(lightSurfaces.heroTrack));
   expect(bar.firstElementChild.style.width).toBe(`${clamped}%`);
   expect(bar.firstElementChild.style.backgroundColor).toBe(cssColor(fill));
   expect(text(label)?.style.color).toBe(cssColor(labelColor));
@@ -249,12 +250,12 @@ test('Home NO_BUDGET: có lời mời đặt ngân sách, ẩn Hero và thanh %'
 });
 
 test.each([
-  ['SAFE', 1_800_000, 47_000, '33.000đ', colors.successText, null, colors.success, 62, '1.847.000đ'],
-  ['WARNING', 1_800_000, 60_000, '20.000đ', colors.warningText, warning, colors.warning, 62, '1.860.000đ'],
-  ['OVER', 1_800_000, 95_000, '−15.000đ', colors.dangerText, over, colors.danger, 63, '1.895.000đ'],
-  ['OUT_OF_BUDGET', 3_000_000, 0, '0đ', colors.dangerText, exhausted, colors.danger, 100, '3.000.000đ'],
+  ['SAFE', 1_800_000, 47_000, '33.000đ', lightSurfaces.onHero, null, lightSurfaces.heroProgressFill, 62, '1.847.000đ'],
+  ['WARNING', 1_800_000, 60_000, '20.000đ', lightSurfaces.onHero, warning, lightSurfaces.heroProgressFill, 62, '1.860.000đ'],
+  ['OVER', 1_800_000, 95_000, '−15.000đ', lightSurfaces.onHero, over, lightSurfaces.heroProgressFill, 63, '1.895.000đ'],
+  ['OUT_OF_BUDGET', 3_000_000, 0, '0đ', lightSurfaces.onHero, exhausted, lightSurfaces.heroProgressFill, 100, '3.000.000đ'],
 ])('Home %s: hiện số, màu token và dòng phụ chính xác', async (
-  _state, past, spent, hero, heroColor, sub, fillColor, percent, used,
+  heroStatus, past, spent, hero, heroColor, sub, fillColor, percent, used,
 ) => {
   getBudget.mockResolvedValue({ amount: 3_000_000 });
   listTransactions.mockResolvedValue([
@@ -262,7 +263,9 @@ test.each([
     ...(spent ? [entry('Khoản mới', today, spent)] : []),
   ]);
   await renderHome();
-  expect(text(heroLabel)).toBeDefined();
+  const labelNode = text(heroLabel);
+  expect(labelNode).toBeDefined();
+  expect(labelNode.parentElement.style.backgroundColor).toBe(cssColor(lightSurfaces.hero[heroStatus].base));
   expect(text(hero)?.style.color).toBe(cssColor(heroColor));
   for (const copy of [warning, over, exhausted]) expect(Boolean(text(copy))).toBe(copy === sub);
   expectProgress(percent, fillColor, `Ngân sách tháng đã dùng ${percent}% (${used} / 3.000.000đ)`);
@@ -282,7 +285,7 @@ test('AC9: lấy đủ tháng, cộng thu vào mẫu số và danh sách chỉ h
   await renderHome();
   expect(getBudget).toHaveBeenCalledWith('2026-11');
   expect(listTransactions).toHaveBeenCalledWith('2026-11-01', '2026-11-30');
-  expect(text('86.000đ')?.style.color).toBe(cssColor(colors.successText));
+  expect(text('86.000đ')?.style.color).toBe(cssColor(lightSurfaces.onHero));
   expect(text('Chi tiêu hôm nay')).toBeDefined();
   expect(text('−47.000đ')).toBeDefined();
   expect(text('Khoản chi hôm qua')).toBeUndefined();
@@ -291,15 +294,15 @@ test('AC9: lấy đủ tháng, cộng thu vào mẫu số và danh sách chỉ h
     .map((node) => node.getAttribute('aria-label'))
     .filter((label) => label.startsWith('Hôm nay '));
   expect(todayRows).toEqual(['Hôm nay muộn, 10:00, −30.000đ', 'Hôm nay sớm, 09:00, −17.000đ']);
-  expectProgress(53, colors.success, 'Ngân sách tháng đã dùng 53% (1.577.000đ / 3.000.000đ)');
+  expectProgress(53, lightSurfaces.heroProgressFill, 'Ngân sách tháng đã dùng 53% (1.577.000đ / 3.000.000đ)');
 });
 
-test('AC9: trên 100% giữ số thật, thanh đầy màu danger và chữ dangerText ngay cả khi Hero xanh', async () => {
+test('AC9: trên 100% giữ số thật, thanh đầy màu nhấn Hero và chữ heroOverFill ngay cả khi Hero an toàn', async () => {
   getBudget.mockResolvedValue({ amount: 3_000_000 });
   listTransactions.mockResolvedValue([entry('Khoản sau hôm nay', '2026-11-30', 3_600_000)]);
   await renderHome();
-  expect(text('200.000đ')?.style.color).toBe(cssColor(colors.successText));
-  expectProgress(120, colors.danger, 'Ngân sách tháng đã dùng 120% (3.600.000đ / 3.000.000đ)', colors.dangerText);
+  expect(text('200.000đ')?.style.color).toBe(cssColor(lightSurfaces.onHero));
+  expectProgress(120, lightSurfaces.heroOverFill, 'Ngân sách tháng đã dùng 120% (3.600.000đ / 3.000.000đ)', lightSurfaces.heroOverFill);
 });
 
 test('AC7: nửa đêm ẩn dữ liệu ngày cũ trong khi đọc lại, sau đó tính lại hạn mức', async () => {
@@ -320,7 +323,7 @@ test('AC7: nửa đêm ẩn dữ liệu ngày cũ trong khi đọc lại, sau đ
   await act(async () => reading.resolve([late]));
   expect(text('101.000đ')).toBeDefined();
   expect(text('Khoản lúc 23:59')).toBeUndefined();
-  expectProgress(2, colors.success, 'Ngân sách tháng đã dùng 2% (47.000đ / 3.000.000đ)');
+  expectProgress(2, lightSurfaces.heroProgressFill, 'Ngân sách tháng đã dùng 2% (47.000đ / 3.000.000đ)');
 });
 
 async function setActiveTime(date) {
@@ -348,7 +351,7 @@ test('AC7 ABA: lần đọc từ ngày A cũ hoàn tất sau A mới không đư
   expect(text('A cũ')).toBeUndefined();
   expect(text('B cũ')).toBeUndefined();
   expect(text('170.000đ')).toBeDefined();
-  expectProgress(1, colors.success, 'Ngân sách tháng đã dùng 1% (30.000đ / 3.000.000đ)');
+  expectProgress(1, lightSurfaces.heroProgressFill, 'Ngân sách tháng đã dùng 1% (30.000đ / 3.000.000đ)');
 });
 
 test('AC7 ABA: dữ liệu cũ đã hiện ở A không được hiện lại trong khi lần đọc A mới còn chờ', async () => {

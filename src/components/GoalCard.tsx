@@ -1,12 +1,13 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { GoalProgress } from '@/logic/savingsGoal';
 import { type ThemeColors } from '@/theme/colors';
-import { useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { useThemeSurfaces, useThemedStyles } from '@/theme/ThemeContext';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { SavingsGoal } from '@/types';
 import { formatFullDate } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
+import { MiniProgressRing } from './MiniProgressRing';
 import { ProgressBar } from './ProgressBar';
 import { GOAL_STATUS_LABELS, goalDisplayStatus, StatusChip } from './StatusChip';
 
@@ -19,6 +20,7 @@ interface GoalCardProps {
 /** Thẻ một mục tiêu trong danh sách (GoalListScreen): cả thẻ là vùng bấm cao >= 48. */
 export function GoalCard({ goal, progress, onPress }: GoalCardProps) {
   const styles = useThemedStyles(createStyles);
+  const surfaces = useThemeSurfaces();
   const status = goalDisplayStatus(goal, progress);
   const amountLine = `${formatMoney(progress.savedAmount)} / ${formatMoney(goal.targetAmount)} (${progress.percent}%)`;
   const deadlineLine =
@@ -35,13 +37,14 @@ export function GoalCard({ goal, progress, onPress }: GoalCardProps) {
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={`${goal.name}, ${GOAL_STATUS_LABELS[status]}, ${amountLine}${deadlineLine ? `, ${deadlineLine}` : ''}`}
-      style={styles.card}
+      style={({ pressed }) => [styles.card, { borderColor: surfaces.cardBorder }, onPress && pressed && styles.pressed]}
     >
       <View style={styles.topRow}>
         <Text style={styles.name} numberOfLines={1}>
           {goal.name}
         </Text>
         <StatusChip status={status} />
+        <MiniProgressRing percent={progress.percent} tone={status === 'BEHIND' ? 'warning' : 'safe'} />
       </View>
       <ProgressBar percent={progress.percent} tone={status === 'BEHIND' ? 'warning' : 'safe'} />
       <Text style={styles.amount}>{amountLine}</Text>
@@ -58,7 +61,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: spacing.card,
     borderRadius: radius.card,
     backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    ...elevation.sm,
   },
+  pressed: { opacity: 0.94, transform: [{ scale: 0.985 }] },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   name: { ...typography.sectionTitle, color: colors.textPrimary, flex: 1 },
   amount: { ...typography.body, color: colors.textPrimary },

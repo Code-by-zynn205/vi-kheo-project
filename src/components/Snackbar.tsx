@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemedStyles } from '@/theme/ThemeContext';
-import { radius, shadow, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
 export const SNACKBAR_DURATION_MS = 8000;
@@ -75,9 +75,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
-    borderRadius: radius.control,
+    borderRadius: radius.button,
     backgroundColor: colors.textPrimary,
-    ...shadow,
+    ...elevation.lg,
     elevation: 8,
   },
   message: { ...typography.body, color: colors.onPrimary, flex: 1 },

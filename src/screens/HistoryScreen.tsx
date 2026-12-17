@@ -36,7 +36,7 @@ import { listAllActiveTransactions, listTags, listTagsByTransactions } from '@/s
 import { listEntryDates, restoreTransaction } from '@/storage/transactions';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { CategoryId, Tag, Transaction, TransactionType } from '@/types';
 import { formatDayHeader } from '@/utils/date';
@@ -653,10 +653,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     minHeight: spacing.touch,
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: radius.control,
+    borderRadius: radius.button,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.bgCard,
+    ...elevation.sm,
   },
   searchInput: {
     flex: 1,
@@ -674,10 +675,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.xs,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.control,
+    borderRadius: radius.button,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.bgCard,
+    ...elevation.sm,
   },
   filterButtonActive: { borderColor: colors.primary, backgroundColor: colors.primaryLight },
   filterLabel: { ...typography.body, color: colors.textPrimary },
@@ -697,8 +699,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     maxHeight: 320,
     marginHorizontal: spacing.page,
     marginBottom: spacing.sm,
-    borderRadius: radius.control,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.border,
     backgroundColor: colors.bgCard,
+    ...elevation.md,
   },
   panelContent: { padding: spacing.md, gap: spacing.sm },
   groupTitle: { ...typography.sectionTitle, color: colors.textPrimary },

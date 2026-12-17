@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AllocationBar } from '@/components/AllocationBar';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
 import { Icon } from '@/components/Icon';
@@ -12,7 +13,7 @@ import { WalletCard } from '@/components/WalletCard';
 import { useWallets, WALLET_LOAD_ERROR_TEXT } from '@/hooks/useWallets';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Wallet } from '@/types';
 import { formatMoney } from '@/utils/formatMoney';
@@ -42,6 +43,25 @@ export function WalletListScreen() {
     />
   );
 
+  const walletSegmentPalette = [
+    colors.primary,
+    colors.success,
+    colors.catDiChuyen,
+    colors.catNhaTro,
+    colors.catAnUong,
+  ];
+  const positiveWalletSegments =
+    data.status === 'ok'
+      ? data.active
+          .map((w, index) => ({
+            key: w.id,
+            label: w.name,
+            amount: Math.max(0, data.balances[w.id] ?? 0),
+            color: walletSegmentPalette[index % walletSegmentPalette.length],
+          }))
+          .filter((s) => s.amount > 0)
+      : [];
+
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <View style={styles.topRow}>
@@ -66,6 +86,9 @@ export function WalletListScreen() {
             >
               {formatMoney(data.totalBudgetAssets)}
             </Text>
+            {positiveWalletSegments.length >= 2 ? (
+              <AllocationBar segments={positiveWalletSegments} title="Phân bổ theo ví" />
+            ) : null}
             <Button label="Chuyển tiền" variant="secondary" onPress={() => setTransferOpen(true)} />
           </View>
 
@@ -130,7 +153,15 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   addText: { ...typography.sectionTitle, color: colors.primary },
   content: { paddingHorizontal: spacing.page, paddingBottom: spacing.xl, gap: spacing.md },
-  summary: { gap: spacing.sm, padding: spacing.card, borderRadius: radius.card, backgroundColor: colors.bgCard },
+  summary: {
+    gap: spacing.sm,
+    padding: spacing.card,
+    borderRadius: radius.card,
+    backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.md,
+  },
   summaryLabel: { ...typography.body, color: colors.textSecondary },
   summaryAmount: { ...typography.screenTitle, color: colors.textPrimary },
   negative: { color: colors.dangerText },

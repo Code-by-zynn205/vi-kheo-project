@@ -2,6 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AllocationBar } from '@/components/AllocationBar';
 import { AmountInput } from '@/components/AmountInput';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
@@ -16,8 +17,8 @@ import { canSaveAmount } from '@/logic/amountInput';
 import { budgetPreview, budgetSource, createMonthlyBudget } from '@/logic/budgetForm';
 import { setBudget } from '@/storage/budgets';
 import { type ThemeColors } from '@/theme/colors';
-import { useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { useThemeColors, useThemeSurfaces, useThemedStyles } from '@/theme/ThemeContext';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatMonthYear, monthOf } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
@@ -27,7 +28,9 @@ const SAVED_TEXT = 'Đã cập nhật ngân sách';
 
 /** BudgetScreen (US02): đặt hoặc sửa ngân sách tháng này, mở từ tab `Ngân sách` hoặc nút ở Home (`from=home`). */
 export function BudgetScreen() {
+  const colors = useThemeColors();
   const styles = useThemedStyles(createStyles);
+  const surfaces = useThemeSurfaces();
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const today = useToday();
@@ -169,7 +172,7 @@ export function BudgetScreen() {
         <>
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} keyboardShouldPersistTaps="handled">
             {showSuggestion && previous !== null ? (
-              <View style={styles.suggestion}>
+              <View style={[styles.suggestion, { borderColor: surfaces.cardBorder }]}>
                 <Text style={styles.suggestionText}>{`Tháng trước bạn đặt ${formatMoney(previous.amount)}`}</Text>
                 <Button label="Dùng lại số này" variant="secondary" onPress={onUseSuggestion} disabled={saving} />
               </View>
@@ -185,6 +188,29 @@ export function BudgetScreen() {
                 <Text style={styles.previewSub}>
                   {`Đã chi tháng này: ${formatMoney(preview.spentThisMonth)} · Còn ${preview.daysLeft} ngày`}
                 </Text>
+                <AllocationBar
+                  segments={[
+                    { key: 'spent', label: 'Đã chi', amount: preview.spentThisMonth, color: colors.danger },
+                    {
+                      key: 'reserved',
+                      label: 'Dành sẵn',
+                      amount: (reserveFixedCosts ? reservedFixed.total : 0) + Math.max(0, goalImpact),
+                      color: colors.warning,
+                    },
+                    {
+                      key: 'remaining',
+                      label: 'Còn lại',
+                      amount: Math.max(
+                        0,
+                        amount -
+                          preview.spentThisMonth -
+                          (reserveFixedCosts ? reservedFixed.total : 0) -
+                          Math.max(0, goalImpact),
+                      ),
+                      color: colors.success,
+                    },
+                  ]}
+                />
               </View>
             ) : null}
 
@@ -255,6 +281,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.bgCard,
     borderWidth: 1,
     borderColor: colors.border,
+    ...elevation.sm,
   },
   suggestionText: { ...typography.body, color: colors.textPrimary },
   preview: {
@@ -262,6 +289,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     gap: spacing.xs,
     borderRadius: radius.card,
     backgroundColor: colors.primaryLight,
+    ...elevation.sm,
   },
   previewText: { ...typography.sectionTitle, color: colors.textPrimary },
   previewSub: { ...typography.caption, color: colors.textSecondary },

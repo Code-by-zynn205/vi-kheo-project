@@ -4,6 +4,7 @@ import { getSettings } from '@/storage/settings';
 import type { ThemeMode } from '@/types';
 // `colors` là bảng sáng; dùng đúng export này để ngoài ThemeProvider giống hệt trước US26.
 import { colors as lightPalette, darkColors, type ThemeColors } from './colors';
+import { getSurfaces, type ThemeSurfaces } from './surfaces';
 
 export interface ThemeValue {
   themeMode: ThemeMode;
@@ -87,6 +88,11 @@ export function useTheme(): ThemeValue {
 
 export function useThemeColors(): ThemeColors {
   return useContext(ThemeContext).colors;
+}
+
+export function useThemeSurfaces(): ThemeSurfaces {
+  const { resolvedScheme } = useContext(ThemeContext);
+  return getSurfaces(resolvedScheme);
 }
 
 /** Style theo bảng màu hiện tại; `factory` phải là hàm khai báo ở cấp module để memo có tác dụng. */

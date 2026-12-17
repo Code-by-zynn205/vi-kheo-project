@@ -1,8 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { DebtSummary } from '@/logic/debt';
 import { type ThemeColors } from '@/theme/colors';
-import { useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { useThemeSurfaces, useThemedStyles } from '@/theme/ThemeContext';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { DebtDisplayStatus } from '@/types';
 import { formatFullDate } from '@/utils/date';
@@ -48,6 +48,7 @@ interface DebtCardProps {
 /** Thẻ một khoản vay mượn trong danh sách (DebtListScreen): cả thẻ là vùng bấm cao >= 48. */
 export function DebtCard({ summary, onPress }: DebtCardProps) {
   const styles = useThemedStyles(createStyles);
+  const surfaces = useThemeSurfaces();
   const { debt, displayStatus } = summary;
   const amountLine = debtAmountLine(summary);
   const dueLine = debt.dueDate === null ? null : `Hạn trả: ${formatFullDate(debt.dueDate)}`;
@@ -58,7 +59,7 @@ export function DebtCard({ summary, onPress }: DebtCardProps) {
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={`${debt.counterpartyName}, ${DEBT_STATUS_LABELS[displayStatus]}, ${amountLine}${dueLine ? `, ${dueLine}` : ''}`}
-      style={styles.card}
+      style={({ pressed }) => [styles.card, { borderColor: surfaces.cardBorder }, onPress && pressed && styles.pressed]}
     >
       <View style={styles.topRow}>
         <Text style={styles.name} numberOfLines={1}>
@@ -79,7 +80,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: spacing.card,
     borderRadius: radius.card,
     backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    ...elevation.sm,
   },
+  pressed: { opacity: 0.94, transform: [{ scale: 0.985 }] },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   name: { ...typography.sectionTitle, color: colors.textPrimary, flex: 1 },
   amount: { ...typography.body, color: colors.textPrimary },

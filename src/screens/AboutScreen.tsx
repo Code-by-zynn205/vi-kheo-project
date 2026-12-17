@@ -6,7 +6,7 @@ import { Icon } from '@/components/Icon';
 import { TopBar } from '@/components/TopBar';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, shadow, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
 const LOGO_SIZE = 72;
@@ -72,6 +72,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.sm,
+    ...elevation.md,
   },
   name: { ...typography.screenTitle, color: colors.textPrimary },
   caption: { ...typography.caption, color: colors.textSecondary },
@@ -80,7 +81,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: radius.card,
     paddingHorizontal: spacing.card,
     paddingVertical: spacing.sm,
-    ...shadow,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.sm,
   },
   body: { ...typography.body, color: colors.textPrimary, paddingVertical: spacing.sm },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },

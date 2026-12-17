@@ -14,7 +14,7 @@ Tổng hợp toàn bộ lỗi phát hiện trong quá trình kiểm thử chéo 
 | **UI-BUG-04** | Trung bình | Pre-Demo Audit | Số tổng chi ở tâm `DonutChart` thiếu `adjustsFontSizeToFit`, dễ cắt `"…"` khi >= 10.000.000đ trên màn 360px | `src/components/DonutChart.tsx` | Thêm `adjustsFontSizeToFit` và `minimumFontScale={0.75}` (PR #30) | **Đã đóng** |
 | **UI-BUG-05** | Trung bình | Pre-Demo Audit | Bộ lọc `HistoryScreen` và `RecurringFormScreen`/`RecurringItem` đọc mảng cứng 6 danh mục thay vì danh mục tự tạo US23 | `HistoryScreen.tsx`, `RecurringFormScreen.tsx`, `RecurringItem.tsx` | Đồng bộ qua `useCategoryList()` và `resolveCategoryMeta` (PR #30) | **Đã đóng** |
 | **UI-BUG-06** | Trung bình | Pre-Demo Audit | `TransactionItem` chưa hiện icon & tên danh mục thu tự tạo (US23 AC7) | `src/components/TransactionItem.tsx` | Giải mã danh mục `INCOME` hợp lệ mà vẫn giữ tương thích khoản thu cũ không danh mục (PR #30) | **Đã đóng** |
-| **UI-BUG-07** | Thấp | Pre-Demo Audit | Lệch nhỏ chữ hiển thị trạng thái / đồng bộ component | `src/screens/`, `__tests__/` | Cập nhật đồng bộ chữ hiển thị và kiểm thử hồi quy (PR #30) | **Đã đóng** |
+| **UI-BUG-07** | Trung bình | Pre-Demo Audit | Câu báo lỗi tải dữ liệu trên `RecurringListScreen` và `RecurringFormScreen` hiển thị nhầm `'Chưa lưu được. Thử lại.'` thay vì `'Không tải được dữ liệu. Thử lại.'` | `src/screens/RecurringListScreen.tsx`, `src/screens/RecurringFormScreen.tsx`, `__tests__/` | Cập nhật `LOAD_ERROR_TEXT = 'Không tải được dữ liệu. Thử lại.'` tách biệt khỏi `SAVE_ERROR_TEXT` và cập nhật test (PR #30) | **Đã đóng** |
 | **UI-BUG-08** | Thấp | Pre-Demo Audit | `DeleteAllDataScreen` ghi `helperText="Gõ chính xác, có dấu"` dù Q20 đã cho phép gõ cả `XOÁ` và `XOA` không dấu | `DeleteAllDataScreen.tsx`, `DeleteAllDataScreen.md` | Cập nhật `helperText` khớp Q20 và đồng bộ đặc tả (PR #30, `db6d1bc`) | **Đã đóng** |
 | **UI-BUG-09** | Trung bình | Pre-Demo Audit | Nút `"Hạn mức danh mục"` hiện khi `ReportScreen` đang tải/lỗi; vùng cuộn `EditTransactionSheet` hẹp; `SegmentedControl` dùng sai token | `ReportScreen.tsx`, `EditTransactionSheet.tsx`, `SegmentedControl.tsx` | Đưa nút vào đúng nhánh `ok`, tối ưu bố cục cuộn và sửa token màu (PR #30) | **Đã đóng** |
 | **DEF-US26-01** | Trung bình | QA Round 2 (`US26`) | Khi `syncReminders` lỗi, chọn lại đúng giờ nhắc cũ không cho phép thử lại | `src/screens/SettingsScreen.tsx` | Sửa điều kiện lưu trạng thái giờ nhắc để cho phép retry đúng giờ cũ (`43580ae`, PR #31) | **Đã đóng** |
@@ -24,6 +24,6 @@ Tổng hợp toàn bộ lỗi phát hiện trong quá trình kiểm thử chéo 
 
 ## 2. Tổng kết chỉ số lỗi
 
-- **Tổng số lỗi đã ghi nhận & sửa:** 13 lỗi (3 Cao, 8 Trung bình, 2 Thấp).
+- **Tổng số lỗi đã ghi nhận & sửa:** 13 lỗi (3 Cao, 9 Trung bình, 1 Thấp).
 - **Tỷ lệ xử lý:** 13/13 (100% đã đóng và có test hồi quy tự động kèm theo).
 - **Lỗi tồn đọng (Open):** 0 lỗi trên nhánh `main` (chờ kết quả UAT trên điện thoại thật để ghi nhận thêm nếu phát sinh).

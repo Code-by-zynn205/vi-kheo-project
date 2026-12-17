@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { TopBar } from '@/components/TopBar';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemedStyles } from '@/theme/ThemeContext';
-import { radius, shadow, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
 const SECTIONS = [
@@ -57,7 +57,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: radius.card,
     padding: spacing.card,
     gap: spacing.xs,
-    ...shadow,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.sm,
   },
   cardTitle: { ...typography.sectionTitle, color: colors.textPrimary },
   cardBody: { ...typography.body, color: colors.textSecondary },

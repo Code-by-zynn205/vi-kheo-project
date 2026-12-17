@@ -20,7 +20,7 @@ test('migration v1 tạo đủ bảng, chỉ mục ngày và nâng user_version 
   await initStorage(db);
   expect(getDb()).toBe(db);
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
-  expect(CURRENT_SCHEMA_VERSION).toBe(12);
+  expect(CURRENT_SCHEMA_VERSION).toBe(13);
   expect(await db.getAllAsync(
     "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
   )).toEqual([
@@ -142,6 +142,7 @@ test('migration v2/v3/v4/v5: DB v1 có dữ liệu được nâng lên v6, giữ
     id: 1, reminder_enabled: 1, reminder_time: '20:30', week_starts_on: 'MONDAY',
     onboarding_done_at: '2026-11-20T01:00:00.000Z', reminder_invite_shown_at: null,
     budget_mode: 'DAILY_ALLOWANCE', theme_mode: 'SYSTEM', default_wallet_id: 'wallet_default',
+    backup_reminder_snoozed_until: null,
   });
   expect(await db.getAllAsync('PRAGMA index_info(idx_transactions_date)')).toEqual([
     expect.objectContaining({ name: 'date' }),
@@ -875,6 +876,7 @@ describe('migration v11 → v12 (US13a + US13b: đa ví, chuyển tiền, đối
       ${V11_TRANSACTIONS}
       DROP TABLE wallets;
       ALTER TABLE settings DROP COLUMN default_wallet_id;
+      ALTER TABLE settings DROP COLUMN backup_reminder_snoozed_until;
       PRAGMA user_version = 11;
     `);
   }
@@ -923,8 +925,8 @@ describe('migration v11 → v12 (US13a + US13b: đa ví, chuyển tiền, đối
       [id, type, amount],
     );
 
-  test('CURRENT_SCHEMA_VERSION = 12; DB v11 có giao dịch + phần chia + nhãn → v12 giữ 100% dữ liệu, gán wallet_default', async () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(12);
+  test('CURRENT_SCHEMA_VERSION = 13; DB v11 có giao dịch + phần chia + nhãn → lên v13 giữ 100% dữ liệu, gán wallet_default', async () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(13);
     await migrate(db);
     await rewindToV11();
     await seedV11Data();
@@ -932,7 +934,7 @@ describe('migration v11 → v12 (US13a + US13b: đa ví, chuyển tiền, đối
 
     await migrate(db);
 
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 12 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 13 });
     expect(await snapshot()).toEqual(before);
     expect(await db.getAllAsync('SELECT id, wallet_id, transfer_peer_id, signed_delta FROM transactions ORDER BY id')).toEqual(
       ['t1', 't2', 't3', 't4'].map((id) => ({ id, wallet_id: 'wallet_default', transfer_peer_id: null, signed_delta: null })),
@@ -983,7 +985,7 @@ describe('migration v11 → v12 (US13a + US13b: đa ví, chuyển tiền, đối
     await db.execAsync('PRAGMA user_version = 10;');
     await migrate(db);
 
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 12 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 13 });
     expect(await db.getAllAsync('SELECT * FROM transactions ORDER BY id')).toEqual(before);
     expect(await db.getFirstAsync('SELECT default_wallet_id FROM settings')).toEqual({ default_wallet_id: 'w2' });
     expect(await db.getFirstAsync('SELECT COUNT(*) AS c FROM wallets')).toEqual({ c: 1 });
@@ -995,7 +997,7 @@ describe('migration v11 → v12 (US13a + US13b: đa ví, chuyển tiền, đối
     await insertTx('t1', 'EXPENSE', 1000);
     await migrate(db);
     expect(await db.getFirstAsync('SELECT id, wallet_id FROM transactions')).toEqual({ id: 't1', wallet_id: 'wallet_default' });
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 12 });
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 13 });
   });
 
   test('DB v10 có dữ liệu → v12 một lượt (v11 rồi v12)', async () => {
@@ -1055,5 +1057,30 @@ describe('migration v11 → v12 (US13a + US13b: đa ví, chuyển tiền, đối
     const columns = ((await db.getAllAsync('PRAGMA table_info(transactions)')) as { name: string }[]).map((c) => c.name);
     expect(columns).not.toContain('wallet_id');
     expect(await db.getFirstAsync('SELECT id FROM transactions')).toEqual({ id: 't1' });
+  });
+});
+
+describe('migration v12 → v13 (US27)', () => {
+  test('DB v12 có dữ liệu → v13 thêm backup_reminder_snoozed_until mặc định null, giữ nguyên dữ liệu và idempotent', async () => {
+    await migrate(db);
+    await db.execAsync(
+      'ALTER TABLE settings DROP COLUMN backup_reminder_snoozed_until; PRAGMA user_version = 12;',
+    );
+    await db.runAsync("INSERT INTO settings (id, reminder_time) VALUES (1, '20:45')");
+
+    await migrate(db);
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 13 });
+    expect(await db.getFirstAsync('SELECT reminder_time, backup_reminder_snoozed_until FROM settings')).toEqual({
+      reminder_time: '20:45',
+      backup_reminder_snoozed_until: null,
+    });
+
+    await db.runAsync("UPDATE settings SET backup_reminder_snoozed_until = '2026-12-24' WHERE id = 1");
+    await db.execAsync('PRAGMA user_version = 12;');
+    await migrate(db);
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 13 });
+    expect(await db.getFirstAsync('SELECT backup_reminder_snoozed_until FROM settings')).toEqual({
+      backup_reminder_snoozed_until: '2026-12-24',
+    });
   });
 });

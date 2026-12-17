@@ -1,4 +1,4 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,7 +20,7 @@ import { exportSnapshot, getLastBackupRecord, importSnapshotAtomic, recordBackup
 import { CURRENT_SCHEMA_VERSION } from '@/storage/migrations';
 import { type ThemeColors } from '@/theme/colors';
 import { useTheme, useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, shadow, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { BackupRecord } from '@/types';
 import { computeSha256, pickBackupJsonFile, shareBackupFile } from '@/utils/backupFileAdapter';
@@ -45,6 +45,8 @@ export function BackupScreen() {
   const { refreshTheme } = useTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromOnboarding = from === 'onboarding';
   const [lastRecord, setLastRecord] = useState<BackupRecord | null>(null);
   const [busy, setBusy] = useState(false);
   const [newerSchemaError, setNewerSchemaError] = useState(false);
@@ -187,7 +189,13 @@ export function BackupScreen() {
     if (!payload || !lock()) return;
     setPendingPayload(null);
     try {
-      const result = await importSnapshotAtomic(payload, CURRENT_SCHEMA_VERSION);
+      const result = await importSnapshotAtomic(
+        payload,
+        CURRENT_SCHEMA_VERSION,
+        undefined,
+        undefined,
+        fromOnboarding ? { markOnboardingDone: true } : undefined,
+      );
       try {
         await syncReminders();
       } catch {
@@ -195,6 +203,15 @@ export function BackupScreen() {
       }
       // US26: file sao lưu có thể mang chế độ giao diện khác.
       await refreshTheme();
+      if (fromOnboarding) {
+        try {
+          if (typeof router.dismissAll === 'function') router.dismissAll();
+        } catch {
+          // Một số ngăn xếp hoặc môi trường test không cho dismissAll khi chỉ có 1 màn phía trên.
+        }
+        router.replace({ pathname: '/', params: { restoredCount: String(result.totalProcessed) } });
+        return;
+      }
       await reloadLastRecord();
       if (mountedRef.current) showSnackbar(`Đã khôi phục ${result.totalProcessed} bản ghi`);
     } catch {
@@ -210,7 +227,11 @@ export function BackupScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <TopBar variant="back-title" title="Sao lưu & khôi phục" onBack={() => router.back()} />
+      <TopBar
+        variant="back-title"
+        title={fromOnboarding ? 'Khôi phục dữ liệu' : 'Sao lưu & khôi phục'}
+        onBack={() => router.back()}
+      />
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.card}>
@@ -218,10 +239,12 @@ export function BackupScreen() {
           <Text style={styles.caption}>File sao lưu chứa lịch sử chi tiêu. Chỉ lưu ở nơi riêng tư của bạn.</Text>
         </View>
 
-        <View style={styles.card}>
-          <Button label="Xuất file sao lưu (JSON)" variant="primary" onPress={() => void onExportJson()} disabled={busy} />
-          <Button label="Xuất bảng tính (CSV)" variant="secondary" onPress={() => void onExportCsv()} disabled={busy} />
-        </View>
+        {!fromOnboarding ? (
+          <View style={styles.card}>
+            <Button label="Xuất file sao lưu (JSON)" variant="primary" onPress={() => void onExportJson()} disabled={busy} />
+            <Button label="Xuất bảng tính (CSV)" variant="secondary" onPress={() => void onExportCsv()} disabled={busy} />
+          </View>
+        ) : null}
 
         <View style={styles.card}>
           <Text style={styles.body}>Chọn file sao lưu JSON đã xuất trước đó. Khoản trùng sẽ giữ bản mới hơn.</Text>
@@ -265,7 +288,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: radius.card,
     padding: spacing.card,
     gap: spacing.md,
-    ...shadow,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.sm,
   },
   status: { ...typography.body, color: colors.textPrimary },
   body: { ...typography.body, color: colors.textSecondary },

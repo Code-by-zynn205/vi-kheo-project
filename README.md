@@ -11,10 +11,10 @@ Nhóm **Messi** – 10 thành viên: PO Dương Văn Hoan · SM Trần Ninh Nh�
 | :-: | :------------------------------------- | :----------------------------------------------------------------- | :----------------------------------------------------------- | :----------------------------- |
 | 1 | Research & Discovery                   | [docs/discovery/](docs/discovery/), [docs/evidence/](docs/evidence/) | `user-research`, `product-discovery`                     | Xong (còn mục Cần bổ sung ở `docs/evidence/`) |
 | 2 | Design System & Prototype              | [docs/design/](docs/design/)                                        | `design-system` (+ `ui-ux-pro-max`) | Xong (161 khung Figma, 25 đặc tả màn hình) |
-| 3 | Product Requirements (PRD, User Story) | [docs/requirements/](docs/requirements/)                            | `product-requirements`                                     | Xong (27 PRD R1 + R2, `data-analysis.md`) |
-| 4 | Vibe Code                              | [docs/architecture/](docs/architecture/), [docs/plans/](docs/plans/), `src/` | `tech-decision`, `frontend-ui`, `budget-logic` + superpowers | Xong R1 + R2 (PR #7–#32, 86 test suites / 1.914 tests) |
+| 3 | Product Requirements (PRD, User Story) | [docs/requirements/](docs/requirements/)                            | `product-requirements`                                     | Xong (28 PRD R1 + R2, `data-analysis.md`) |
+| 4 | Vibe Code                              | [docs/architecture/](docs/architecture/), [docs/plans/](docs/plans/), `src/` | `tech-decision`, `frontend-ui`, `budget-logic` + superpowers | Xong R1 + R2 (PR #7–#32, US27, UI Redesign; 91 test suites / 1.942 tests, SQLite v13) |
 | 5 | Present full product                   | [docs/present/](docs/present/)                                      | `demo-present`                                             | Đang hoàn tất (kịch bản, báo cáo, dùng thử A3/A4) |
-| — | Mỗi Sprint                            | [docs/sprints/](docs/sprints/)                                      | `scrum-sprint`                                             | Xong (Sprint 0–8b) |
+| — | Mỗi Sprint                            | [docs/sprints/](docs/sprints/)                                      | `scrum-sprint`                                             | Xong (Sprint 0–8c) |
 
 Trước User Story đầu tiên: **chọn công nghệ (ADR) → thiết kế kỹ thuật**. Mỗi User Story đi qua: **đặc tả màn hình → PRD (PO duyệt) → spec + plan → code → Pull Request**. Lịch Sprint: [docs/discovery/07-roadmap.md](docs/discovery/07-roadmap.md). Thứ tự công việc, việc nào chờ việc nào, lệnh cho AI: [docs/plans/00-master-plan.md](docs/plans/00-master-plan.md).
 
@@ -32,14 +32,14 @@ vi-kheo-project/
 ├── scripts/sync-skills.sh kiểm tra skill + chép sang .claude/skills
 ├── third_party/           nguồn, phiên bản, giấy phép của skill bên ngoài
 ├── src/                   mã nguồn ứng dụng React Native (Expo SDK 58 + SQLite)
-├── __tests__/             86 bộ kiểm thử logic, SQLite (`sql.js`) và giao diện JSDOM
+├── __tests__/             91 bộ kiểm thử logic, SQLite (`sql.js`) và giao diện JSDOM
 └── docs/
     ├── skill-standard.md  chuẩn viết skill của nhóm + ai phụ trách skill nào
     ├── discovery/         1 – vấn đề, persona, thị trường, tầm nhìn, Backlog, lộ trình
     ├── evidence/          1 – khảo sát, phỏng vấn, test prototype, dùng thử UAT
     ├── design/            2 – đặc tả màn hình, prototype HTML, đối chiếu Figma
-    ├── requirements/      3 – phân tích dữ liệu, PRD từng User Story (US01–US26)
-    ├── architecture/      4 – ADR chọn công nghệ, thiết kế kỹ thuật (schema v1–v12)
+    ├── requirements/      3 – phân tích dữ liệu, PRD từng User Story (US01–US27)
+    ├── architecture/      4 – ADR chọn công nghệ, thiết kế kỹ thuật (schema v1–v13)
     ├── plans/             4 – spec và plan khi code
     ├── specs/             4 – SPEC kỹ thuật phối hợp đa tác nhân theo từng đợt
     ├── present/           5 – kịch bản demo, báo cáo tổng kết, hướng dẫn dùng, QA/Defect log

@@ -14,7 +14,7 @@ import { ensureReminderPermission, getReminderPermissionStatus, syncReminders } 
 import { getSettings, updateSettings } from '@/storage/settings';
 import { type ThemeColors } from '@/theme/colors';
 import { useTheme, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, shadow, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { BudgetMode, ThemeMode } from '@/types';
 
@@ -374,7 +374,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.bgCard,
     borderRadius: radius.card,
     paddingHorizontal: spacing.card,
-    ...shadow,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.sm,
   },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   reminderCard: { marginTop: spacing.sm },

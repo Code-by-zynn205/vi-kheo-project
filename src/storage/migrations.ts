@@ -487,7 +487,19 @@ async function runMigrateV11ToV12(db: SqlDb): Promise<void> {
   await db.execAsync('PRAGMA user_version = 12;');
 }
 
-export const CURRENT_SCHEMA_VERSION = 12;
+export const CURRENT_SCHEMA_VERSION = 13;
+
+// US27: ngày hết hoãn nhắc sao lưu định kỳ trên `settings`. Chỉ thêm cột có mặc định null, giữ nguyên dữ liệu v1–v12.
+const ADD_BACKUP_SNOOZE_COLUMN = 'ALTER TABLE settings ADD COLUMN backup_reminder_snoozed_until TEXT;';
+
+/** US27: v12 → v13, idempotent, giữ nguyên dữ liệu v1–v12. */
+async function runMigrateV12ToV13(db: SqlDb): Promise<void> {
+  const cols = await columnNames(db, 'settings');
+  if (!cols.has('backup_reminder_snoozed_until')) {
+    await db.execAsync(ADD_BACKUP_SNOOZE_COLUMN);
+  }
+  await db.execAsync('PRAGMA user_version = 13;');
+}
 
 const pendingMigrations = new WeakMap<SqlDb, Promise<void>>();
 
@@ -543,7 +555,11 @@ export function migrate(db: SqlDb): Promise<void> {
       await runMigrateV10ToV11(db);
       current = 11;
     }
-    if (current === 11) await runMigrateV11ToV12(db);
+    if (current === 11) {
+      await runMigrateV11ToV12(db);
+      current = 12;
+    }
+    if (current === 12) await runMigrateV12ToV13(db);
   }).finally(() => pendingMigrations.delete(db));
 
   pendingMigrations.set(db, migration);

@@ -8,7 +8,7 @@ import { useTrialInfo } from '@/hooks/useTrialInfo';
 import type { Day7Status, TrialStats } from '@/logic/trialStats';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, shadow, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatFullDate } from '@/utils/date';
 
@@ -105,6 +105,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: radius.card,
     padding: spacing.card,
     gap: spacing.xs,
+    ...elevation.sm,
   },
   summaryLead: { ...typography.body, color: colors.textPrimary },
   hero: { ...typography.hero, color: colors.primary },
@@ -115,7 +116,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.bgCard,
     borderRadius: radius.card,
     paddingHorizontal: spacing.card,
-    ...shadow,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.sm,
   },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   infoRow: {

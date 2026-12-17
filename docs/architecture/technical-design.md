@@ -1,6 +1,6 @@
 # Thiết kế kỹ thuật – Ví Khéo
 
-> **Giai đoạn:** 4 – Vibe Code · **Skill:** tech-decision (mục 4.3) · **Trạng thái:** Đã cập nhật (đồng bộ hoàn chỉnh lớp R1 + R2, SQLite schema v12, PR #32) · **Phụ trách:** Lê Thị Phát, Nguyễn Đức Minh Nghĩa, Nguyễn Thị Bình Minh, Nguyễn Diên Tiến · **Cập nhật:** 17/12/2026
+> **Giai đoạn:** 4 – Vibe Code · **Skill:** tech-decision (mục 4.3) · **Trạng thái:** Đã cập nhật (đồng bộ hoàn chỉnh lớp R1 + R2, SQLite schema v13, PR #32 + US27 + UI Redesign) · **Phụ trách:** Lê Thị Phát, Nguyễn Đức Minh Nghĩa, Nguyễn Thị Bình Minh, Nguyễn Diên Tiến · **Cập nhật:** 17/12/2026
 
 File này là nơi duy nhất ghi công nghệ, cấu trúc thư mục và lệnh của dự án. `writing-plans` lấy mục 1 làm **Tech Stack**, mục 2 làm đường dẫn file, mục 4 làm lệnh kiểm tra.
 
@@ -29,14 +29,14 @@ src/
 ├── app/            35 file route Expo Router – ánh xạ màn hình và tab `(tabs)/`
 ├── hooks/          11 module hook nối màn hình với storage/logic (useAppBootstrap, useToday, useWallets...)
 ├── types.ts        kiểu dữ liệu theo budget-logic 4.1, enum theo data-analysis.md mục 7
-├── theme/          token sáng/tối từ design-system (colors.ts, typography.ts, spacing.ts, ThemeContext.tsx)
-├── components/     49 component dùng chung theo design-system (AmountInput, NumericKeypad, DonutChart, Icon...)
+├── theme/          5 file token sáng/tối từ design-system (colors.ts, typography.ts, spacing.ts, surfaces.ts, ThemeContext.tsx)
+├── components/     55 component dùng chung theo design-system (AmountInput, NumericKeypad, DonutChart, BackupReminderCard, AllocationBar, GradientBackdrop, MiniProgressRing, ReportKpiBanner, SpendingTrendChart...)
 ├── screens/        34 màn hình <ScreenName>.tsx + useHomeBudgetMode.ts
-├── logic/          27 module hàm thuần (dailyAllowance.ts, reportByCategory.ts, wallets.ts, transfers.ts...)
-├── storage/        19 module lưu trữ SQLite (db.ts, migrations.ts v1->v12, transactions.ts, wallets.ts...)
+├── logic/          29 module hàm thuần (dailyAllowance.ts, reportByCategory.ts, wallets.ts, transfers.ts, backupReminder.ts, reportInsights.ts...)
+├── storage/        20 module lưu trữ SQLite (db.ts, migrations.ts v1->v13, transactions.ts, wallets.ts, backupReminder.ts...)
 ├── reminder/       hẹn / huỷ thông báo nhắc định kỳ & vay nợ (scheduler.ts, ADR-04)
 └── utils/          formatMoney.ts ('35.000đ'), date.ts, backupFileAdapter.ts
-__tests__/          86 file test (*-test.ts / *-test.jsx) + helpers/ (tổng 1.914 tests)
+__tests__/          91 file test (*-test.ts / *-test.jsx) + helpers/ (tổng 1.942 tests)
 ```
 
 Quy tắc phụ thuộc: `screens` → `components`, `logic`, `storage`, `utils` · `logic` không phụ thuộc gì ngoài `utils` · `storage` không gọi `screens`, `logic` · hàm trong `logic` nhận `today` làm tham số, không tự đọc giờ máy (`budget-logic` mục 6).
@@ -50,8 +50,8 @@ Kiểu dữ liệu theo `budget-logic` mục 4.1 và `docs/requirements/data-ana
 | E01 `Transaction` | `transactions` | `id TEXT PRIMARY KEY` · `type TEXT NOT NULL CHECK (type IN ('EXPENSE','INCOME','TRANSFER_OUT','TRANSFER_IN','ADJUSTMENT'))` · `amount INTEGER NOT NULL` (`1..99999999` cho thu/chi; `<= 999999999` cho chuyển/điều chỉnh) · `category_id` · `note` (`<= 100`) · `date` · `source` (`v4`) · `recurring_occurrence_id` (`v4`) · `exclude_from_report` (`v7`) · `budget_month` (`v7`) · `has_splits` (`v7`) · `wallet_id` (`v12`, mặc định `'wallet_default'`) · `transfer_peer_id` (`v12`) · `signed_delta` (`v12`) · `created_at` · `updated_at` · `deleted_at` | Chỉ mục ngày, `budget_month`, `recurring_occurrence_id`, `wallet_id`, `transfer_peer_id`. Mọi truy vấn đọc lọc `deleted_at IS NULL` (BR-91) |
 | E02 `MonthlyBudget` | `monthly_budgets` | `month TEXT PRIMARY KEY` · `amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999)` · `source TEXT NOT NULL` · `reserve_fixed_costs INTEGER NOT NULL DEFAULT 0` (`v4`) · `created_at` · `updated_at` | Mỗi tháng tối đa 1 bản ghi (BR-20); `reserve_fixed_costs` phục vụ US09b |
 | E03 `Category` | `categories` (`v9`), `category_merges` (`v9`) | `categories`: `id`, `kind` (`EXPENSE`/`INCOME`), `name`, `normalized_name`, `icon_key`, `color_key`, `parent_id` (tối đa 2 cấp), `sort_order`, `is_system`, `hidden` · `category_merges`: hỗ trợ hoàn tác gộp trong 24h | Khởi tạo từ hằng số ở v1–v8; từ v9 seed 6 danh mục chi hệ thống + `'thu_nhap'` |
-| E04 `Settings` | `settings` | Một dòng `id = 1`: `reminder_enabled` · `reminder_time` · `week_starts_on` · `onboarding_done_at` · `reminder_invite_shown_at` (`v2`) · `budget_mode` (`v11`: `DAILY_ALLOWANCE`/`MONTHLY_ONLY`) · `theme_mode` (`v11`: `SYSTEM`/`LIGHT`/`DARK`) · `default_wallet_id` (`v12`, mặc định `'wallet_default'`) | Mặc định theo `data-analysis.md` E04 |
-| E05 `AppMeta` | `app_meta` + `PRAGMA user_version` | Một dòng `id = 1`: `install_id TEXT` · `first_open_date TEXT`; `CURRENT_SCHEMA_VERSION = 12` | `first_open_date` dùng cho `TrialInfoScreen` (BR-126) |
+| `E04` `Settings` | `settings` | Một dòng `id = 1`: `reminder_enabled` · `reminder_time` · `week_starts_on` · `onboarding_done_at` · `reminder_invite_shown_at` (`v2`) · `budget_mode` (`v11`: `DAILY_ALLOWANCE`/`MONTHLY_ONLY`) · `theme_mode` (`v11`: `SYSTEM`/`LIGHT`/`DARK`) · `default_wallet_id` (`v12`, mặc định `'wallet_default'`) · `backup_reminder_snoozed_until` (`v13`, US27) | Mặc định theo `data-analysis.md` E04; `backup_reminder_snoozed_until` không xuất vào JSON sao lưu |
+| E05 `AppMeta` | `app_meta` + `PRAGMA user_version` | Một dòng `id = 1`: `install_id TEXT` · `first_open_date TEXT`; `CURRENT_SCHEMA_VERSION = 13` | `first_open_date` dùng cho `TrialInfoScreen` (BR-126) |
 | E19 `BackupRecord` | `backup_records` (`v3`) | `id TEXT PRIMARY KEY` · `kind` (`EXPORT_JSON_FULL`/`EXPORT_CSV`/`IMPORT_JSON`) · `created_at` · `schema_version` · `record_count` · `checksum` (SHA-256) | File JSON không chứa `install_id` (BR-128); `deleteAllData()` xoá sạch cả bảng |
 | E10–E11 `Recurring` | `recurring_rules`, `recurring_occurrences` (`v4`) | Quy tắc định kỳ (`DAILY`/`WEEKLY`/`BIWEEKLY`/`MONTHLY`/`YEARLY`, `CONFIRM`/`AUTO`, `is_fixed_cost`) và bảng phát sinh (`PENDING`/`POSTED`/`SKIPPED`, `UNIQUE(rule_id, due_date)`) | Triển khai ở US09a/US09b (PR #23) |
 | E08 `Tag` | `tags`, `transaction_tags` (`v5`) | `tags`: `id`, `name` (`<= 20`), `normalized_name UNIQUE`, `color` · `transaction_tags`: `PRIMARY KEY (transaction_id, tag_id)` | Tối đa 5 nhãn/giao dịch (US24, PR #22) |
@@ -130,7 +130,8 @@ Chạy từ thư mục gốc repo, trên Windows (PowerShell hoặc Git Bash).
 | 01/12/2026 | Cài `react-native-svg` 15.16.0 (mục 1, 6) cho `DonutChart` US04; thêm hàm thuần `weekRange`, `monthRange`, `formatDateRange` (`src/utils/date.ts`) và `reportByCategory` (`src/logic/`) | Spec US04 | BE & Ops Builder (AI) |
 | 01/12/2026 | Cài `expo-file-system` 58.0.15, `expo-sharing` 58.0.24, `expo-document-picker` 58.0.5 (mục 1, 4, 6); thêm bảng `backup_records` (E19, migration v3, `PRAGMA user_version = 3`, `CURRENT_SCHEMA_VERSION = 3`); thêm `src/logic/backup.ts`, `src/storage/backup.ts`, `src/utils/backupFileAdapter.ts` | ADR-05, SPEC US10 | BE & Ops Builder (AI) |
 | 02/12 – 05/12/2026 | Mở rộng trọn vẹn lớp R2 (`migrations.ts` v4 -> v12): `recurring_*` (`v4`), `tags` (`v5`), `savings_goals` (`v6`), `transaction_splits` (`v7`), `split_*` (`v8`), `categories`/`category_budgets` (`v9`), `debts` (`v10`), `budget_mode`/`theme_mode` + `expo-system-ui` (`v11`), `wallets` + rebuild `transactions` (`v12`) | ADR-01..05 | BE, FE, QA & Coordinator (PR #17–#32) |
-| 17/12/2026 | Đồng bộ bảng kiến trúc & từ điển schema v1–v12 theo trạng thái code thực tế trên `main` sau PR #32 | — | Coordinator |
+| 17/12/2026 | Bổ sung `backup_reminder_snoozed_until` vào `settings` (migration v13, `CURRENT_SCHEMA_VERSION = 13`), `src/logic/backupReminder.ts` và `src/components/BackupReminderCard.tsx` cho US27 | ADR-02, ADR-05 | Antigravity (US27) |
+| 17/12/2026 | Đồng bộ bảng kiến trúc & từ điển schema v1–v13 theo trạng thái code thực tế trên `main` (`9aaa8aa`, PR #32 + US27 + UI Redesign Modern Fintech) | — | Coordinator |
 
 ## Nguồn (đọc ngày 26/11/2026)
 

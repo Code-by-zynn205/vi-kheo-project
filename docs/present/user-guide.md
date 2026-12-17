@@ -5,7 +5,7 @@
 ## 1. Cài đặt và khởi động lần đầu
 
 1. **Cài đặt trên Android:** Tải file `.apk` từ link EAS Build của nhóm (`Cần bổ sung link`), mở file và cho phép cài đặt ứng dụng từ nguồn này (không gỡ app khi cập nhật bản mới để giữ nguyên dữ liệu trên máy).
-2. **Giới thiệu nhanh (3 bước):** Lần đầu mở app, bạn xem qua 3 màn hình giới thiệu (*Ghi nhanh < 5 giây*, *Một con số mỗi ngày*, *Dữ liệu chỉ ở trên máy*) hoặc bấm **Bỏ qua**.
+2. **Giới thiệu nhanh (3 bước) & Khôi phục nhanh (`US27`):** Lần đầu mở app, bạn xem qua 3 màn hình giới thiệu (*Ghi nhanh < 5 giây*, *Một con số mỗi ngày*, *Dữ liệu chỉ ở trên máy*) hoặc bấm **Bỏ qua**. Nếu chuyển từ máy cũ sang, bạn có thể chọn nút **Khôi phục từ file sao lưu** ngay tại màn hình chào mừng để nhập lại file `.json`.
 3. **Đặt ngân sách ban đầu:** Nhập số tiền bạn có để chi tiêu trong tháng (vd: `3.000.000đ`), xem hạn mức ngày dự kiến rồi bấm **Bắt đầu dùng** (hoặc **Để sau** nếu muốn đặt sau).
 
 ## 2. Ghi khoản chi hoặc khoản thu (< 5 giây)
@@ -29,6 +29,7 @@
   - *Chưa đặt ngân sách (`NO_BUDGET`):* Có nút **Đặt ngân sách tháng** ngay trên thẻ.
 - **Sửa / Xoá giao dịch:** Chạm vào bất kỳ dòng nào trong danh sách **Chi tiêu hôm nay** để chỉnh sửa số tiền/danh mục/ghi chú hoặc bấm **Xoá khoản này** (có thanh **Hoàn tác** trong 8 giây nếu bấm nhầm).
 - **Lịch sử & Tìm kiếm:** Chạm **Xem các ngày trước** để mở màn hình **Lịch sử**, duyệt từng ngày qua thanh ngày/lịch hoặc tìm kiếm theo từ khoá, danh mục, nhãn và khoảng ngày.
+- **Nhắc sao lưu định kỳ (`US27`):** Khi dữ liệu tích luỹ lâu chưa sao lưu, thẻ nhắc sao lưu (`BackupReminderCard`) sẽ xuất hiện nhẹ nhàng trên **Trang chủ** để bạn sao lưu ngay hoặc tạm hoãn nhắc.
 
 ## 4. Đặt ngân sách, Khoản định kỳ, Mục tiêu & Danh mục
 
@@ -45,7 +46,7 @@ Tại tab **Ngân sách**:
 
 Tại tab **Báo cáo**:
 - Chuyển giữa **Tuần này** và **Tháng này**, dùng mũi tên `‹ ›` để xem lại các kỳ trước.
-- Xem biểu đồ tròn **DonutChart**, danh sách xếp hạng danh mục chi nhiều nhất và bảng tổng hợp **Thu – Chi kỳ này**.
+- Xem banner KPI tổng quan (`ReportKpiBanner`), biểu đồ xu hướng chi tiêu tương tác (`SpendingTrendChart`), biểu đồ tròn **DonutChart**, thanh phân bổ (`AllocationBar`), danh sách xếp hạng danh mục chi nhiều nhất và bảng tổng hợp **Thu – Chi kỳ này**.
 - Chạm vào một danh mục bất kỳ để xem toàn bộ giao dịch chi tiết của danh mục đó.
 
 ## 6. Cài đặt, Tiện ích mở rộng & An toàn dữ liệu

@@ -40,7 +40,7 @@ test('cài đặt mặc định được khởi tạo một lần và có thể 
   const defaults = {
     reminderEnabled: false, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null,
     reminderInviteShownAt: null, budgetMode: 'DAILY_ALLOWANCE', themeMode: 'SYSTEM',
-    defaultWalletId: 'wallet_default',
+    defaultWalletId: 'wallet_default', backupReminderSnoozedUntil: null,
   };
   expect(await Promise.all([getSettings(), getSettings()])).toEqual([defaults, defaults]);
   expect(await db.getFirstAsync('SELECT count(*) AS count FROM settings')).toEqual({ count: 1 });
@@ -51,7 +51,7 @@ test('cập nhật cài đặt trước khi đọc vẫn giữ mặc định c�
   expect(await getSettings()).toEqual({
     reminderEnabled: true, reminderTime: '21:00', weekStartsOn: 'MONDAY', onboardingDoneAt: null,
     reminderInviteShownAt: null, budgetMode: 'DAILY_ALLOWANCE', themeMode: 'SYSTEM',
-    defaultWalletId: 'wallet_default',
+    defaultWalletId: 'wallet_default', backupReminderSnoozedUntil: null,
   });
 });
 
@@ -66,7 +66,7 @@ test('bản vá độc lập giữ các trường khác và phân biệt null v�
   expect(await getSettings()).toEqual({
     reminderEnabled: false, reminderTime: '20:30', weekStartsOn: 'MONDAY', onboardingDoneAt,
     reminderInviteShownAt: null, budgetMode: 'DAILY_ALLOWANCE', themeMode: 'SYSTEM',
-    defaultWalletId: 'wallet_default',
+    defaultWalletId: 'wallet_default', backupReminderSnoozedUntil: null,
   });
   await updateSettings({ onboardingDoneAt: null });
   expect((await getSettings()).onboardingDoneAt).toBeNull();
@@ -81,4 +81,15 @@ test('US05: reminderInviteShownAt mặc định null, ghi được, giữ khi b�
   expect(await getSettings()).toMatchObject({ reminderEnabled: true, reminderInviteShownAt: shownAt });
   await updateSettings({ reminderInviteShownAt: null });
   expect((await getSettings()).reminderInviteShownAt).toBeNull();
+});
+
+test('US27: backupReminderSnoozedUntil mặc định null, ghi/xoá được và kiểm tra ngày hợp lệ', async () => {
+  expect((await getSettings()).backupReminderSnoozedUntil).toBeNull();
+  await updateSettings({ backupReminderSnoozedUntil: '2026-12-24' });
+  expect((await getSettings()).backupReminderSnoozedUntil).toBe('2026-12-24');
+  await expect(updateSettings({ backupReminderSnoozedUntil: '2026-02-30' })).rejects.toThrow(RangeError);
+  await expect(updateSettings({ backupReminderSnoozedUntil: 'invalid-date' })).rejects.toThrow(RangeError);
+  expect((await getSettings()).backupReminderSnoozedUntil).toBe('2026-12-24');
+  await updateSettings({ backupReminderSnoozedUntil: null });
+  expect((await getSettings()).backupReminderSnoozedUntil).toBeNull();
 });
