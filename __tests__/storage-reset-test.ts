@@ -72,6 +72,7 @@ test('D3 (AC6): xoá sạch giao dịch (kể cả xoá mềm), ngân sách, đ�
     budgetMode: 'DAILY_ALLOWANCE',
     themeMode: 'SYSTEM',
     defaultWalletId: 'wallet_default',
+    backupReminderSnoozedUntil: null,
   });
 
   const fresh = await ensureAppMeta('2026-12-01', () => 'install-new');

@@ -105,6 +105,11 @@ export function OnboardingScreen() {
     router.replace('/onboarding-budget');
   };
 
+  const onRestorePress = () => {
+    if (savingRef.current) return;
+    router.push({ pathname: '/backup', params: { from: 'onboarding' } });
+  };
+
   const onScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (width <= 0) return;
     const index = Math.round(event.nativeEvent.contentOffset.x / width);
@@ -156,6 +161,13 @@ export function OnboardingScreen() {
           onPress={onPrimaryPress}
           style={styles.primaryButton}
         />
+        <Button
+          label="Khôi phục từ file sao lưu"
+          variant="text"
+          onPress={onRestorePress}
+          disabled={saving}
+          style={styles.restoreButton}
+        />
       </View>
 
       {/* Đặt ở đầu màn hình để không che nút chính. */}
@@ -201,6 +213,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   title: { ...typography.screenTitle, color: colors.textPrimary, textAlign: 'center' },
   description: { ...typography.body, color: colors.textSecondary, textAlign: 'center' },
-  footer: { paddingHorizontal: spacing.page, paddingBottom: spacing.lg, gap: spacing.lg },
+  footer: { paddingHorizontal: spacing.page, paddingBottom: spacing.lg, gap: spacing.sm },
   primaryButton: { alignSelf: 'stretch' },
+  restoreButton: { alignSelf: 'stretch' },
 });

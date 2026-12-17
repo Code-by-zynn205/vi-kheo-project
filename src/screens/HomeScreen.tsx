@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BackupReminderCard } from '@/components/BackupReminderCard';
 import { ConfirmRecurringSheet, PendingRecurringCard } from '@/components/ConfirmRecurringSheet';
 import { DailyAllowanceCard } from '@/components/DailyAllowanceCard';
 import { EmptyState } from '@/components/EmptyState';
@@ -15,7 +16,9 @@ import { useBootstrap } from '@/hooks/BootstrapContext';
 import { useCategoryList } from '@/hooks/useCategoryList';
 import { useToday } from '@/hooks/useToday';
 import { useTodayTransactions } from '@/hooks/useTodayTransactions';
+import { nextBackupSnoozeDate } from '@/logic/backupReminder';
 import { syncReminders } from '@/reminder/scheduler';
+import { updateSettings } from '@/storage/settings';
 import { restoreTransaction } from '@/storage/transactions';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemedStyles } from '@/theme/ThemeContext';
@@ -28,6 +31,7 @@ import { formatMoney } from '@/utils/formatMoney';
 const FAB_HEIGHT = 56;
 const INVITE_MESSAGE = 'Muốn được nhắc ghi chép mỗi tối?';
 const UNDO_ERROR_MESSAGE = 'Không hoàn tác được. Thử lại.';
+const SNOOZE_ERROR_MESSAGE = 'Chưa lưu được. Thử lại.';
 
 interface SnackbarState {
   key: number;
@@ -46,13 +50,14 @@ const LIST_BOTTOM_PADDING = FAB_HEIGHT + spacing.lg * 2;
 export function HomeScreen() {
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
-  const { saved, budgetSaved, inviteReminder, edited, deletedId, deletedAmount } = useLocalSearchParams<{
+  const { saved, budgetSaved, inviteReminder, edited, deletedId, deletedAmount, restoredCount } = useLocalSearchParams<{
     saved?: string;
     budgetSaved?: string;
     inviteReminder?: string;
     edited?: string;
     deletedId?: string;
     deletedAmount?: string;
+    restoredCount?: string;
   }>();
   const bootstrap = useBootstrap();
   const today = useToday();
@@ -63,6 +68,16 @@ export function HomeScreen() {
   const categories = useCategoryList();
   // US09a: sheet xác nhận các khoản định kỳ chờ ghi.
   const [recurringSheetOpen, setRecurringSheetOpen] = useState(false);
+  // US27: khoá đồng bộ chống bấm "Để sau" nhiều lần trước khi lưu xong.
+  const [snoozingBackup, setSnoozingBackup] = useState(false);
+  const snoozingBackupRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   // Một thanh Snackbar duy nhất; `key` tăng dần để mỗi lần hiện mới (kể cả cùng nội dung) đếm lại đủ 8 giây.
   const [snackbar, setSnackbar] = useState<SnackbarState | null>(null);
   const snackbarCount = useRef(0);
@@ -114,6 +129,14 @@ export function HomeScreen() {
       router.setParams({ edited: undefined });
     }
   }, [edited, router, showSnackbar]);
+
+  // Quay về từ /backup?from=onboarding sau khôi phục thành công (US27 AC3).
+  useEffect(() => {
+    if (restoredCount !== undefined) {
+      showSnackbar({ message: `Đã khôi phục ${restoredCount} bản ghi` });
+      router.setParams({ restoredCount: undefined });
+    }
+  }, [restoredCount, router, showSnackbar]);
 
   // Quay về từ /edit/[id] sau "Xoá khoản này": "Hoàn tác" trong 8 giây (US06 AC6 – AC8).
   useEffect(() => {
@@ -173,6 +196,20 @@ export function HomeScreen() {
   const openAdd = () => router.push('/add');
   const openHistory = () => router.push('/history');
   const openBudget = () => router.push({ pathname: '/budget', params: { from: 'home' } });
+  const onDismissBackupReminder = async () => {
+    if (snoozingBackupRef.current) return;
+    snoozingBackupRef.current = true;
+    setSnoozingBackup(true);
+    try {
+      await updateSettings({ backupReminderSnoozedUntil: nextBackupSnoozeDate(today) });
+      reloadRef.current();
+    } catch {
+      if (mountedRef.current) showSnackbar({ message: SNOOZE_ERROR_MESSAGE });
+    } finally {
+      snoozingBackupRef.current = false;
+      if (mountedRef.current) setSnoozingBackup(false);
+    }
+  };
   const hasError = bootstrap.status === 'error' || data.status === 'error';
   const retry = bootstrap.status === 'error' ? bootstrap.retry : data.reload;
 
@@ -201,6 +238,17 @@ export function HomeScreen() {
         {data.pendingOccurrences.length > 0 ? (
           <View style={styles.pendingSlot}>
             <PendingRecurringCard count={data.pendingOccurrences.length} onView={() => setRecurringSheetOpen(true)} />
+          </View>
+        ) : null}
+        {/* US27: thẻ nhắc sao lưu định kỳ, chỉ chiếm chỗ khi `visible === true`. */}
+        {data.backupReminder.visible ? (
+          <View style={styles.pendingSlot}>
+            <BackupReminderCard
+              state={data.backupReminder}
+              busy={snoozingBackup}
+              onBackupNow={() => router.push('/backup')}
+              onDismiss={() => void onDismissBackupReminder()}
+            />
           </View>
         ) : null}
       </View>

@@ -166,6 +166,8 @@ export interface Settings {
   themeMode?: ThemeMode;
   // US13a (tương thích ngược: vắng mặt = 'wallet_default').
   defaultWalletId?: string;
+  // US27 (tương thích ngược: trạng thái hoãn nhắc sao lưu trên máy, không xuất vào file backup).
+  backupReminderSnoozedUntil?: string | null;
 }
 
 export interface AppMeta {

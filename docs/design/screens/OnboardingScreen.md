@@ -2,7 +2,7 @@
 
 > **Giai đoạn:** 2 – Design System & Prototype · **Skill:** design-system (mục 4.4a) · **Trạng thái:** Xong – cặp UI/UX (Lê Thị Nhật Vy, Phạm Viết Hưng) đã duyệt & đối chiếu code (05/12/2026) · **Phụ trách:** Lê Thị Nhật Vy, Phạm Viết Hưng · **Cập nhật:** 05/12/2026
 
-- **User Story:** US03 (Done, PR #10 – 3 trang giới thiệu nguyên tắc Ví Khéo & nối luồng sang `OnboardingBudgetScreen` / `HomeScreen`)
+- **User Story:** US03 (Done, PR #10 – 3 trang giới thiệu nguyên tắc Ví Khéo & nối luồng sang `OnboardingBudgetScreen` / `HomeScreen`) · **Mở rộng US27:** thêm nút phụ `"Khôi phục từ file sao lưu"` mở `/backup?from=onboarding`
 - **Sprint:** 2 (Done, PR #10)
 - **Mã nguồn đã triển khai:** `src/screens/OnboardingScreen.tsx`, `src/components/ProgressDots.tsx`
 - **Figma:** [trang Demo UI](https://www.figma.com/design/r3QiOYkP7orX9dNyDEDmvl/V%C3%AD-Kh%C3%A9o?node-id=116-1383) – `OnboardingScreen / FastEntry`, `/ DailyNumber`, `/ PrivacyOnDevice` ở hàng `Onboarding – states` · đối chiếu lần cuối 05/12/2026 (cặp UI/UX đã duyệt & đối chiếu code)
@@ -19,6 +19,7 @@
 4. Mô tả kiểu `body`, `--color-text-secondary`, căn giữa.
 5. `ProgressDots` 3 chấm, chấm của trang hiện tại màu `--color-primary`.
 6. `Button` primary rộng 100% ở đáy.
+7. Nút chữ `Button` (variant `text`) dưới nút chính: `"Khôi phục từ file sao lưu"` (`US27`).
 
 ## 2. Trạng thái
 
@@ -37,6 +38,7 @@
 | Vuốt phải | Về trang trước |
 | Bấm "Bắt đầu" (trang 3) | Thay màn hình (`router.replace`) sang `OnboardingBudgetScreen` |
 | Bấm "Bỏ qua" ở bất kỳ trang nào | Ghi `onboardingDoneAt`; thay màn hình sang `HomeScreen` trạng thái `NO_BUDGET` (BR-120, BR-121) |
+| Bấm "Khôi phục từ file sao lưu" (US27) | Mở `BackupScreen` ở chế độ khôi phục từ onboarding (`/backup?from=onboarding`) |
 
 ## 4. Chữ trên màn hình
 
@@ -48,7 +50,7 @@
 | Trang 2 – mô tả | "Ví Khéo chia ngân sách tháng thành hạn mức mỗi ngày và tự tính lại sau mỗi khoản chi." |
 | Trang 3 – tiêu đề | "Dữ liệu chỉ nằm trên điện thoại của bạn" |
 | Trang 3 – mô tả | "Không đăng nhập, không quảng cáo. Gỡ app sẽ mất dữ liệu." |
-| Nút | "Tiếp tục" · "Bắt đầu" · "Bỏ qua" |
+| Nút | "Tiếp tục" · "Bắt đầu" · "Bỏ qua" · "Khôi phục từ file sao lưu" |
 | Lỗi lưu | "Chưa lưu được. Thử lại." |
 
 ## 5. Ngoài phạm vi

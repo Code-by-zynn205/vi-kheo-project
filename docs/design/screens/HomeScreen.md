@@ -4,7 +4,7 @@
 
 - **User Story:** US01 (Done, PR #7 – thanh trên, danh sách hôm nay, nút nổi) · US02 (Done, PR #9 – trạng thái `NO_BUDGET`) · US03 (Done, PR #10 – `DailyAllowanceCard`, thanh ngân sách) · US19 (Done, PR #8 – nút cài đặt) · US07 (Done, PR #11 – hiển thị khoản thu hôm nay) · US05 (Done, PR #14 – lời mời bật nhắc sau khoản thứ 3) · US06 (Done, PR #15 – chạm khoản mở `EditTransactionSheet`, hoàn tác xoá 8 giây) · US08 (Done, PR #18 – liên kết "Xem các ngày trước") · US21 (Done, PR #19 – gợi ý tháng mới `NewMonth`, số vượt ngân sách tháng Q17, `OVER` khi hạn mức = 0 Q18) · US16 (Done, PR #19 – `StreakCard`) · US09a (Done, PR #23 – `PendingRecurringCard` & `ConfirmRecurringSheet`) · US09b (Done, PR #23 – dòng tóm tắt khoản cố định dành sẵn trên `DailyAllowanceCard`) · US22b (Done, PR #26 – nhãn khoản chia nhiều danh mục) · US23 (Done, PR #28 – hiển thị tên/icon/màu danh mục tự tạo kể cả đã ẩn) · *Mở rộng chờ triển khai:* US26 (Sprint 7 – chế độ `MONTHLY_ONLY` và giao diện tối Dark Mode)
 - **Sprint:** 2 -> 7 (đã triển khai từ PR #7 đến PR #28; chờ US26)
-- **Mã nguồn đã triển khai:** `src/screens/HomeScreen.tsx`, `src/components/DailyAllowanceCard.tsx`, `src/components/StreakCard.tsx`, `src/components/ConfirmRecurringSheet.tsx` (`PendingRecurringCard`, `ConfirmRecurringSheet`), `src/app/(tabs)/_layout.tsx`
+- **Mã nguồn đã triển khai:** `src/screens/HomeScreen.tsx`, `src/components/DailyAllowanceCard.tsx`, `src/components/StreakCard.tsx`, `src/components/BackupReminderCard.tsx` (`US27`), `src/components/ConfirmRecurringSheet.tsx` (`PendingRecurringCard`, `ConfirmRecurringSheet`), `src/app/(tabs)/_layout.tsx`
 - **Figma:** [trang Demo UI](https://www.figma.com/design/r3QiOYkP7orX9dNyDEDmvl/V%C3%AD-Kh%C3%A9o?node-id=106-13) – `HomeScreen / SAFE`; trạng thái khác ở hàng `HomeScreen – states` và `HomeScreen / Deleted`, `HomeScreen / InviteReminder`, `HomeScreen / PendingRecurring` · đối chiếu lần cuối 05/12/2026 (cặp UI/UX đã duyệt & đối chiếu code)
 - **Prototype:** [trang Prototype](https://www.figma.com/design/r3QiOYkP7orX9dNyDEDmvl/V%C3%AD-Kh%C3%A9o?node-id=112-2259) (Figma) · `docs/design/prototype/home.html` (HTML, chỉ HomeScreen)
 - **Mở từ:** mở app (sau `SplashScreen` khi đã xong onboarding); tab `Trang chủ`
@@ -22,6 +22,7 @@
    - `ProgressBar` + chữ "Ngân sách tháng đã dùng 53% (1.577.000đ / 3.000.000đ)" – phần trăm làm tròn tới số nguyên gần nhất (Q19); mẫu số = ngân sách + tổng thu tháng; trên 100% hiện đúng số %, thanh đầy, chữ `--color-danger-text`.
 3. **`StreakCard`** (US16 – ẩn hoàn toàn khi chuỗi < 1): nền `--color-bg-card`, viền `--color-border`, icon `bolt` màu `--color-warning`, dòng chính "Chuỗi <n> ngày ghi chép liên tiếp" và dòng phụ "Hôm nay đã ghi chép" (hoặc "Ghi 1 khoản hôm nay để giữ chuỗi" nếu tính tới hôm qua).
 4. **`PendingRecurringCard`** (US09a – chỉ hiện khi có >= 1 kỳ định kỳ `PENDING`): nền `--color-warning-light`, chữ `--color-warning-text` "Có <n> khoản định kỳ cần xác nhận" + nút phụ "Xem" -> mở `ConfirmRecurringSheet`.
+5. **`BackupReminderCard`** (US27 – chỉ hiện khi `evaluateBackupReminder` trả `visible: true`): nền `--color-bg-card`, viền `--color-border`, icon `lock` màu `--color-primary`, tiêu đề `"Sao lưu dữ liệu định kỳ"`, dòng phụ giải thích lý do (`"Bạn chưa từng sao lưu dữ liệu trên máy này."` / `"Đã <n> ngày kể từ lần sao lưu gần nhất."` / `"Bạn có <n> giao dịch mới chưa sao lưu."`), nút `"Sao lưu ngay"` -> `/backup` và `"Để sau"` -> hoãn nhắc 7 ngày (`backupReminderSnoozedUntil`).
 5. **Mục "Chi tiêu hôm nay"** – tiêu đề mục (16px/600) + tổng bên phải "−47.000đ" (`--color-danger-text`; nếu hôm nay chỉ có khoản thu thì hiện `0đ` màu `--color-text-secondary`, US07 AC5); danh sách `TransactionItem`, mới nhất trên cùng (hỗ trợ hiển thị danh mục tự tạo 2 cấp kể cả đã ẩn – US23, và nhãn "Nhiều danh mục" khi chia nhỏ – US22b).
 6. **Liên kết** "Xem các ngày trước" (chữ `--color-primary`, vùng bấm >= 48px) -> `HistoryScreen` (US08).
 7. **Thanh điều hướng dưới & nút nổi** – 3 tab `Trang chủ` · `Ngân sách` · `Báo cáo`; nút nổi `Fab` "+ Ghi khoản chi" màu `--color-primary` nằm giữa phía trên thanh điều hướng -> `AddExpenseScreen`; `Snackbar` đặt cao hơn nút nổi để không che khuất.
@@ -71,11 +72,12 @@
 | `NO_BUDGET` & `NewMonth` | "Đặt ngân sách để biết hôm nay được tiêu bao nhiêu" · "Tháng trước bạn đặt <số tiền>" · nút "Đặt ngân sách tháng" |
 | `StreakCard` (US16) | "Chuỗi <n> ngày ghi chép liên tiếp" · "Hôm nay đã ghi chép" · "Ghi 1 khoản hôm nay để giữ chuỗi" |
 | `PendingRecurringCard` (US09a) | "Có <n> khoản định kỳ cần xác nhận" · nút "Xem" |
+| `BackupReminderCard` (US27) | "Sao lưu dữ liệu định kỳ" · "Sao lưu ngay" · "Để sau" |
 | Tiêu đề danh sách | "Chi tiêu hôm nay" |
 | Liên kết lịch sử | "Xem các ngày trước" |
 | Nút nổi | "+ Ghi khoản chi" |
 | Tab | "Trang chủ" · "Ngân sách" · "Báo cáo" |
-| `Snackbar` phản hồi | "Đã lưu" · "Đã cập nhật ngân sách" · "Đã lưu thay đổi" · "Đã xoá khoản <số tiền>" + "Hoàn tác" · "Không hoàn tác được. Thử lại." · "Muốn được nhắc ghi chép mỗi tối?" + "Bật" |
+| `Snackbar` phản hồi | "Đã lưu" · "Đã cập nhật ngân sách" · "Đã lưu thay đổi" · "Đã xoá khoản <số tiền>" + "Hoàn tác" · "Không hoàn tác được. Thử lại." · "Muốn được nhắc ghi chép mỗi tối?" + "Bật" · "Đã khôi phục <n> bản ghi" |
 
 Tên thứ: "Thứ Hai" … "Thứ Bảy", "Chủ Nhật".
 

@@ -181,6 +181,7 @@ const resetSettings = [{
   budget_mode: 'DAILY_ALLOWANCE',
   theme_mode: 'SYSTEM',
   default_wallet_id: 'wallet_default',
+  backup_reminder_snoozed_until: null,
 }];
 
 let dom;
