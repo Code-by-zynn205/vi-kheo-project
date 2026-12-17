@@ -1,6 +1,6 @@
 # ADR-03: Phát hành bản dùng thử cho sinh viên bằng cách nào?
 
-> **Giai đoạn:** 4 – Vibe Code (chuẩn bị) · **Skill:** tech-decision (mục 4.1) · **Trạng thái:** Đề xuất · **Phụ trách:** Lê Thị Phát, Nguyễn Đức Minh Nghĩa · **Cập nhật:** 26/11/2026
+> **Giai đoạn:** 4 – Vibe Code (chuẩn bị) · **Skill:** tech-decision (mục 4.1) · **Trạng thái:** Đã chấp nhận (đã cấu hình `eas.json` & `app.json` ở PR #11; còn chạy `eas build` bản cuối & thử cài đè) · **Phụ trách:** Lê Thị Phát, Nguyễn Đức Minh Nghĩa · **Cập nhật:** 17/12/2026
 
 | Mục | Giá trị |
 | :--- | :--- |

@@ -1,6 +1,6 @@
 # PRD – US13a: Quản lý đa ví (Tiền mặt, Ngân hàng, Ví điện tử) & số dư
 
-> **Giai đoạn:** 3 – Product Requirements · **Skill:** product-requirements (mục 4.3) · **Trạng thái:** Chờ duyệt (xác nhận nhu cầu tách tiền mặt/QR qua phỏng vấn trước Sprint 8b) · **Phụ trách:** Coordinator & PR Lead, PA · **Duyệt:** Dương Văn Hoan (PO) · **Cập nhật:** 01/12/2026
+> **Giai đoạn:** 3 – Product Requirements · **Skill:** product-requirements (mục 4.3) · **Trạng thái:** Đã duyệt (đã triển khai & đối chiếu PR #32) · **Phụ trách:** Coordinator & PR Lead, PA · **Duyệt:** Dương Văn Hoan (PO) · **Cập nhật:** 17/12/2026
 
 | Mục | Giá trị |
 | :--- | :--- |

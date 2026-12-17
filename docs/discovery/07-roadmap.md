@@ -1,16 +1,17 @@
 # 07. Lộ trình & Definition of Done
 
-> **Giai đoạn:** GĐ1 – Discovery (Sprint 0), cập nhật mỗi Sprint · **Skill:** product-discovery (mục 4) · **Trạng thái:** Xong · **Phụ trách:** Trần Ninh Nhật Tân (SM), Dương Văn Hoan (PO) · **Cập nhật:** 14/11/2026
+> **Giai đoạn:** GĐ1 – Discovery (Sprint 0), cập nhật mỗi Sprint · **Skill:** product-discovery (mục 4) · **Trạng thái:** Đã cập nhật tới R2 (PR #32) – chờ hoàn tất bằng chứng dùng thử A3/A4 · **Phụ trách:** Trần Ninh Nhật Tân (SM), Dương Văn Hoan (PO) · **Cập nhật:** 17/12/2026
 
 ## 1. Lộ trình
 
 | Giai đoạn | Sprint | Thời gian | Sprint Goal | User Story | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | GĐ1 – Discovery | **Sprint 0** | 07/11 – 14/11 | Chốt vấn đề, persona, Backlog, bộ Skill AI | — | Xong |
-| GĐ2 – Xây dựng MVP | **Sprint 1** | 15/11 – 23/11 | SV ghi được khoản chi trong < 5 giây, dữ liệu lưu trên máy | US01 | Đang làm |
-| | **Sprint 2** | 24/11 – 03/12 | SV biết hôm nay còn được tiêu bao nhiêu; có bản build cho SV dùng thử | US02, US03, US07 | Chưa làm |
-| | **Sprint 3** | 04/12 – 12/12 | SV xem được tiền đi đâu, được nhắc ghi chép; chạy buổi dùng thử 7 ngày | US04, US05, US06 | Chưa làm |
-| GĐ3 – Kiểm chứng & Demo | trong Sprint 3 | 04/12 – 13/12 | Dùng thử 7 ngày (04/12 – 10/12), đo A4, demo MVP, báo cáo tổng kết | — | Chưa làm |
+| GĐ2 – Xây dựng MVP | **Sprint 1** | 15/11 – 23/11 | Thiết kế Figma (161 khung), `data-analysis.md`, `design-system`; US01 chuyển đầu Sprint 2 | US01 *(chuyển)* | Xong (phần thiết kế & dữ liệu) |
+| | **Sprint 2** | 24/11 – 01/12 | SV ghi được khoản chi/thu, đặt ngân sách, thấy "Hôm nay còn được tiêu" & màn đo A4 | US01, US02, US03, US19, US07 | **Xong** (PR #7–#11) |
+| | **Sprint 3** | 01/12 – 04/12 | Nhắc 21:00, sửa/xoá hoàn tác 8s, báo cáo danh mục | US05, US06, US04 | **Xong** (PR #14–#16) |
+| | **Sprint 4–8b (Mở rộng R1.5 & R2)** | 04/12 – 05/12 | Khép kín R1 (`US20`, `US08`, `US21`) và hoàn thiện toàn bộ R2 offline (`US16`, `US10`, `US09a/b`, `US25`, `US11`, `US22a/b`, `US24`, `US23`, `US14`, `US26`, `US15`, `US12`, `US13a/b`) + sửa 9 lỗi UI trước demo | 19 US mở rộng + `UI-BUG-01..09` | **Xong** (PR #17–#32) |
+| GĐ3 – Kiểm chứng & Demo | **Hoàn tất & Demo** | Sau 05/12 | Chạy UAT / dùng thử 7 ngày (A3, A4), đóng gói APK bản cuối, tổng kết báo cáo & demo | — | **Đang làm** (còn bằng chứng dùng thử & APK cuối) |
 
 *Sprint 1 dài 9 ngày, Sprint 2 dài 10 ngày, Sprint 3 dài 9 ngày (không đúng 7 ngày) do bám theo lịch báo cáo với giảng viên. Nếu lịch giảng viên thay đổi, SM dời ngày cho khớp.*
 

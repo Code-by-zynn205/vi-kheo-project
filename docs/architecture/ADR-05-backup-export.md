@@ -1,6 +1,6 @@
 # ADR-05: Sao lưu và khôi phục dữ liệu offline trên Android làm bằng cách nào?
 
-> **Giai đoạn:** 4 – Vibe Code (chuẩn bị R2) · **Skill:** tech-decision (mục 4.1) · **Trạng thái:** Đề xuất · **Phụ trách:** Coordinator & PR Lead, Nguyễn Thị Bình Minh, Nguyễn Diên Tiến · **Cập nhật:** 01/12/2026
+> **Giai đoạn:** 4 – Vibe Code (chuẩn bị R2) · **Skill:** tech-decision (mục 4.1) · **Trạng thái:** Đã chấp nhận (đã triển khai ở US10 PR #21 & đồng bộ v12 ở PR #32) · **Phụ trách:** Coordinator & PR Lead, Nguyễn Thị Bình Minh, Nguyễn Diên Tiến · **Cập nhật:** 17/12/2026
 
 | Mục | Giá trị |
 | :--- | :--- |

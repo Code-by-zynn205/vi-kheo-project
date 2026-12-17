@@ -1,8 +1,8 @@
 # Đề xuất trả lời các câu hỏi đang chặn Backlog
 
-> **Giai đoạn:** 3 – Product Requirements · **Skill:** product-requirements (mục 4.2) · **Trạng thái:** Chờ duyệt – PO điền cột "Quyết định" · **Phụ trách:** PA, cặp dữ liệu · **Duyệt:** Dương Văn Hoan (PO); Q6 do kiến trúc sư · **Cập nhật:** 26/11/2026
+> **Giai đoạn:** 3 – Product Requirements · **Skill:** product-requirements (mục 4.2) · **Trạng thái:** Đã chốt R1 + R2 (Q1–Q20, trừ Q14 chặn R3) · **Phụ trách:** PA, cặp dữ liệu · **Duyệt:** Dương Văn Hoan (PO); Q6 do kiến trúc sư · **Cập nhật:** 17/12/2026
 
-File này gom các câu hỏi đang chặn US02, US05, US06, US07 (`docs/discovery/06-journey-features.md` mục 6), mỗi câu có phương án, đề xuất, lý do có nguồn và ảnh hưởng. **Đây là đề xuất, chưa phải quyết định.** PO ghi quyết định vào bảng mục 0; sau đó PA cập nhật AC và PRD.
+File này gom các câu hỏi đang chặn US02, US05, US06, US07 (`docs/discovery/06-journey-features.md` mục 6), mỗi câu có phương án, đề xuất, lý do có nguồn và ảnh hưởng. Bảng mục 0 đã đối chiếu các quyết định áp dụng thực tế qua PR #7–#32; chỉ còn **Q14** mở để chốt pháp lý trước R3.
 
 Mã câu hỏi theo `docs/requirements/data-analysis.md` mục 13; Q15, Q16 là câu mới phát sinh khi nghiên cứu.
 
@@ -10,15 +10,15 @@ Mã câu hỏi theo `docs/requirements/data-analysis.md` mục 13; Q15, Q16 là 
 
 | # | Câu hỏi | Đề xuất | Quyết định (PO) | Ngày |
 | :-: | :--- | :--- | :--- | :--- |
-| Q1 | Khoản thu cộng vào quỹ tháng nào? | Tháng theo ngày ghi | | |
-| Q2 | Tháng mới có gợi ý ngân sách tháng trước? | Có, phải bấm xác nhận | | |
-| Q3 | Giới hạn ngân sách tháng? | 1 – 99.999.999đ | | |
-| Q5 | Nhắc nhở mặc định bật hay tắt? | Tắt; mời bật sau lần lưu thứ 3 | | |
-| Q6 | Xoá là xoá hẳn hay xoá mềm? (kiến trúc sư) | Xoá mềm (`deletedAt`) | Xoá mềm – kiến trúc sư chốt trong ADR-02 | 26/11/2026 |
-| Q7 | Sửa giao dịch có đổi được ngày? | Không | | |
-| Q8 | Bỏ nhắc nếu hôm nay đã ghi? | Có | | |
-| Q15 | Xoá: hộp xác nhận hay nút Hoàn tác? | Hoàn tác 8 giây, bỏ hộp xác nhận | | |
-| Q16 | Nhắc 21:00 chính xác tới đâu? | Khoảng 21:00 – 22:00 | | |
+| Q1 | Khoản thu cộng vào quỹ tháng nào? | Tháng theo ngày ghi | Theo đề xuất A (áp dụng US07 – PR #11; mở rộng tháng sau ở US22a – PR #26) | 01/12/2026 |
+| Q2 | Tháng mới có gợi ý ngân sách tháng trước? | Có, phải bấm xác nhận | Theo đề xuất A (áp dụng US02 – PR #9) | 01/12/2026 |
+| Q3 | Giới hạn ngân sách tháng? | 1 – 99.999.999đ | Theo đề xuất: 1 – 99.999.999đ (áp dụng US02 – PR #9) | 01/12/2026 |
+| Q5 | Nhắc nhở mặc định bật hay tắt? | Tắt; mời bật sau lần lưu thứ 3 | Theo đề xuất (áp dụng US05 – PR #14) | 01/12/2026 |
+| Q6 | Xoá là xoá hẳn hay xoá mềm? (kiến trúc sư) | Xoá mềm (`deletedAt`) | Xoá mềm – kiến trúc sư chốt trong ADR-02 (PR #7, #15, #19) | 26/11/2026 |
+| Q7 | Sửa giao dịch có đổi được ngày? | Không | Theo đề xuất: không đổi ngày và loại (áp dụng US06 – PR #15) | 01/12/2026 |
+| Q8 | Bỏ nhắc nếu hôm nay đã ghi? | Có | Theo đề xuất: Có (áp dụng US05 – PR #14) | 01/12/2026 |
+| Q15 | Xoá: hộp xác nhận hay nút Hoàn tác? | Hoàn tác 8 giây, bỏ hộp xác nhận | Theo đề xuất A (áp dụng US06 – PR #15, đồng bộ toàn app ở PR #30) | 01/12/2026 |
+| Q16 | Nhắc 21:00 chính xác tới đâu? | Khoảng 21:00 – 22:00 | Theo đề xuất A (áp dụng US05 – PR #14; mở rộng đổi giờ ở US26 – PR #31) | 01/12/2026 |
 | Q17 | `OUT_OF_BUDGET` có hiện số tiền đã vượt không? (đặc tả hiện có: `0đ` + "Đã dùng hết ngân sách tháng") | Có: "Đã vượt ngân sách tháng <số tiền>" | Áp dụng ở US21 (chủ dự án duyệt đề xuất 01/12) | 01/12/2026 |
 | Q18 | Hạn mức = 0 mà đã chi: `WARNING` hay `OVER`? | `OVER` khi đã chi > 0; thêm TC17 | Áp dụng ở US21 (chủ dự án duyệt đề xuất 01/12) | 01/12/2026 |
 | Q19 | Thanh "đã dùng x%": làm tròn thế nào, mẫu số có cộng khoản thu không? | Làm tròn gần nhất (như báo cáo); mẫu số = ngân sách + tổng thu tháng | Đã áp dụng ở US03 (PR #10) | 01/12/2026 |

@@ -1,6 +1,6 @@
 # Thiết kế kỹ thuật – Ví Khéo
 
-> **Giai đoạn:** 4 – Vibe Code (chuẩn bị) · **Skill:** tech-decision (mục 4.3) · **Trạng thái:** Đang làm – chờ 1 người cặp giao diện + 1 người cặp dữ liệu duyệt; các ô `Cần kiểm chứng` chốt khi dựng khung (task đầu của plan US01) · **Phụ trách:** Lê Thị Phát, Nguyễn Đức Minh Nghĩa, Nguyễn Thị Bình Minh, Nguyễn Diên Tiến · **Cập nhật:** 26/11/2026
+> **Giai đoạn:** 4 – Vibe Code · **Skill:** tech-decision (mục 4.3) · **Trạng thái:** Đã cập nhật (đồng bộ hoàn chỉnh lớp R1 + R2, SQLite schema v12, PR #32) · **Phụ trách:** Lê Thị Phát, Nguyễn Đức Minh Nghĩa, Nguyễn Thị Bình Minh, Nguyễn Diên Tiến · **Cập nhật:** 17/12/2026
 
 File này là nơi duy nhất ghi công nghệ, cấu trúc thư mục và lệnh của dự án. `writing-plans` lấy mục 1 làm **Tech Stack**, mục 2 làm đường dẫn file, mục 4 làm lệnh kiểm tra.
 
@@ -15,7 +15,8 @@ File này là nơi duy nhất ghi công nghệ, cấu trúc thư mục và lện
 | Thông báo 21:00 (US05) | `expo-notifications` – thông báo cục bộ, lịch cuộn 7 ngày bằng trigger `DATE` | `expo-notifications` 58.1.10 (`~58.1.10`) | ADR-04 (Đề xuất) |
 | Sao lưu và khôi phục (US10) | Ghi file vào cache bằng `expo-file-system` (API `File`/`Paths`), mở bảng chia sẻ bằng `expo-sharing`, chọn file khôi phục bằng `expo-document-picker`, băm SHA-256 bằng `expo-crypto` (`digestStringAsync`) | `expo-file-system` 58.0.15 (`~58.0.15`), `expo-sharing` 58.0.24 (`~58.0.24`), `expo-document-picker` 58.0.5 (`~58.0.5`) – cài bằng `npx expo install` | ADR-05, SPEC US10 §3.1 |
 | Phát hành bản dùng thử | EAS Build, profile `preview`, file APK | — | ADR-03 (Đề xuất) |
-| Điều hướng giữa màn hình | Expo Router, thư mục `src/app` | `expo-router` 58.0.33 | Spec US01 phần A2 (26/11/2026) |
+| Điều hướng giữa màn hình | Expo Router, thư mục `src/app` (35 route file) | `expo-router` 58.0.33 | Spec US01 phần A2 (26/11/2026) |
+| Giao diện tối (Dark Mode, US26) | `expo-system-ui` + `ThemeContext` (`lightColors` / `darkColors` / `SYSTEM`) | `expo-system-ui` ~58.0.7, `userInterfaceStyle: "automatic"` trong `app.json` | PR #31 |
 
 Khi code: chạy thử trên **Expo Go** (Android) – `expo-sqlite` và thông báo cục bộ đều có sẵn trong Expo Go (ADR-01 n1, n4). Bản cho người dùng thử: APK theo ADR-03.
 
@@ -25,17 +26,17 @@ App nằm ở **gốc repo** (cạnh `docs/`, `scripts/`). Mã nguồn trong `sr
 
 ```
 src/
-├── app/            route Expo Router – mỗi file chỉ export màn hình từ src/screens (spec US01 phần A3)
-├── hooks/          nối màn hình với storage: useToday, useTodayTransactions …
+├── app/            35 file route Expo Router – ánh xạ màn hình và tab `(tabs)/`
+├── hooks/          11 module hook nối màn hình với storage/logic (useAppBootstrap, useToday, useWallets...)
 ├── types.ts        kiểu dữ liệu theo budget-logic 4.1, enum theo data-analysis.md mục 7
-├── theme/          token từ design-system mục 4.2 (colors.ts, typography.ts, spacing.ts)
-├── components/     component từ design-system mục 4.3 – <ComponentName>.tsx
-├── screens/        <ScreenName>.tsx – HomeScreen, AddExpenseScreen, BudgetScreen, ...
-├── logic/          hàm thuần của budget-logic (dailyAllowance.ts, reportByCategory.ts, ...)
-├── storage/        lớp lưu trữ SQLite: db.ts (mở DB), migrations.ts, transactions.ts, budgets.ts, settings.ts, backup.ts (US10)
-├── reminder/       hẹn / huỷ thông báo nhắc 21:00 (ADR-04) – gọi expo-notifications, không tính toán
-└── utils/          formatMoney ('35.000đ'), ngày tháng, backupFileAdapter.ts (US10: băm, chia sẻ, chọn file)
-__tests__/          <tên>-test.ts – unit test (preset jest-expo nhận đuôi -test.ts, n4)
+├── theme/          token sáng/tối từ design-system (colors.ts, typography.ts, spacing.ts, ThemeContext.tsx)
+├── components/     49 component dùng chung theo design-system (AmountInput, NumericKeypad, DonutChart, Icon...)
+├── screens/        34 màn hình <ScreenName>.tsx + useHomeBudgetMode.ts
+├── logic/          27 module hàm thuần (dailyAllowance.ts, reportByCategory.ts, wallets.ts, transfers.ts...)
+├── storage/        19 module lưu trữ SQLite (db.ts, migrations.ts v1->v12, transactions.ts, wallets.ts...)
+├── reminder/       hẹn / huỷ thông báo nhắc định kỳ & vay nợ (scheduler.ts, ADR-04)
+└── utils/          formatMoney.ts ('35.000đ'), date.ts, backupFileAdapter.ts
+__tests__/          86 file test (*-test.ts / *-test.jsx) + helpers/ (tổng 1.914 tests)
 ```
 
 Quy tắc phụ thuộc: `screens` → `components`, `logic`, `storage`, `utils` · `logic` không phụ thuộc gì ngoài `utils` · `storage` không gọi `screens`, `logic` · hàm trong `logic` nhận `today` làm tham số, không tự đọc giờ máy (`budget-logic` mục 6).
@@ -46,12 +47,20 @@ Kiểu dữ liệu theo `budget-logic` mục 4.1 và `docs/requirements/data-ana
 
 | Dữ liệu | Bảng | Cột và ràng buộc | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| E01 `Transaction` | `transactions` | `id TEXT PRIMARY KEY` · `type TEXT NOT NULL` · `amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999)` · `category_id TEXT` · `note TEXT CHECK (note IS NULL OR length(note) <= 100)` · `date TEXT NOT NULL` · `created_at TEXT NOT NULL` · `updated_at TEXT NOT NULL` · `deleted_at TEXT` | Chỉ mục `idx_transactions_date ON transactions(date)`. Mọi truy vấn đọc có `deleted_at IS NULL` (BR-91). `PRIMARY KEY` chặn tạo trùng (EC-11) |
-| E02 `MonthlyBudget` | `monthly_budgets` | `month TEXT PRIMARY KEY` · `amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999)` · `source TEXT NOT NULL` · `created_at TEXT NOT NULL` · `updated_at TEXT NOT NULL` | Mỗi tháng tối đa 1 bản ghi (BR-20) – đặt lại là cập nhật dòng cũ |
-| E03 `Category` | Không có bảng ở R1 | — | 6 danh mục cố định là hằng số trong `src/logic/categories.ts` (`data-analysis.md` mục 4, E03); bảng khi có R2 |
-| E04 `Settings` | `settings` | Một dòng `id = 1`: `reminder_enabled INTEGER` · `reminder_time TEXT` · `week_starts_on TEXT` · `onboarding_done_at TEXT` · `reminder_invite_shown_at TEXT` (migration v2, US05) | Mặc định theo `data-analysis.md` E04 |
-| E05 `AppMeta` | `app_meta` + `PRAGMA user_version` | Một dòng `id = 1`: `install_id TEXT` · `first_open_date TEXT`; `schemaVersion` lưu bằng `PRAGMA user_version` | `first_open_date` dùng cho `TrialInfoScreen` (BR-126) |
-| E19 `BackupRecord` | `backup_records` | `id TEXT PRIMARY KEY` · `kind TEXT NOT NULL CHECK (kind IN ('EXPORT_JSON_FULL', 'EXPORT_CSV', 'IMPORT_JSON'))` · `created_at TEXT NOT NULL` · `schema_version INTEGER NOT NULL` · `record_count INTEGER NOT NULL` · `checksum TEXT` (migration v3, US10) | Chỉ lưu lịch sử trên máy, không lưu nội dung giao dịch. `checksum` là SHA-256 của phần `data` JSON, `NULL` với CSV. `deleteAllData()` xoá cả bảng này (BR-129). File JSON không chứa `install_id` (BR-128) |
+| E01 `Transaction` | `transactions` | `id TEXT PRIMARY KEY` · `type TEXT NOT NULL CHECK (type IN ('EXPENSE','INCOME','TRANSFER_OUT','TRANSFER_IN','ADJUSTMENT'))` · `amount INTEGER NOT NULL` (`1..99999999` cho thu/chi; `<= 999999999` cho chuyển/điều chỉnh) · `category_id` · `note` (`<= 100`) · `date` · `source` (`v4`) · `recurring_occurrence_id` (`v4`) · `exclude_from_report` (`v7`) · `budget_month` (`v7`) · `has_splits` (`v7`) · `wallet_id` (`v12`, mặc định `'wallet_default'`) · `transfer_peer_id` (`v12`) · `signed_delta` (`v12`) · `created_at` · `updated_at` · `deleted_at` | Chỉ mục ngày, `budget_month`, `recurring_occurrence_id`, `wallet_id`, `transfer_peer_id`. Mọi truy vấn đọc lọc `deleted_at IS NULL` (BR-91) |
+| E02 `MonthlyBudget` | `monthly_budgets` | `month TEXT PRIMARY KEY` · `amount INTEGER NOT NULL CHECK (amount BETWEEN 1 AND 99999999)` · `source TEXT NOT NULL` · `reserve_fixed_costs INTEGER NOT NULL DEFAULT 0` (`v4`) · `created_at` · `updated_at` | Mỗi tháng tối đa 1 bản ghi (BR-20); `reserve_fixed_costs` phục vụ US09b |
+| E03 `Category` | `categories` (`v9`), `category_merges` (`v9`) | `categories`: `id`, `kind` (`EXPENSE`/`INCOME`), `name`, `normalized_name`, `icon_key`, `color_key`, `parent_id` (tối đa 2 cấp), `sort_order`, `is_system`, `hidden` · `category_merges`: hỗ trợ hoàn tác gộp trong 24h | Khởi tạo từ hằng số ở v1–v8; từ v9 seed 6 danh mục chi hệ thống + `'thu_nhap'` |
+| E04 `Settings` | `settings` | Một dòng `id = 1`: `reminder_enabled` · `reminder_time` · `week_starts_on` · `onboarding_done_at` · `reminder_invite_shown_at` (`v2`) · `budget_mode` (`v11`: `DAILY_ALLOWANCE`/`MONTHLY_ONLY`) · `theme_mode` (`v11`: `SYSTEM`/`LIGHT`/`DARK`) · `default_wallet_id` (`v12`, mặc định `'wallet_default'`) | Mặc định theo `data-analysis.md` E04 |
+| E05 `AppMeta` | `app_meta` + `PRAGMA user_version` | Một dòng `id = 1`: `install_id TEXT` · `first_open_date TEXT`; `CURRENT_SCHEMA_VERSION = 12` | `first_open_date` dùng cho `TrialInfoScreen` (BR-126) |
+| E19 `BackupRecord` | `backup_records` (`v3`) | `id TEXT PRIMARY KEY` · `kind` (`EXPORT_JSON_FULL`/`EXPORT_CSV`/`IMPORT_JSON`) · `created_at` · `schema_version` · `record_count` · `checksum` (SHA-256) | File JSON không chứa `install_id` (BR-128); `deleteAllData()` xoá sạch cả bảng |
+| E10–E11 `Recurring` | `recurring_rules`, `recurring_occurrences` (`v4`) | Quy tắc định kỳ (`DAILY`/`WEEKLY`/`BIWEEKLY`/`MONTHLY`/`YEARLY`, `CONFIRM`/`AUTO`, `is_fixed_cost`) và bảng phát sinh (`PENDING`/`POSTED`/`SKIPPED`, `UNIQUE(rule_id, due_date)`) | Triển khai ở US09a/US09b (PR #23) |
+| E08 `Tag` | `tags`, `transaction_tags` (`v5`) | `tags`: `id`, `name` (`<= 20`), `normalized_name UNIQUE`, `color` · `transaction_tags`: `PRIMARY KEY (transaction_id, tag_id)` | Tối đa 5 nhãn/giao dịch (US24, PR #22) |
+| E12–E13 `Goal` | `savings_goals`, `goal_contributions` (`v6`) | Mục tiêu (`target_amount`, `target_date`, `reserve_monthly`, `status`) và lịch sử góp/rút (`DEPOSIT`/`WITHDRAW`) | Triển khai ở US11 (PR #24) |
+| E07 `Split` | `transaction_splits` (`v7`) | `id`, `transaction_id`, `category_id`, `amount`, `note` | Chia một giao dịch vào nhiều danh mục (US22b, PR #26) |
+| E16–E18 `SplitGroup` | `split_groups`, `split_members`, `split_expenses`, `split_shares`, `settlements` (`v8`) | Nhóm chia tiền (`EQUAL`/`EXACT`/`PERCENT`), phần từng người và thanh toán tối giản lượt chuyển | Triển khai ở US15 (PR #25) |
+| E09 `CategoryBudget` | `category_budgets` (`v9`) | `month`, `category_id`, `amount` (`1000..99999999`), `rollover_policy` (`NONE`/`CARRY_LEFTOVER`), `alert_at_percent` (`50..100`) | Hạn mức chi theo danh mục (US14, PR #28) |
+| E14–E15 `Debt` | `debts`, `debt_payments` (`v10`) | Chiều nợ (`I_OWE`/`OWED_TO_ME`), trạng thái (`OPEN`/`PARTIALLY_PAID`/`SETTLED`/`FORGIVEN`), trả từng phần | Vay mượn bạn bè (US12, PR #27) |
+| E06 `Wallet` | `wallets` (`v12`) | `id`, `name` (`<= 30`), `normalized_name UNIQUE`, `type` (`CASH`/`BANK`/`EWALLET`/`SAVINGS`/`OTHER`), `opening_balance`, `include_in_budget`, `status` | Seed mặc định `'wallet_default'` ("Ví chính"); số dư tính từ giao dịch + `ADJUSTMENT` (US13a/b, PR #32) |
 
 Ghi nhiều bản ghi (xoá toàn bộ dữ liệu BR-129, khởi tạo DB lần đầu, khôi phục file sao lưu US10) chạy trong `withTransactionAsync` để không có bản ghi dở (EC-13, ADR-02).
 
@@ -120,6 +129,8 @@ Chạy từ thư mục gốc repo, trên Windows (PowerShell hoặc Git Bash).
 | 01/12/2026 | Ghi `expo-notifications` 58.1.10 (mục 1, 6); thêm cột `reminder_invite_shown_at` (migration v2, `PRAGMA user_version = 2`) | ADR-04 | BE & Ops Builder (AI) |
 | 01/12/2026 | Cài `react-native-svg` 15.16.0 (mục 1, 6) cho `DonutChart` US04; thêm hàm thuần `weekRange`, `monthRange`, `formatDateRange` (`src/utils/date.ts`) và `reportByCategory` (`src/logic/`) | Spec US04 | BE & Ops Builder (AI) |
 | 01/12/2026 | Cài `expo-file-system` 58.0.15, `expo-sharing` 58.0.24, `expo-document-picker` 58.0.5 (mục 1, 4, 6); thêm bảng `backup_records` (E19, migration v3, `PRAGMA user_version = 3`, `CURRENT_SCHEMA_VERSION = 3`); thêm `src/logic/backup.ts`, `src/storage/backup.ts`, `src/utils/backupFileAdapter.ts` | ADR-05, SPEC US10 | BE & Ops Builder (AI) |
+| 02/12 – 05/12/2026 | Mở rộng trọn vẹn lớp R2 (`migrations.ts` v4 -> v12): `recurring_*` (`v4`), `tags` (`v5`), `savings_goals` (`v6`), `transaction_splits` (`v7`), `split_*` (`v8`), `categories`/`category_budgets` (`v9`), `debts` (`v10`), `budget_mode`/`theme_mode` + `expo-system-ui` (`v11`), `wallets` + rebuild `transactions` (`v12`) | ADR-01..05 | BE, FE, QA & Coordinator (PR #17–#32) |
+| 17/12/2026 | Đồng bộ bảng kiến trúc & từ điển schema v1–v12 theo trạng thái code thực tế trên `main` sau PR #32 | — | Coordinator |
 
 ## Nguồn (đọc ngày 26/11/2026)
 

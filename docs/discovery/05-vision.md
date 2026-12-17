@@ -1,6 +1,6 @@
 # 05. Product Vision Board & Giả định cần Kiểm chứng
 
-> **Giai đoạn:** GĐ1 – Discovery (Sprint 0) · **Skill:** product-discovery (mục 4) · **Trạng thái:** Xong · **Phụ trách:** Dương Văn Hoan (PO) · **Cập nhật:** 14/11/2026
+> **Giai đoạn:** GĐ1 – Discovery (Sprint 0) · **Skill:** product-discovery (mục 4) · **Trạng thái:** Xong (còn kết quả A3, A4 chờ cập nhật) · **Phụ trách:** Dương Văn Hoan (PO) · **Cập nhật:** 17/12/2026
 
 ## 1. Product Vision Board (khung Roman Pichler)
 
@@ -11,6 +11,18 @@
 | Sinh viên 18–22 tuổi, sống xa nhà, nhận tiền gia đình hoặc làm thêm theo tháng | **N-a.** Biết tiền đi đâu · **N-b.** Không hết tiền trước cuối tháng · **N-c.** Ghi chép nhanh, không phiền | App di động tối giản: ghi nhanh · ngân sách tháng · "Hôm nay còn được tiêu" · báo cáo theo danh mục | MVP chạy được sau 3 Sprint (trước 13/12/2026) · **20 SV dùng thử** (tối thiểu 5) · **≥ 50%** vẫn ghi chép vào ngày thứ 7 |
 
 *Con số 20 SV và 50% là mục tiêu nhóm tự đặt, có thể điều chỉnh theo góp ý của giảng viên.*
+
+### 1a. Ánh xạ sang Product Opportunity Canvas (bám sát đầu mục Tuần 1)
+
+| Thành phần Opportunity Canvas | Nội dung tóm tắt của Ví Khéo | Nguồn chi tiết trong repo |
+| :--- | :--- | :--- |
+| **1. Problem / Pain** | SV 18–22 tuổi không nhớ tiền đi đâu (76% không ghi chép), ngại nhập liệu rườm rà (58% bỏ app) và hết tiền trước cuối tháng (68% từng hụt tiền) | [02-problem.md](02-problem.md) |
+| **2. Target Users** | Persona chính: Hoàng Minh (20t, ở trọ, thu ~3,7tr/tháng); Persona phụ: Thảo Vy (18t, KTX, 2,5tr/tháng) | [03-personas.md](03-personas.md) |
+| **3. Value Proposition** | Ghi một khoản chi <= 3 thao tác (< 5 giây) + 1 con số "Hôm nay còn được tiêu" + 6 danh mục SV + 100% offline, không quảng cáo, không đăng nhập | [04-market.md](04-market.md) mục 2 |
+| **4. Solution & MVP Scope** | R1 MVP: Ghi chi/thu nhanh, ngân sách tháng, hạn mức ngày 5 trạng thái màu, báo cáo Donut, nhắc 21:00, sửa/xoá hoàn tác 8s, lịch sử & riêng tư (mở rộng R2 khi lõi ổn định) | [06-journey-features.md](06-journey-features.md) |
+| **5. Market & Alternatives** | Money Lover (5Tr+ tải), Sổ Thu Chi MISA (1Tr+ tải), ghi tay/Excel — đối thủ mạnh tính năng nhưng rườm rà và có quảng cáo | [04-market.md](04-market.md) mục 1 |
+| **6. Adoption & Success Metrics** | 20 SV dùng thử Android (tối thiểu 5); >= 50% còn ghi ít nhất 1 khoản vào ngày thứ 7 (A4); >= 4/5 hiểu ngay số "Hôm nay còn được tiêu" trong 5 giây (A3) | Bảng mục tiêu trên & mục 3 |
+| **7. Key Risks & Assumptions** | Giả định A1–A4 và rủi ro lịch/kỹ thuật (chứng chỉ APK cài đè, mất dữ liệu khi gỡ app, độ trễ thông báo Android) | Mục 3 & [00-master-plan.md](../plans/00-master-plan.md) mục 6 |
 
 ## 2. Mô hình vận hành
 
