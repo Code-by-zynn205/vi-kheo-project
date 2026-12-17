@@ -25,7 +25,7 @@ import {
 } from '@/storage/categories';
 import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
 import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryColorKey, CategoryIconKey, CategoryId, CategoryKind } from '@/types';
 
@@ -419,6 +419,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radius.pill,
     borderWidth: 1,
+    ...elevation.sm,
   },
   pillIdle: { backgroundColor: colors.bgCard, borderColor: colors.border },
   pillSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary, borderWidth: 2 },
@@ -430,8 +431,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     height: CELL,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radius.control,
+    borderRadius: radius.button,
     borderWidth: 1,
+    ...elevation.sm,
   },
   cellIdle: { backgroundColor: colors.bgCard, borderColor: colors.border },
   cellSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary, borderWidth: 3 },

@@ -21,9 +21,9 @@ import { syncReminders } from '@/reminder/scheduler';
 import { updateSettings } from '@/storage/settings';
 import { restoreTransaction } from '@/storage/transactions';
 import { type ThemeColors } from '@/theme/colors';
-import { useThemedStyles } from '@/theme/ThemeContext';
+import { useThemeSurfaces, useThemedStyles } from '@/theme/ThemeContext';
 import { useHomeBudgetMode } from './useHomeBudgetMode';
-import { spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatDayHeader } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
@@ -49,6 +49,7 @@ const LIST_BOTTOM_PADDING = FAB_HEIGHT + spacing.lg * 2;
  */
 export function HomeScreen() {
   const styles = useThemedStyles(createStyles);
+  const surfaces = useThemeSurfaces();
   const router = useRouter();
   const { saved, budgetSaved, inviteReminder, edited, deletedId, deletedAmount, restoredCount } = useLocalSearchParams<{
     saved?: string;
@@ -262,7 +263,7 @@ export function HomeScreen() {
         </View>
         <Pressable
           onPress={() => router.push('/settings')}
-          style={styles.settingsButton}
+          style={({ pressed }) => [styles.settingsButton, { borderColor: surfaces.cardBorder }, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel="Cài đặt"
         >
@@ -373,10 +374,15 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   settingsButton: {
     width: spacing.touch,
     height: spacing.touch,
+    borderRadius: radius.pill,
+    backgroundColor: colors.bgCard,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.page - (spacing.touch - 24) / 2,
+    ...elevation.sm,
   },
+  pressed: { opacity: 0.9, transform: [{ scale: 0.94 }] },
   list: { flex: 1 },
   emptyWrap: { paddingHorizontal: spacing.page },
   cardSlot: { paddingTop: spacing.sm, paddingBottom: spacing.sm },

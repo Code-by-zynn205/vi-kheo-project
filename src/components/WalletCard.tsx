@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { type ThemeColors } from '@/theme/colors';
-import { useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { useThemeSurfaces, useThemedStyles } from '@/theme/ThemeContext';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Wallet } from '@/types';
 import { formatMoney } from '@/utils/formatMoney';
@@ -20,6 +20,7 @@ interface WalletCardProps {
 /** Thẻ ví (design-system 4.3): icon, tên, loại, nhãn "Mặc định" / "Ngoài ngân sách", số dư (âm thì cảnh báo). */
 export function WalletCard({ wallet, balance, isDefault = false, onPress }: WalletCardProps) {
   const styles = useThemedStyles(createStyles);
+  const surfaces = useThemeSurfaces();
   const negative = balance < 0;
   const badges = [...(isDefault ? ['Mặc định'] : []), ...(wallet.includeInBudget ? [] : ['Ngoài ngân sách'])];
   const label = [
@@ -31,7 +32,12 @@ export function WalletCard({ wallet, balance, isDefault = false, onPress }: Wall
   ].join(', ');
 
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={styles.card}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.card, { borderColor: surfaces.cardBorder }, pressed && styles.pressed]}
+    >
       <View style={styles.row}>
         <WalletIcon type={wallet.type} />
         <View style={styles.texts}>
@@ -64,7 +70,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: spacing.card,
     borderRadius: radius.card,
     backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    ...elevation.sm,
   },
+  pressed: { opacity: 0.94, transform: [{ scale: 0.985 }] },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   texts: { flex: 1 },
   name: { ...typography.sectionTitle, color: colors.textPrimary },

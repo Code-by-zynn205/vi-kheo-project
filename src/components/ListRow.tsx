@@ -19,7 +19,10 @@ export function ListRow({ label, onPress, tone = 'default', value }: ListRowProp
   const color = tone === 'danger' ? colors.dangerText : colors.textPrimary;
 
   return (
-    <Pressable onPress={onPress} style={styles.row} accessibilityRole="button"
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityValue={value !== undefined ? { text: value } : undefined}
     >
@@ -41,4 +44,5 @@ const styles = StyleSheet.create({
   },
   label: { ...typography.body, flex: 1 },
   value: { ...typography.bodyStrong },
+  pressed: { opacity: 0.72 },
 });

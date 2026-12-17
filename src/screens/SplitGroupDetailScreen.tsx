@@ -12,7 +12,7 @@ import { useToday } from '@/hooks/useToday';
 import { getSplitGroupDetail, setSplitGroupStatus, type SplitGroupDetail } from '@/storage/splitGroups';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemedStyles } from '@/theme/ThemeContext';
-import { radius, shadow, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatFullDate } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
@@ -213,7 +213,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingHorizontal: spacing.card,
     borderRadius: radius.card,
     backgroundColor: colors.bgCard,
-    ...shadow,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.sm,
   },
   empty: { ...typography.body, color: colors.textSecondary },
   activityRow: { paddingVertical: spacing.md, gap: spacing.xs },

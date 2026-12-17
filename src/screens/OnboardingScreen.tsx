@@ -17,8 +17,8 @@ import { ProgressDots } from '@/components/ProgressDots';
 import { Snackbar } from '@/components/Snackbar';
 import { updateSettings } from '@/storage/settings';
 import { type ThemeColors } from '@/theme/colors';
-import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { spacing } from '@/theme/spacing';
+import { useThemeColors, useThemeSurfaces, useThemedStyles } from '@/theme/ThemeContext';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
 const SAVE_ERROR_TEXT = 'Chưa lưu được. Thử lại.';
@@ -59,6 +59,7 @@ const LAST_PAGE = PAGES.length - 1;
 /** OnboardingScreen (US03): 3 trang giới thiệu; "Bỏ qua" ghi `onboardingDoneAt` rồi sang Home, "Bắt đầu" sang hỏi ngân sách. */
 export function OnboardingScreen() {
   const colors = useThemeColors();
+  const surfaces = useThemeSurfaces();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -142,7 +143,7 @@ export function OnboardingScreen() {
         onMomentumScrollEnd={onScrollEnd}
         renderItem={({ item }) => (
           <View style={[styles.page, { width }]}>
-            <View style={styles.illustration}>
+            <View style={[styles.illustration, { borderColor: surfaces.cardBorder }]}>
               <Icon name={item.icon} size={ICON_SIZE} color={colors.primary} />
             </View>
             <Text style={styles.title} accessibilityRole="header">
@@ -205,11 +206,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   illustration: {
     width: ILLUSTRATION_SIZE,
     height: ILLUSTRATION_SIZE,
-    borderRadius: ILLUSTRATION_SIZE / 2,
+    borderRadius: radius.logo,
     backgroundColor: colors.primaryLight,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.md,
+    ...elevation.md,
   },
   title: { ...typography.screenTitle, color: colors.textPrimary, textAlign: 'center' },
   description: { ...typography.body, color: colors.textSecondary, textAlign: 'center' },

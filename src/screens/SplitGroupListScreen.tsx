@@ -8,7 +8,7 @@ import { TopBar } from '@/components/TopBar';
 import { listSplitGroups, type SplitGroupSummary } from '@/storage/splitGroups';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemedStyles } from '@/theme/ThemeContext';
-import { radius, shadow, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatMoney } from '@/utils/formatMoney';
 
@@ -160,9 +160,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     padding: spacing.card,
     borderRadius: radius.card,
     backgroundColor: colors.bgCard,
-    ...shadow,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.sm,
   },
-  pressed: { opacity: 0.85 },
+  pressed: { opacity: 0.94, transform: [{ scale: 0.985 }] },
   cardTexts: { flex: 1, gap: spacing.xs },
   groupName: { ...typography.sectionTitle, color: colors.textPrimary },
   balance: { ...typography.body },

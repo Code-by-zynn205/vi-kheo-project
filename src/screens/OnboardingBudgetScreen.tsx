@@ -14,7 +14,7 @@ import { saveOnboardingBudget } from '@/storage/budgets';
 import { updateSettings } from '@/storage/settings';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatMonthYear, monthOf } from '@/utils/date';
 import { formatMoney } from '@/utils/formatMoney';
@@ -131,6 +131,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.primary,
     backgroundColor: colors.bgCard,
+    ...elevation.md,
   },
   amountLabel: { ...typography.caption, color: colors.textSecondary },
   preview: {
@@ -138,6 +139,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     gap: spacing.xs,
     borderRadius: radius.card,
     backgroundColor: colors.primaryLight,
+    ...elevation.sm,
   },
   previewLead: { ...typography.body, color: colors.textPrimary },
   previewAmount: { ...typography.screenTitle, color: colors.primary },

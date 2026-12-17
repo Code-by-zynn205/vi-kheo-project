@@ -5,13 +5,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { DonutChart } from '@/components/DonutChart';
 import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/Button';
-import { Icon } from '@/components/Icon';
+import { Icon, type IconName } from '@/components/Icon';
 import { ProgressBar } from '@/components/ProgressBar';
+import { ReportKpiBanner } from '@/components/ReportKpiBanner';
 import { SegmentedControl, type SegmentedOption } from '@/components/SegmentedControl';
+import { SpendingTrendChart } from '@/components/SpendingTrendChart';
 import { TopBar } from '@/components/TopBar';
 import { useToday } from '@/hooks/useToday';
 import { resolveCategoryMeta } from '@/logic/categories';
 import { type CategoryReport, reportByCategory, type SplitsByTransactionId } from '@/logic/reportByCategory';
+import { buildReportInsights, type ReportInsights } from '@/logic/reportInsights';
 import {
   type CashflowSummary,
   type ReportPeriod,
@@ -24,8 +27,9 @@ import { listCategories } from '@/storage/categories';
 import { listSplitsByTransactions } from '@/storage/splits';
 import { listTransactions } from '@/storage/transactions';
 import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
-import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { resolveCategoryTint } from '@/theme/surfaces';
+import { useThemeColors, useThemeSurfaces, useThemedStyles } from '@/theme/ThemeContext';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryId, Transaction } from '@/types';
 import { formatDateRange } from '@/utils/date';
@@ -61,17 +65,28 @@ async function readCategories(): Promise<Category[] | undefined> {
 
 // Kết quả luôn kèm bộ lọc, kỳ và ngày của lần đọc, để không bao giờ ghép số của kỳ cũ với tiêu đề của kỳ mới.
 type Loaded =
-  | { status: 'ok'; period: ReportPeriod; offset: number; today: string; report: CategoryReport; cashflow: CashflowSummary; categories: Category[] | undefined }
+  | {
+      status: 'ok';
+      period: ReportPeriod;
+      offset: number;
+      today: string;
+      report: CategoryReport;
+      cashflow: CashflowSummary;
+      insights: ReportInsights;
+      categories: Category[] | undefined;
+    }
   | { status: 'error'; period: ReportPeriod; offset: number; today: string };
 
-/** ReportScreen (US04 + US25): chi tiêu theo danh mục, chọn kỳ quá khứ, tóm tắt thu – chi, mở chi tiết danh mục. */
+/** ReportScreen (US04 + US25): KPI tổng quan, biểu đồ xu hướng Cột/Đường, Donut chạm chọn, thu – chi kỳ. */
 export function ReportScreen() {
   const colors = useThemeColors();
+  const surfaces = useThemeSurfaces();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const today = useToday();
   const [period, setPeriod] = useState<ReportPeriod>('month');
   const [offset, setOffset] = useState(0);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<CategoryId | null>(null);
   // Chưa đọc được (hoặc lỗi) thì coi như mở app hôm nay: chỉ xem được kỳ hiện tại.
   const [firstOpenDate, setFirstOpenDate] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -110,6 +125,7 @@ export function ReportScreen() {
       .then(async (transactions): Promise<Loaded> => {
         const splitsByTxId = await readSplits(transactions);
         const categories = await readCategories();
+        const cashflow = computeCashflowSummary(transactions, loadRange, prevRange);
         return {
           status: 'ok',
           period,
@@ -117,7 +133,8 @@ export function ReportScreen() {
           today,
           report: reportByCategory(transactions, loadRange, splitsByTxId, categories),
           categories,
-          cashflow: computeCashflowSummary(transactions, loadRange, prevRange),
+          cashflow,
+          insights: buildReportInsights(transactions, loadRange, period, today, cashflow),
         };
       })
       .catch((): Loaded => ({ status: 'error', period, offset: windowOffset, today }))
@@ -145,16 +162,24 @@ export function ReportScreen() {
   const periodWord = period === 'week' ? 'tuần' : 'tháng';
 
   // Kẹp biên ngay trong updater để hai lần bấm liên tiếp không vượt biên.
-  const goPrev = () => setOffset((prev) => stepReportPeriod(period, prev, -1, today, minDate).offset);
-  const goNext = () => setOffset((prev) => stepReportPeriod(period, prev, 1, today, minDate).offset);
+  const goPrev = () => {
+    setSelectedCategoryId(null);
+    setOffset((prev) => stepReportPeriod(period, prev, -1, today, minDate).offset);
+  };
+  const goNext = () => {
+    setSelectedCategoryId(null);
+    setOffset((prev) => stepReportPeriod(period, prev, 1, today, minDate).offset);
+  };
   const changePeriod = (next: ReportPeriod) => {
+    setSelectedCategoryId(null);
     setPeriod(next);
     setOffset(0);
   };
 
   const reportCategories = current !== null && current.status === 'ok' ? current.categories : undefined;
-  const nameOf = (id: CategoryId) => resolveCategoryMeta(id, reportCategories).name;
-  const colorOf = (id: CategoryId) => resolveCategoryColor(resolveCategoryMeta(id, reportCategories).colorKey, colors);
+  const metaOf = (id: CategoryId) => resolveCategoryMeta(id, reportCategories);
+  const nameOf = (id: CategoryId) => metaOf(id).name;
+  const colorOf = (id: CategoryId) => resolveCategoryColor(metaOf(id).colorKey, colors);
 
   const comparison = current !== null && current.status === 'ok' ? formatExpenseComparison(current.cashflow) : null;
 
@@ -203,46 +228,84 @@ export function ReportScreen() {
           />
         ) : (
           <>
-            <View style={styles.card}>
+            <ReportKpiBanner
+              totalExpense={current.report.total}
+              period={period}
+              insights={current.insights}
+              cashflow={current.cashflow}
+            />
+
+            <SpendingTrendChart insights={current.insights} period={period} />
+
+            <View style={[styles.card, { borderColor: surfaces.cardBorder }]}>
               <View style={styles.chart}>
-                <DonutChart rows={current.report.rows} total={current.report.total} colorOf={colorOf} />
+                <DonutChart
+                  rows={current.report.rows}
+                  total={current.report.total}
+                  colorOf={colorOf}
+                  selectedCategoryId={selectedCategoryId}
+                  selectedCategoryName={selectedCategoryId ? nameOf(selectedCategoryId) : undefined}
+                  onSelectCategory={(id) =>
+                    setSelectedCategoryId((cur) => (cur === id ? null : id))
+                  }
+                />
               </View>
               <Text style={styles.topLine}>
                 {`${nameOf(current.report.rows[0].categoryId)} là danh mục chi nhiều nhất (${current.report.rows[0].percent}%)`}
               </Text>
-              {current.report.rows.map((row) => (
+              {selectedCategoryId !== null ? (
                 <Pressable
-                  key={row.categoryId}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/report-category',
-                      params: { categoryId: row.categoryId, from: rangeFrom, to: rangeTo },
-                    })
-                  }
+                  onPress={() => setSelectedCategoryId(null)}
                   accessibilityRole="button"
-                  accessibilityLabel={nameOf(row.categoryId)}
-                  style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+                  accessibilityLabel="Bỏ chọn danh mục"
+                  style={styles.resetCatBtn}
                 >
-                  <View style={styles.rowMain}>
-                    <View style={styles.rowTop}>
-                      <View style={styles.rowName}>
-                        <View style={[styles.dot, { backgroundColor: colorOf(row.categoryId) }]} />
-                        <Text style={styles.name} numberOfLines={1}>
-                          {nameOf(row.categoryId)}
-                        </Text>
-                      </View>
-                      <Text style={styles.percent}>{`${row.percent}%`}</Text>
-                      <Text style={styles.amount}>{formatMoney(row.amount)}</Text>
-                    </View>
-                    <ProgressBar percent={row.percent} color={colorOf(row.categoryId)} />
-                  </View>
-                  <Icon name="chevronRight" size={16} color={colors.textSecondary} />
+                  <Text style={styles.resetCatText}>Xem tất cả danh mục</Text>
                 </Pressable>
-              ))}
+              ) : null}
+              {current.report.rows.map((row) => {
+                const meta = metaOf(row.categoryId);
+                const isSelected = selectedCategoryId === row.categoryId;
+                return (
+                  <Pressable
+                    key={row.categoryId}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/report-category',
+                        params: { categoryId: row.categoryId, from: rangeFrom, to: rangeTo },
+                      })
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={meta.name}
+                    style={({ pressed }) => [
+                      styles.row,
+                      isSelected && styles.rowSelected,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <View style={styles.rowMain}>
+                      <View style={styles.rowTop}>
+                        <View style={styles.rowName}>
+                          <View style={[styles.catBadge, { backgroundColor: resolveCategoryTint(meta.colorKey, surfaces) }]}>
+                            <Icon name={meta.iconKey as IconName} size={18} color={colorOf(row.categoryId)} />
+                          </View>
+                          <Text style={styles.name} numberOfLines={1}>
+                            {meta.name}
+                          </Text>
+                        </View>
+                        <Text style={styles.percent}>{`${row.percent}%`}</Text>
+                        <Text style={styles.amount}>{formatMoney(row.amount)}</Text>
+                      </View>
+                      <ProgressBar percent={row.percent} color={colorOf(row.categoryId)} />
+                    </View>
+                    <Icon name="chevronRight" size={16} color={colors.textSecondary} />
+                  </Pressable>
+                );
+              })}
             </View>
 
             {period === 'month' ? (
-              <View style={styles.card}>
+              <View style={[styles.card, { borderColor: surfaces.cardBorder }]}>
                 <Text style={styles.cardTitle}>Thu – Chi kỳ này</Text>
                 <View style={styles.cashflow}>
                   <View style={styles.cashCol}>
@@ -286,6 +349,7 @@ export function ReportScreen() {
                     </Text>
                   </View>
                 </View>
+                <CashflowVisualBars cashflow={current.cashflow} />
                 {comparison !== null ? <Text style={styles.comparison}>{comparison}</Text> : null}
               </View>
             ) : null}
@@ -299,7 +363,36 @@ export function ReportScreen() {
   );
 }
 
-const DOT_SIZE = 12;
+function CashflowVisualBars({ cashflow }: { cashflow: CashflowSummary }) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
+  const maxRef = Math.max(cashflow.totalIncome, cashflow.totalExpense, cashflow.prevMonthExpense, 1);
+  const items = [
+    { key: 'income', label: 'Thu', amount: cashflow.totalIncome, color: colors.success },
+    { key: 'expense', label: 'Chi kỳ này', amount: cashflow.totalExpense, color: colors.danger },
+    ...(cashflow.prevMonthExpense > 0
+      ? [{ key: 'prev', label: 'Chi kỳ trước', amount: cashflow.prevMonthExpense, color: colors.textSecondary }]
+      : []),
+  ];
+
+  return (
+    <View style={styles.barList}>
+      {items.map((item) => {
+        const widthPct = item.amount > 0 ? Math.max(6, Math.round((item.amount * 100) / maxRef)) : 0;
+        return (
+          <View key={item.key} style={styles.barRow}>
+            <Text style={styles.barLabel} numberOfLines={1}>
+              {item.label}
+            </Text>
+            <View style={styles.barTrack}>
+              <View style={[styles.barFill, { width: `${widthPct}%`, backgroundColor: item.color }]} />
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgPage },
@@ -317,16 +410,40 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.bgCard,
     borderWidth: 1,
     borderColor: colors.border,
+    ...elevation.sm,
   },
   chart: { alignItems: 'center', paddingVertical: spacing.sm },
   topLine: { ...typography.body, color: colors.textPrimary, textAlign: 'center' },
-  row: { minHeight: spacing.touch, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  resetCatBtn: {
+    alignSelf: 'center',
+    minHeight: spacing.touch,
+    paddingHorizontal: spacing.md,
+    justifyContent: 'center',
+  },
+  resetCatText: { ...typography.captionStrong, color: colors.primary },
+  row: {
+    minHeight: spacing.touch,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderRadius: radius.button,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xs,
+  },
+  rowSelected: { backgroundColor: colors.primaryLight },
   rowMain: { flex: 1, minWidth: 0, gap: spacing.sm },
   pressed: { opacity: 0.7 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rowName: { flex: 1, minWidth: 0, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  dot: { width: DOT_SIZE, height: DOT_SIZE, borderRadius: radius.pill },
-  name: { ...typography.body, color: colors.textPrimary, flex: 1, minWidth: 0, flexShrink: 1 },
+  catBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.badge,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  name: { ...typography.bodyStrong, color: colors.textPrimary, flex: 1, minWidth: 0, flexShrink: 1 },
   percent: { ...typography.caption, color: colors.textSecondary, flexShrink: 0 },
   amount: { ...typography.sectionTitle, color: colors.textPrimary, flexShrink: 0 },
   cardTitle: { ...typography.sectionTitle, color: colors.textPrimary },
@@ -334,5 +451,16 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   cashCol: { flex: 1, minWidth: 0, gap: spacing.xs },
   cashLabel: { ...typography.caption, color: colors.textSecondary },
   cashValue: { ...typography.sectionTitle },
+  barList: { gap: spacing.sm },
+  barRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  barLabel: { ...typography.caption, color: colors.textSecondary, width: 76 },
+  barTrack: {
+    flex: 1,
+    height: 8,
+    borderRadius: radius.pill,
+    backgroundColor: colors.border,
+    overflow: 'hidden',
+  },
+  barFill: { height: 8, borderRadius: radius.pill },
   comparison: { ...typography.body, color: colors.textSecondary },
 });

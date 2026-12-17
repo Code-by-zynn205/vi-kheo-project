@@ -20,7 +20,7 @@ import { exportSnapshot, getLastBackupRecord, importSnapshotAtomic, recordBackup
 import { CURRENT_SCHEMA_VERSION } from '@/storage/migrations';
 import { type ThemeColors } from '@/theme/colors';
 import { useTheme, useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, shadow, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { BackupRecord } from '@/types';
 import { computeSha256, pickBackupJsonFile, shareBackupFile } from '@/utils/backupFileAdapter';
@@ -288,7 +288,9 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderRadius: radius.card,
     padding: spacing.card,
     gap: spacing.md,
-    ...shadow,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.sm,
   },
   status: { ...typography.body, color: colors.textPrimary },
   body: { ...typography.body, color: colors.textSecondary },

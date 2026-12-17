@@ -148,6 +148,30 @@ Font: `'Inter', 'Roboto', sans-serif` (đủ dấu tiếng Việt; trên Android
 
 **Định dạng tiền:** `35.000đ`. Khoản chi `−35.000đ` màu `--color-danger-text`; khoản thu `+35.000đ` màu `--color-success-text`.
 
+### 4.2b Bề mặt nâng cao (Gradient, Độ nổi, Nền pha màu – Modern Fintech)
+
+Mở rộng từ mục 4.2 cho các bề mặt nổi, thẻ Hero và nút bấm chính (`src/theme/surfaces.ts`, `src/theme/spacing.ts`, `src/theme/typography.ts`):
+
+1. **Chữ số thẳng cột:** Mọi token chữ số (`hero`, `screenTitle`, `sectionTitle`, `body`, `bodyStrong`, `caption`, `captionStrong`) dùng `fontVariant: ['tabular-nums']` để số tiền không giật ngang khi nhập hay cập nhật.
+2. **Bo góc mở rộng (`radius`):** `hero: 22`, `button: 14`, `badge: 12`, `tabBar: 22` (giữ nguyên `control: 12`, `card: 16`, `logo: 28`, `pill: 999`).
+3. **Thang độ nổi (`elevation`):**
+   - `sm` (thẻ danh sách, chip, phím số, SegmentedControl): `shadowColor: #0F172A`, `height: 2`, `opacity: 0.06`, `radius: 6`, `elevation: 2`.
+   - `md` (TabBar, thẻ tổng quan ví/mục tiêu, icon trang chào mừng): `shadowColor: #0F172A`, `height: 6`, `opacity: 0.10`, `radius: 14`, `elevation: 5`.
+   - `lg` (Snackbar, logo Splash, hộp nổi): `shadowColor: #0F172A`, `height: 12`, `opacity: 0.16`, `radius: 24`, `elevation: 9`.
+   - `glow(color)` (Hero Card, nút `primary`/`danger`, `Fab`): `shadowColor: color`, `height: 8`, `opacity: 0.34`, `radius: 16`, `elevation: 8`.
+4. **Dải màu Gradient (`surfaces.ts`) – mọi stop đều đạt WCAG AA >= 4.5:1 với chữ đặt trên nó:**
+
+| Token | Light Mode | Dark Mode | Chữ đặt trên |
+| :--- | :--- | :--- | :--- |
+| `heroSafe` | `#4F46E5 -> #4338CA -> #6D28D9` | `#3730A3 -> #4F46E5 -> #5B21B6` | `#FFFFFF` (`onHero`) |
+| `heroWarning` | `#B45309 -> #C2410C -> #9A3412` | `#92400E -> #B45309 -> #9A3412` | `#FFFFFF` (`onHero`) |
+| `heroDanger` | `#DC2626 -> #BE123C -> #9F1239` | `#B91C1C -> #9F1239 -> #881337` | `#FFFFFF` (`onHero`) |
+| `primaryBtn` / `fab` | `#4F46E5 -> #4338CA` / `#4F46E5 -> #6D28D9` | `#818CF8 -> #A5B4FC` | `onPrimary` |
+| `dangerBtn` | `#DC2626 -> #BE123C` | `#F87171 -> #FB7185` | `onPrimary` |
+| `splash` | `#4F46E5 -> #4338CA -> #6D28D9` | `#3730A3 -> #4F46E5 -> #5B21B6` | `onHero` |
+
+5. **Nền pha màu nhẹ (`categoryTints`):** Dùng độ mờ `14%` (Light) / `20%` (Dark) của 6 màu danh mục (`#F97316`, `#0EA5E9`, `#8B5CF6`, `#14B8A6`, `#EC4899`, `#94A3B8`) cùng `primary` và `success` cho huy hiệu icon bo góc `12px` trong `TransactionItem`, `QuickCategoryChip`, báo cáo và quản lý danh mục.
+
 ### 4.3 Component
 
 Các component nền tảng và R1 MVP (cặp UI/UX Lê Thị Nhật Vy, Phạm Viết Hưng đã duyệt và đối chiếu code ngày 05/12/2026):
