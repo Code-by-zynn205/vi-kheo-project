@@ -21,6 +21,7 @@ const defaults = {
   budgetMode: 'DAILY_ALLOWANCE',
   themeMode: 'SYSTEM',
   defaultWalletId: 'wallet_default',
+  backupReminderSnoozedUntil: null,
 };
 
 function enterAmount(...keys: AmountKey[]): number {

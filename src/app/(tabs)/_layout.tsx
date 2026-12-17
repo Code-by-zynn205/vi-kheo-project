@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { ColorValue } from 'react-native';
 import { Icon, type IconName } from '@/components/Icon';
 import { useThemeColors } from '@/theme/ThemeContext';
+import { elevation, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
 // Icon tab 24x24 nhận màu từ tab (primary khi chọn, textSecondary khi chưa chọn).
@@ -19,8 +20,15 @@ function ThemedTabs({ children }: { children: ReactNode }) {
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textSecondary,
-        tabBarLabelStyle: typography.caption,
-        tabBarStyle: { backgroundColor: colors.bgCard, borderTopColor: colors.border },
+        tabBarLabelStyle: typography.captionStrong,
+        tabBarStyle: {
+          backgroundColor: colors.bgCard,
+          borderTopColor: colors.border,
+          height: 64,
+          paddingTop: spacing.xs,
+          paddingBottom: spacing.sm,
+          ...elevation.md,
+        },
       }}
     >
       {children}

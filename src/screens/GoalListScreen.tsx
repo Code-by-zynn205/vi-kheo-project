@@ -10,7 +10,7 @@ import { computeGoalProgress, type GoalProgress } from '@/logic/savingsGoal';
 import { listGoalContributions, listGoals } from '@/storage/goals';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { GoalContribution, SavingsGoal } from '@/types';
 import { formatMoney } from '@/utils/formatMoney';
@@ -133,7 +133,15 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   addText: { ...typography.sectionTitle, color: colors.primary },
   content: { paddingHorizontal: spacing.page, paddingBottom: spacing.xl, gap: spacing.lg },
-  summary: { gap: spacing.xs, padding: spacing.card, borderRadius: radius.card, backgroundColor: colors.bgCard },
+  summary: {
+    gap: spacing.xs,
+    padding: spacing.card,
+    borderRadius: radius.card,
+    backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.md,
+  },
   summaryLabel: { ...typography.body, color: colors.textSecondary },
   summaryAmount: { ...typography.screenTitle, color: colors.textPrimary },
   summarySub: { ...typography.caption, color: colors.textSecondary },

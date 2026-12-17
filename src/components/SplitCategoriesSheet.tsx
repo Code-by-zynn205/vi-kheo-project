@@ -6,7 +6,7 @@ import { CATEGORIES, DEFAULT_EXPENSE_CATEGORY, resolveCategoryMeta } from '@/log
 import { MAX_SPLIT_ROWS, MIN_SPLIT_ROWS, validateSplits } from '@/logic/entryOptions';
 import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
 import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryId, TransactionSplitInput } from '@/types';
 import { formatMoney } from '@/utils/formatMoney';
@@ -487,26 +487,28 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   chip: {
     minHeight: spacing.touch,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.control,
+    borderRadius: radius.button,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.bgCard,
     alignItems: 'center',
     justifyContent: 'center',
+    ...elevation.sm,
   },
   chipActive: { backgroundColor: colors.primaryLight, borderColor: colors.primary },
   chipDisabled: { opacity: 0.5 },
   chipLabel: { ...typography.body, color: colors.textPrimary },
   chipLabelActive: { ...typography.bodyStrong, color: colors.primary },
   chipLabelDisabled: { color: colors.textSecondary },
-  pressed: { opacity: 0.85 },
+  pressed: { opacity: 0.9, transform: [{ scale: 0.96 }] },
   summaryCard: {
     gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radius.control,
+    padding: spacing.card,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.bgCard,
+    ...elevation.sm,
   },
   summaryCardText: { ...typography.body, color: colors.textPrimary },
   staleText: { ...typography.body, color: colors.dangerText },

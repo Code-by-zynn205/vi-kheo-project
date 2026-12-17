@@ -15,6 +15,7 @@ import { computeDailyAllowance } from '@/logic/dailyAllowance';
 import { ensureAppMeta } from '@/storage/appMeta';
 import { setBudget } from '@/storage/budgets';
 import { initStorage } from '@/storage/db';
+import { CURRENT_SCHEMA_VERSION } from '@/storage/migrations';
 import { getSettings, updateSettings } from '@/storage/settings';
 import { saveTransaction } from '@/storage/transactions';
 import { createWallet, deleteWallet } from '@/storage/wallets';
@@ -355,7 +356,7 @@ test('US13a AC1 · nâng v11 lên v12: mọi khoản cũ giữ nguyên và giao 
 
   await initStorage(db);
 
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: 12 });
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: CURRENT_SCHEMA_VERSION });
   expect(await rows()).toEqual(before.map((tx) => ({
     ...tx, wallet_id: mainId, transfer_peer_id: null, signed_delta: null,
   })));

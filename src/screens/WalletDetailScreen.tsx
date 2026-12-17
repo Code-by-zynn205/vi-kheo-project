@@ -19,7 +19,7 @@ import { syncReminders } from '@/reminder/scheduler';
 import { restoreTransaction } from '@/storage/transactions';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatMoney } from '@/utils/formatMoney';
 
@@ -220,7 +220,15 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   editText: { ...typography.sectionTitle, color: colors.primary },
   content: { paddingHorizontal: spacing.page, paddingBottom: spacing.xl },
   header: { gap: spacing.md, paddingBottom: spacing.sm },
-  summary: { gap: spacing.xs, padding: spacing.card, borderRadius: radius.card, backgroundColor: colors.bgCard },
+  summary: {
+    gap: spacing.xs,
+    padding: spacing.card,
+    borderRadius: radius.card,
+    backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.md,
+  },
   summaryLabel: { ...typography.body, color: colors.textSecondary },
   balance: { ...typography.screenTitle, color: colors.textPrimary },
   negative: { color: colors.dangerText },

@@ -15,7 +15,7 @@ import { computeGoalProgress } from '@/logic/savingsGoal';
 import { cancelGoal, contributeToGoal, getGoal, listGoalContributions } from '@/storage/goals';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { GoalContribution, SavingsGoal } from '@/types';
 import { formatFullDate } from '@/utils/date';
@@ -253,7 +253,15 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   editText: { ...typography.sectionTitle, color: colors.primary },
   content: { paddingHorizontal: spacing.page, paddingBottom: spacing.xl, gap: spacing.lg },
-  card: { gap: spacing.sm, padding: spacing.card, borderRadius: radius.card, backgroundColor: colors.bgCard },
+  card: {
+    gap: spacing.sm,
+    padding: spacing.card,
+    borderRadius: radius.card,
+    backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.md,
+  },
   saved: { ...typography.hero, color: colors.textPrimary },
   target: { ...typography.body, color: colors.textSecondary },
   hint: { ...typography.body, color: colors.textSecondary },
@@ -271,8 +279,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.md,
     padding: spacing.md,
-    borderRadius: radius.control,
+    borderRadius: radius.card,
     backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.sm,
   },
   historyTexts: { flex: 1, gap: spacing.xs },
   historyAmount: { ...typography.bodyStrong },

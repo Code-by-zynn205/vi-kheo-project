@@ -9,6 +9,7 @@ import { ReportScreen } from '@/screens/ReportScreen';
 import { initStorage } from '@/storage/db';
 import { deleteTransaction, saveTransaction } from '@/storage/transactions';
 import { categoryColors, colors } from '@/theme/colors';
+import { lightSurfaces, resolveCategoryTint } from '@/theme/surfaces';
 import { spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { makeTestDb } from './helpers/sqljsDb';
@@ -458,7 +459,21 @@ test('Focus 5: khung 360px, sáu hàng hai dòng, màu đi cùng tên và số, 
   expect(container.style.width).toBe('360px');
   expect(displayRows()).toEqual(expectedRows(allRows));
   expect([...container.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')))
-    .toEqual(['Tuần này', 'Tháng này', 'Kỳ trước', 'Kỳ sau', ...allRows.map((row) => row.name), 'Hạn mức danh mục']);
+    .toEqual([
+      'Tuần này',
+      'Tháng này',
+      'Kỳ trước',
+      'Kỳ sau',
+      'Biểu đồ cột',
+      'Biểu đồ đường',
+      'Mốc 01/11 – 07/11',
+      'Mốc 08/11 – 14/11',
+      'Mốc 15/11 – 21/11',
+      'Mốc 22/11 – 28/11',
+      'Mốc 29/11 – 30/11',
+      ...allRows.map((row) => row.name),
+      'Hạn mức danh mục',
+    ]);
   const rows = rowElements();
   expect(rows).toHaveLength(6);
   const card = rows[0].closest('button').parentElement;
@@ -486,7 +501,9 @@ test('Focus 5: khung 360px, sáu hàng hai dòng, màu đi cùng tên và số, 
     expect(Number.parseFloat(dot.style.borderRadius)).toBeGreaterThan(0);
     const token = document.createElement('div');
     token.style.backgroundColor = categoryColors[expected.id];
-    expect(dot.style.backgroundColor).toBe(token.style.backgroundColor);
+    const badgeToken = document.createElement('div');
+    badgeToken.style.backgroundColor = resolveCategoryTint(expected.id, lightSurfaces);
+    expect(dot.style.backgroundColor).toBe(badgeToken.style.backgroundColor);
     expect(bar.getAttribute('role')).toBe('progressbar');
     expect(bar.getAttribute('aria-valuenow')).toBe(String(expected.percent));
     expect(bar.firstElementChild.style.width).toBe(`${expected.percent}%`);
@@ -534,7 +551,7 @@ test('ProgressBar giữ safe mặc định, màu tone và clamp 100% khi DailyAl
 
   expect(progressBars().map((bar) => bar.getAttribute('aria-valuenow'))).toEqual(['40', '80', '40', '100']);
   const sample = document.createElement('div');
-  const expectedColors = [colors.success, colors.warning, colors.success, colors.danger].map((color) => {
+  const expectedColors = [colors.success, colors.warning, lightSurfaces.heroProgressFill, lightSurfaces.heroOverFill].map((color) => {
     sample.style.backgroundColor = color;
     return sample.style.backgroundColor;
   });

@@ -18,7 +18,7 @@ import {
 } from '@/storage/categories';
 import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
 import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryKind, CategoryMergeRecord } from '@/types';
 
@@ -306,6 +306,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.bgCard,
     borderWidth: 1,
     borderColor: colors.border,
+    ...elevation.sm,
   },
   row: { minHeight: spacing.touch, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   rowChild: { paddingLeft: spacing.xl },

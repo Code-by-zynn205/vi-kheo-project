@@ -439,6 +439,9 @@ test('AC3: thẻ Thu – Chi tháng 11 và so sánh Giảm 20% so với tháng t
     'Tổng thu', '+3.700.000đ',
     'Tổng chi', '−2.000.000đ',
     'Chênh lệch', '+1.700.000đ',
+    'Thu',
+    'Chi kỳ này',
+    'Chi kỳ trước',
     'Giảm 20% so với tháng trước',
   ]);
   // Tháng 12 / tháng 10 / khoản đã xoá không lẫn vào thẻ.
@@ -472,6 +475,7 @@ test('AC3: chênh lệch âm hiện −đ và chi 0 trong tháng vẫn không ch
 
   expect([...cashflowCard().querySelectorAll('span')].map((node) => node.textContent)).toEqual([
     'Thu – Chi kỳ này', 'Tổng thu', '+100.000đ', 'Tổng chi', '−350.000đ', 'Chênh lệch', '−250.000đ',
+    'Thu', 'Chi kỳ này',
   ]);
 });
 

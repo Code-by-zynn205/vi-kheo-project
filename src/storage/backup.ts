@@ -578,7 +578,16 @@ async function importWallets(db: SqlDb, wallets: readonly Wallet[]): Promise<Map
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-async function restoreSettings(db: SqlDb, settings: Settings, walletIdMap: ReadonlyMap<string, string>): Promise<void> {
+/**
+ * US27: khi khôi phục thành công, xoá trạng thái hoãn nhắc sao lưu trên máy (`backup_reminder_snoozed_until`).
+ * Nếu khôi phục từ Onboarding (`markOnboardingDone = true`), đặt `onboarding_done_at` nếu file cũ chưa có.
+ */
+async function restoreSettings(
+  db: SqlDb,
+  settings: Settings,
+  walletIdMap: ReadonlyMap<string, string>,
+  options?: { markOnboardingDone?: boolean; nowIso?: string },
+): Promise<void> {
   const fileDefault = settings.defaultWalletId ?? DEFAULT_WALLET_ID;
   const defaultWalletId = walletIdMap.get(fileDefault) ?? fileDefault;
   await db.runAsync('INSERT INTO settings (id) VALUES (1) ON CONFLICT(id) DO NOTHING');
@@ -595,13 +604,14 @@ async function restoreSettings(db: SqlDb, settings: Settings, walletIdMap: Reado
        default_wallet_id = CASE
          WHEN EXISTS (SELECT 1 FROM wallets WHERE id = ? AND status = 'ACTIVE') THEN ?
          ELSE default_wallet_id
-       END
+       END,
+       backup_reminder_snoozed_until = NULL
      WHERE id = 1`,
     [
       Number(settings.reminderEnabled),
       Number(TIME_PATTERN.test(settings.reminderTime)),
       settings.reminderTime,
-      settings.onboardingDoneAt ?? null,
+      settings.onboardingDoneAt ?? (options?.markOnboardingDone ? options.nowIso ?? null : null),
       settings.reminderInviteShownAt ?? null,
       // US26: file cũ (v1–v10) không có → mặc định; giá trị lạ (đã qua isValidSettings) cũng về mặc định.
       settings.budgetMode === 'MONTHLY_ONLY' ? 'MONTHLY_ONLY' : 'DAILY_ALLOWANCE',
@@ -834,6 +844,10 @@ async function verifyDebtInvariant(db: SqlDb, debtId: string): Promise<void> {
   if (nextStatus !== debt.status) await db.runAsync('UPDATE debts SET status = ? WHERE id = ?', [nextStatus, debtId]);
 }
 
+export interface ImportOptions {
+  markOnboardingDone?: boolean;
+}
+
 /**
  * EC-13, BR-93: khôi phục nguyên tử trong một `withTransactionAsync`. Lỗi ở bất kỳ bước nào
  * thì rollback toàn bộ. Khoản trùng `id`/`month` chỉ bị ghi đè khi bản trong file có `updatedAt` mới hơn.
@@ -843,6 +857,7 @@ export async function importSnapshotAtomic(
   currentSchemaVersion: number = CURRENT_SCHEMA_VERSION,
   now: Date = new Date(),
   newId: () => string = randomUUID,
+  options?: ImportOptions,
 ): Promise<ImportSummary> {
   if (payload.schemaVersion > currentSchemaVersion) throw new Error('ERR_IMPORT_NEWER_SCHEMA');
   const upgraded =
@@ -986,7 +1001,10 @@ export async function importSnapshotAtomic(
     }
     for (const debtId of touchedDebtIds) await verifyDebtInvariant(db, debtId);
 
-    await restoreSettings(db, settings, walletIdMap);
+    await restoreSettings(db, settings, walletIdMap, {
+      markOnboardingDone: options?.markOnboardingDone,
+      nowIso: now.toISOString(),
+    });
 
     const meta = await db.getFirstAsync<{ first_open_date: string }>(
       'SELECT first_open_date FROM app_meta WHERE id = 1',
@@ -1019,16 +1037,22 @@ export async function recordBackup(
   newId: () => string = randomUUID,
 ): Promise<BackupRecord> {
   const record: BackupRecord = { id: newId(), ...input };
-  await insertRecord(getDb(), record);
+  const db = getDb();
+  if (input.kind === 'EXPORT_JSON_FULL') {
+    await db.withTransactionAsync(async () => {
+      await insertRecord(db, record);
+      // US27: xuất JSON đầy đủ thành công -> xoá trạng thái hoãn nhắc sao lưu.
+      await db.runAsync('UPDATE settings SET backup_reminder_snoozed_until = NULL WHERE id = 1');
+    });
+    return record;
+  }
+  await insertRecord(db, record);
   return record;
 }
 
-export async function getLastBackupRecord(): Promise<BackupRecord | null> {
-  const row = await getDb().getFirstAsync<BackupRecordRow>(
-    `SELECT id, kind, created_at, schema_version, record_count, checksum
-     FROM backup_records ORDER BY created_at DESC, rowid DESC LIMIT 1`,
-  );
-  if (!row) return null;
+export { getBackupReminderMetrics, getLastRestorableBackupRecord } from './backupReminder';
+
+function toBackupRecord(row: BackupRecordRow): BackupRecord {
   return {
     id: row.id,
     kind: row.kind,
@@ -1037,4 +1061,12 @@ export async function getLastBackupRecord(): Promise<BackupRecord | null> {
     recordCount: row.record_count,
     checksum: row.checksum,
   };
+}
+
+export async function getLastBackupRecord(): Promise<BackupRecord | null> {
+  const row = await getDb().getFirstAsync<BackupRecordRow>(
+    `SELECT id, kind, created_at, schema_version, record_count, checksum
+     FROM backup_records ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+  );
+  return row ? toBackupRecord(row) : null;
 }

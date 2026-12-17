@@ -2,11 +2,11 @@
 
 > **Giai đoạn:** 2 – Design System & Prototype · **Skill:** design-system (mục 4.4a) · **Trạng thái:** Xong – cặp UI/UX (Lê Thị Nhật Vy, Phạm Viết Hưng) đã duyệt & đối chiếu code (05/12/2026) · **Phụ trách:** Lê Thị Nhật Vy, Phạm Viết Hưng, Nguyễn Diên Tiến · **Cập nhật:** 05/12/2026
 
-- **User Story:** US10 (Done, PR #21 – Sao lưu và khôi phục dữ liệu JSON/CSV)
+- **User Story:** US10 (Done, PR #21 – Sao lưu và khôi phục dữ liệu JSON/CSV) · **Mở rộng US27:** chế độ khôi phục khi mở từ `OnboardingScreen` (`/backup?from=onboarding`)
 - **Sprint:** 4 (R2.1 – Done, PR #21)
 - **Mã nguồn đã triển khai:** `src/screens/BackupScreen.tsx`
 - **Figma:** `screen-inventory.md` M15 (`BackupScreen / Default`, `/ Exported`, `/ RestoreConfirm`, `/ NewerSchemaError`) · Prototype luồng `P16` · đối chiếu lần cuối 05/12/2026
-- **Mở từ:** mục "Sao lưu & khôi phục" trong danh sách "Khác" của `SettingsScreen` (`/backup`)
+- **Mở từ:** mục "Sao lưu & khôi phục" trong danh sách "Khác" của `SettingsScreen` (`/backup`); hoặc nút `"Khôi phục từ file sao lưu"` trên `OnboardingScreen` (`/backup?from=onboarding`, US27)
 
 > Số liệu trong file là dữ liệu minh hoạ để dựng giao diện, không phải số liệu thật.
 
@@ -27,7 +27,8 @@
 
 | Trạng thái | Khi nào | Hiển thị |
 | :--- | :--- | :--- |
-| Mặc định (`Default`) | Chưa xuất / đã có lịch sử sao lưu | Thẻ trạng thái + 2 nút xuất + nút chọn file khôi phục |
+| Mặc định (`Default`) | Mở từ `SettingsScreen` | Thẻ trạng thái + 2 nút xuất + nút chọn file khôi phục |
+| Từ Onboarding (`from=onboarding`, US27) | Mở từ `OnboardingScreen` | `TopBar` tiêu đề `"Khôi phục dữ liệu"`, ẩn thẻ Xuất JSON/CSV, giữ lưu ý riêng tư + nút `"Chọn file để khôi phục"` + `ConfirmDialog`; khôi phục xong đánh dấu `onboardingDoneAt` nguyên tử, làm mới giao diện/nhắc nhở và chuyển sang `HomeScreen` (`/?restoredCount=<n>`) |
 | Đang xử lý | Đang tạo file hoặc ghi khôi phục | Khoá đồng bộ các nút hành động (chống bấm 2 lần) |
 | Đã xuất (`Exported`) | Xuất JSON/CSV thành công | Mở bảng chia sẻ hệ thống; cập nhật dòng lần gần nhất; `Snackbar` "Đã xuất file vi-kheo-YYYYMMDD.json" (hoặc `.csv`) |
 | Xác nhận khôi phục (`RestoreConfirm`) | Đã đọc và kiểm tra SHA-256 file JSON hợp lệ | `ConfirmDialog` hiện số giao dịch & ngân sách tháng + "Khôi phục" / "Huỷ" |
@@ -48,7 +49,7 @@
 
 | Vị trí | Chữ |
 | :--- | :--- |
-| Tiêu đề | "Sao lưu & khôi phục" |
+| Tiêu đề | "Sao lưu & khôi phục" (hoặc "Khôi phục dữ liệu" khi `from=onboarding`) |
 | Lần gần nhất / Chưa sao lưu | "Lần sao lưu gần nhất: <dd/mm/yyyy> · <n> bản ghi" · "Chưa từng sao lưu trên máy này" |
 | Lưu ý riêng tư | "File sao lưu chứa lịch sử chi tiêu. Chỉ lưu ở nơi riêng tư của bạn." |
 | Nút xuất JSON / CSV | "Xuất file sao lưu (JSON)" · "Xuất bảng tính (CSV)" |

@@ -28,7 +28,7 @@ import {
 } from '@/storage/recurring';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type {
   CategoryId,
@@ -358,6 +358,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.bgCard,
     alignItems: 'center',
     justifyContent: 'center',
+    ...elevation.sm,
   },
   remindCircleSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   remindText: { ...typography.body, color: colors.textPrimary },

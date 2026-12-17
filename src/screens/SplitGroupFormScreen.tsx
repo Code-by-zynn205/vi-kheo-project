@@ -10,7 +10,7 @@ import { MAX_GROUP_MEMBERS, MIN_GROUP_MEMBERS } from '@/logic/splitGroup';
 import { createSplitGroup, SplitGroupError } from '@/storage/splitGroups';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
 const MAX_GROUP_NAME = 40;
@@ -180,6 +180,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.bgCard,
     borderWidth: 1,
     borderColor: colors.border,
+    ...elevation.sm,
   },
   memberRow: {
     minHeight: spacing.touch,

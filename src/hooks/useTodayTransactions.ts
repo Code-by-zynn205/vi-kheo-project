@@ -2,6 +2,11 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { budgetWalletIdsOf, buildTransferTitles, collapseTransferPairs, readWalletsSafely } from '@/hooks/useWallets';
 import {
+  evaluateBackupReminder,
+  HIDDEN_BACKUP_REMINDER,
+  type BackupReminderState,
+} from '@/logic/backupReminder';
+import {
   computeDailyAllowance,
   computeMonthUsage,
   sumIncomeForMonth,
@@ -13,6 +18,7 @@ import { computeReservedFixedCosts } from '@/logic/reservedFixedCosts';
 import { computeGoalsFundImpact } from '@/logic/savingsGoal';
 import { sumByType } from '@/logic/sums';
 import { computeLoggingStreak, type LoggingStreak } from '@/logic/streak';
+import { getBackupReminderMetrics } from '@/storage/backupReminder';
 import { getBudget, getPreviousBudget } from '@/storage/budgets';
 import { listGoalContributions, listGoals } from '@/storage/goals';
 import { listOccurrencesInMonth, listPendingOccurrences, listRecurringRules } from '@/storage/recurring';
@@ -46,6 +52,8 @@ type HomeOk = {
   transferTitles: Record<string, string>;
   /** US13a: ví tính vào ngân sách; `undefined` khi mọi ví đều tính (hoặc không đọc được ví). */
   budgetWalletIds?: ReadonlySet<string>;
+  /** US27: trạng thái thẻ nhắc sao lưu định kỳ (best-effort, lỗi đọc coi như ẩn). */
+  backupReminder: BackupReminderState;
 };
 
 export type TodayTransactionsState =
@@ -128,6 +136,15 @@ async function readGoalImpact(month: string, today: string): Promise<number> {
   }
 }
 
+async function readBackupReminder(today: string): Promise<BackupReminderState> {
+  if (typeof getBackupReminderMetrics !== 'function') return HIDDEN_BACKUP_REMINDER;
+  try {
+    return evaluateBackupReminder(await getBackupReminderMetrics(today));
+  } catch {
+    return HIDDEN_BACKUP_REMINDER;
+  }
+}
+
 // Đọc cả tháng của `today` và ngân sách tháng cùng lượt; lỗi ở một trong hai là lỗi đọc dữ liệu.
 async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }> {
   const month = monthOf(today);
@@ -153,6 +170,7 @@ async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }
       : null;
     // Mục tiêu tiết kiệm (US11) cộng vào tiền dành sẵn; 0 khi chưa có mục tiêu nên công thức cũ giữ nguyên.
     const goalImpact = await readGoalImpact(month, today);
+    const backupReminder = await readBackupReminder(today);
     const reservedAmount = (reserved?.total ?? 0) + goalImpact;
     // Khi trùng thời điểm, sort ổn định giữ thứ tự bản ghi SQLite trả về.
     const items = collapseTransferPairs(monthTransactions.filter((t) => t.date === today))
@@ -183,6 +201,7 @@ async function loadHomeData(today: string): Promise<HomeOk | { status: 'error' }
       reservedSummary: reserved ? { total: reserved.total, count: reserved.count } : null,
       transferTitles: buildTransferTitles(monthTransactions, wallets),
       ...(budgetWalletIds ? { budgetWalletIds } : {}),
+      backupReminder,
     };
   } catch {
     return { status: 'error' };
@@ -241,6 +260,7 @@ export function useTodayTransactions(today: string): TodayTransactionsState & { 
             reservedSummary: loaded.reservedSummary,
             transferTitles: loaded.transferTitles,
             budgetWalletIds: loaded.budgetWalletIds,
+            backupReminder: loaded.backupReminder,
           }
         : { status: 'error' };
 

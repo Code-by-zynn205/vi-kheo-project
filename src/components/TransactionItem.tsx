@@ -1,8 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DEFAULT_INCOME_CATEGORY, resolveCategoryMeta } from '@/logic/categories';
 import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
-import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { resolveCategoryTint } from '@/theme/surfaces';
+import { useThemeColors, useThemeSurfaces, useThemedStyles } from '@/theme/ThemeContext';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, Tag, Transaction } from '@/types';
 import { formatMoney } from '@/utils/formatMoney';
@@ -45,6 +46,7 @@ export function TransactionItem({
   transferTitle,
 }: TransactionItemProps) {
   const colors = useThemeColors();
+  const surfaces = useThemeSurfaces();
   const styles = useThemedStyles(createStyles);
   const isExpense = transaction.type === 'EXPENSE';
   // US13b: chuyển tiền không phải thu/chi (không dấu +/−); đối chiếu mang dấu theo chênh lệch.
@@ -93,10 +95,14 @@ export function TransactionItem({
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={`${title}, ${formatTime(transaction.createdAt)}, ${amountText}${tagsLabel}`}
-      style={styles.row}
+      style={({ pressed }) => [
+        styles.row,
+        { borderColor: surfaces.cardBorder },
+        onPress && pressed && styles.rowPressed,
+      ]}
     >
       {category ? (
-        <View style={styles.iconBadge}>
+        <View style={[styles.iconBadge, { backgroundColor: resolveCategoryTint(meta?.colorKey, surfaces) }]}>
           <Icon name={category.iconKey as IconName} color={category.color} />
         </View>
       ) : null}
@@ -133,19 +139,25 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.card,
     paddingVertical: spacing.md,
-    borderRadius: radius.control,
+    borderRadius: radius.card,
     backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    ...elevation.sm,
+  },
+  rowPressed: {
+    opacity: 0.94,
+    transform: [{ scale: 0.985 }],
   },
   iconBadge: {
     width: spacing.touch - 8,
     height: spacing.touch - 8,
-    borderRadius: radius.pill,
+    borderRadius: radius.badge,
     backgroundColor: colors.bgPage,
     alignItems: 'center',
     justifyContent: 'center',
   },
   texts: { flex: 1 },
-  title: { ...typography.body, color: colors.textPrimary },
+  title: { ...typography.bodyStrong, color: colors.textPrimary },
   time: { ...typography.caption, color: colors.textSecondary },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
   amount: { ...typography.sectionTitle, flexShrink: 0 },

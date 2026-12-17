@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
 export interface TextFieldProps {
@@ -76,9 +76,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderWidth: 1,
-    borderRadius: radius.control,
+    borderRadius: radius.button,
     backgroundColor: colors.bgCard,
     color: colors.textPrimary,
+    ...elevation.sm,
   },
   inputDisabled: { opacity: 0.6 },
   caption: { ...typography.caption },

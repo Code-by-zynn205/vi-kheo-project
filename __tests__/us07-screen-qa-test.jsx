@@ -9,6 +9,7 @@ import { setBudget } from '@/storage/budgets';
 import { initStorage } from '@/storage/db';
 import { listTransactions, saveTransaction } from '@/storage/transactions';
 import { colors } from '@/theme/colors';
+import { lightSurfaces } from '@/theme/surfaces';
 import { typography } from '@/theme/typography';
 import { makeTestDb } from './helpers/sqljsDb';
 
@@ -416,7 +417,7 @@ test('AC4 TC7: Home 16/11 hiện 113.000đ SAFE và đúng 54% khi có thu ngày
   await saveTransaction(entry('thu-truoc', '2026-11-05', 'INCOME', 1_200_000, { note: noteCopy }));
   await render(<HomeScreen />);
   expect(visibleText('Hôm nay còn được tiêu')).toBeDefined();
-  expectColor(visibleText('113.000đ'), colors.successText);
+  expectColor(visibleText('113.000đ'), lightSurfaces.onHero);
   expect(visibleText('Ngân sách tháng đã dùng 54% (2.000.000đ / 3.700.000đ)')).toBeDefined();
   expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('54');
   expect(visibleText(noteCopy)).toBeUndefined();

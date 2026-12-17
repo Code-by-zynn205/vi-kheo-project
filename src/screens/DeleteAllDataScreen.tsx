@@ -13,7 +13,7 @@ import { syncReminders } from '@/reminder/scheduler';
 import { deleteAllData } from '@/storage/reset';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 
 const DELETE_ERROR_TEXT = 'Chưa xoá được dữ liệu. Thử lại.';
@@ -142,6 +142,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.danger,
     backgroundColor: colors.warningLight,
+    ...elevation.sm,
   },
   warningHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   warningTitle: { ...typography.sectionTitle, color: colors.dangerText, flex: 1 },

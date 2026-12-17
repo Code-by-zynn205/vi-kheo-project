@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { type ThemeColors } from '@/theme/colors';
-import { useThemedStyles } from '@/theme/ThemeContext';
-import { spacing } from '@/theme/spacing';
+import { useThemeSurfaces, useThemedStyles } from '@/theme/ThemeContext';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { Icon } from './Icon';
 
@@ -16,10 +16,16 @@ interface TopBarProps {
 
 export function TopBar({ variant, title, subtitle, onBack, onClose }: TopBarProps) {
   const styles = useThemedStyles(createStyles);
+  const surfaces = useThemeSurfaces();
   return (
     <View style={styles.bar}>
       {variant === 'back-title' ? (
-        <Pressable onPress={onBack} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Quay lại">
+        <Pressable
+          onPress={onBack}
+          style={({ pressed }) => [styles.iconButton, { borderColor: surfaces.cardBorder }, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại"
+        >
           <Icon name="back" />
         </Pressable>
       ) : null}
@@ -30,7 +36,12 @@ export function TopBar({ variant, title, subtitle, onBack, onClose }: TopBarProp
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       </View>
       {variant === 'sheet' ? (
-        <Pressable onPress={onClose} style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Đóng">
+        <Pressable
+          onPress={onClose}
+          style={({ pressed }) => [styles.iconButton, { borderColor: surfaces.cardBorder }, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Đóng"
+        >
           <Icon name="close" />
         </Pressable>
       ) : null}
@@ -43,6 +54,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
+    gap: spacing.sm,
     paddingHorizontal: spacing.page,
     backgroundColor: colors.bgPage,
   },
@@ -52,8 +64,12 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   iconButton: {
     width: spacing.touch,
     height: spacing.touch,
+    borderRadius: radius.pill,
+    backgroundColor: colors.bgCard,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginHorizontal: -spacing.sm,
+    ...elevation.sm,
   },
+  pressed: { opacity: 0.9, transform: [{ scale: 0.94 }] },
 });

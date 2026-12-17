@@ -1,8 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CategoryBudgetRow as CategoryBudgetRowData } from '@/logic/categoryBudget';
 import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
-import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { useThemeColors, useThemeSurfaces, useThemedStyles } from '@/theme/ThemeContext';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { CategoryBudgetStatus } from '@/types';
 import { formatMoney } from '@/utils/formatMoney';
@@ -45,6 +45,7 @@ export function CategoryBudgetStatusChip({ status }: { status: CategoryBudgetSta
 /** Một dòng hạn mức danh mục chi cấp 1 (design-system 4.3, M14). */
 export function CategoryBudgetRow({ row, onPress, onViewDetail }: CategoryBudgetRowProps) {
   const colors = useThemeColors();
+  const surfaces = useThemeSurfaces();
   const styles = useThemedStyles(createStyles);
   const { category, status, spent, effectiveLimit, remaining, overAmount, carryOver, percent } = row;
   const summary =
@@ -53,7 +54,7 @@ export function CategoryBudgetRow({ row, onPress, onViewDetail }: CategoryBudget
       : `Đã chi ${formatMoney(spent)} / ${formatMoney(effectiveLimit)} (Còn ${formatMoney(remaining)})`;
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { borderColor: surfaces.cardBorder }]}>
       <Pressable
         onPress={onPress}
         style={({ pressed }) => [styles.main, pressed && styles.pressed]}
@@ -86,6 +87,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.bgCard,
     borderWidth: 1,
     borderColor: colors.border,
+    ...elevation.sm,
   },
   main: { minHeight: spacing.touch, gap: spacing.sm },
   pressed: { opacity: 0.7 },

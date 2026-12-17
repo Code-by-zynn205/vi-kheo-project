@@ -10,6 +10,7 @@ import { createRecurringRule } from '@/storage/recurring';
 import { getSettings, updateSettings } from '@/storage/settings';
 import { saveTransaction } from '@/storage/transactions';
 import { darkColors, lightColors } from '@/theme/colors';
+import { darkSurfaces } from '@/theme/surfaces';
 import { pickBackupJsonFile, shareBackupFile } from '@/utils/backupFileAdapter';
 import { makeTestDb } from './helpers/sqljsDb';
 
@@ -328,11 +329,11 @@ test('AC1: chọn lại cùng giờ khôi phục lịch khi lần đăng ký th�
 });
 
 test.each([
-  ['SAFE', 450_000, '550.000đ', 'successText', 'success', 45, null],
-  ['WARNING', 700_000, '300.000đ', 'warningText', 'warning', 70, 'Sắp chạm ngân sách tháng'],
-  ['OVER', 1_050_000, '−50.000đ', 'dangerText', 'danger', 100, 'Đã vượt ngân sách tháng 50.000đ'],
+  ['SAFE', 450_000, '550.000đ', 'SAFE', darkSurfaces.heroProgressFill, 45, null],
+  ['WARNING', 700_000, '300.000đ', 'WARNING', darkSurfaces.heroProgressFill, 70, 'Sắp chạm ngân sách tháng'],
+  ['OVER', 1_050_000, '−50.000đ', 'OVER', darkSurfaces.heroOverFill, 100, 'Đã vượt ngân sách tháng 50.000đ'],
 ])('AC2 / AC3: MONTHLY_ONLY %s dùng số và màu trạng thái tháng, giữ thanh tiến độ',
-  async (_status, amount, hero, textColor, fillColor, percent, subtitle) => {
+  async (_status, amount, hero, heroKey, fillColor, percent, subtitle) => {
     await budgetWithExpense(amount);
     await mount();
     expect(text(dailyLabel)).toBeDefined();
@@ -345,11 +346,11 @@ test.each([
     expect(label).toBeDefined();
     expect(text(dailyLabel)).toBeUndefined();
     const card = label.parentElement;
-    expect(card.style.backgroundColor).toBe(cssColor(darkColors.primaryLight));
-    expect(text(hero, card)?.style.color).toBe(cssColor(darkColors[textColor]));
+    expect(card.style.backgroundColor).toBe(cssColor(darkSurfaces.hero[heroKey].base));
+    expect(text(hero, card)?.style.color).toBe(cssColor(darkSurfaces.onHero));
     const progress = card.querySelector('[role="progressbar"]');
     expect(progress.getAttribute('aria-valuenow')).toBe(String(percent));
-    expect(progress.firstElementChild.style.backgroundColor).toBe(cssColor(darkColors[fillColor]));
+    expect(progress.firstElementChild.style.backgroundColor).toBe(cssColor(fillColor));
     if (subtitle) expect(text(subtitle, card)).toBeDefined();
     else expect(text('Sắp chạm ngân sách tháng', card)).toBeUndefined();
     themeIs(darkColors);

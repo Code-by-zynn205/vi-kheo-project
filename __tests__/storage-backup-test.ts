@@ -155,7 +155,7 @@ describe('B1: xuất JSON rồi khôi phục lên DB trống', () => {
     expect(summary).toEqual({ importedTransactions: 3, importedBudgets: 2, totalProcessed: 5 });
     expect(await target.getAllAsync('SELECT * FROM transactions ORDER BY id')).toEqual(sourceTransactions);
     expect(await target.getAllAsync('SELECT * FROM monthly_budgets ORDER BY month')).toEqual(sourceBudgets);
-    expect(await getSettings()).toEqual(snapshot.data.settings);
+    expect(await getSettings()).toEqual({ ...snapshot.data.settings, backupReminderSnoozedUntil: null });
     expect(await target.getFirstAsync('SELECT * FROM app_meta')).toEqual({
       id: 1,
       install_id: 'install-target', // BR-128: không mang installId của máy cũ
@@ -287,6 +287,7 @@ describe('settings khi khôi phục', () => {
       weekStartsOn: 'MONDAY',
       onboardingDoneAt: OLD,
       reminderInviteShownAt: MID,
+      backupReminderSnoozedUntil: null,
     });
   });
 });
@@ -451,6 +452,7 @@ describe('migration v1 → v2 → v3 giữ dữ liệu', () => {
       id: 1, reminder_enabled: 1, reminder_time: '20:30', week_starts_on: 'MONDAY',
       onboarding_done_at: OLD, reminder_invite_shown_at: null,
       budget_mode: 'DAILY_ALLOWANCE', theme_mode: 'SYSTEM', default_wallet_id: 'wallet_default',
+      backup_reminder_snoozed_until: null,
     });
     expect(await legacy.getAllAsync('SELECT * FROM backup_records')).toEqual([]);
 
@@ -1793,7 +1795,7 @@ describe('US13: ví, chuyển tiền và đối chiếu số dư trong sao lưu 
   test('máy chưa dùng đa ví: file không có wallets / walletId / defaultWalletId (checksum như v1–v11)', async () => {
     await seedSource();
     const snapshot = await exportSnapshot(NOW);
-    expect(snapshot.schemaVersion).toBe(12);
+    expect(snapshot.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(snapshot.data.wallets).toBeUndefined();
     const json = serializeBackupData(snapshot.data);
     for (const key of ['wallets', 'walletId', 'transferPeerId', 'signedDelta', 'defaultWalletId']) expect(json).not.toContain(key);

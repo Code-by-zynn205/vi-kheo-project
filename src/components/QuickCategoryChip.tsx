@@ -1,8 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { buildCategoryTree, CATEGORIES } from '@/logic/categories';
 import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
-import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { resolveCategoryTint } from '@/theme/surfaces';
+import { useThemeColors, useThemeSurfaces, useThemedStyles } from '@/theme/ThemeContext';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryId, CategoryKind } from '@/types';
 import { Icon, type IconName } from './Icon';
@@ -54,6 +55,7 @@ export function QuickCategoryChip({
   onDeselect,
 }: QuickCategoryChipProps) {
   const colors = useThemeColors();
+  const surfaces = useThemeSurfaces();
   const styles = useThemedStyles(createStyles);
   const items = toItems(categories, kind);
   const cells: (ChipItem | 'manage')[] = onManagePress ? [...items, 'manage'] : items;
@@ -77,7 +79,12 @@ export function QuickCategoryChip({
                   onPress={onManagePress}
                   accessibilityRole="button"
                   accessibilityLabel={MANAGE_LABEL}
-                  style={[styles.chip, styles.chipIdle, styles.manageChip]}
+                  style={({ pressed }) => [
+                    styles.chip,
+                    styles.chipIdle,
+                    styles.manageChip,
+                    pressed && styles.chipPressed,
+                  ]}
                 >
                   <Text style={styles.manageText}>{MANAGE_LABEL}</Text>
                 </Pressable>
@@ -91,9 +98,15 @@ export function QuickCategoryChip({
                 accessibilityRole="radio"
                 accessibilityLabel={cell.name}
                 accessibilityState={{ selected, checked: selected }}
-                style={[styles.chip, selected ? styles.chipSelected : styles.chipIdle]}
+                style={({ pressed }) => [
+                  styles.chip,
+                  selected ? styles.chipSelected : [styles.chipIdle, { borderColor: surfaces.cardBorder }],
+                  pressed && styles.chipPressed,
+                ]}
               >
-                <Icon name={cell.iconKey as IconName} color={resolveCategoryColor(cell.colorKey, colors)} />
+                <View style={[styles.iconWrap, { backgroundColor: resolveCategoryTint(cell.colorKey, surfaces) }]}>
+                  <Icon name={cell.iconKey as IconName} size={20} color={resolveCategoryColor(cell.colorKey, colors)} />
+                </View>
                 <Text numberOfLines={2} style={[styles.name, selected && styles.nameSelected]}>
                   {cell.name}
                 </Text>
@@ -112,17 +125,34 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   spacer: { flex: 1 },
   chip: {
     flex: 1,
-    minHeight: 72,
+    minHeight: 74,
     paddingHorizontal: spacing.xs,
     paddingVertical: spacing.sm,
-    borderRadius: radius.control,
+    borderRadius: radius.button,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
   },
-  chipIdle: { backgroundColor: colors.bgCard, borderColor: colors.border },
-  chipSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary, borderWidth: 2 },
+  chipIdle: {
+    backgroundColor: colors.bgCard,
+    borderColor: colors.border,
+    ...elevation.sm,
+  },
+  chipSelected: {
+    backgroundColor: colors.primaryLight,
+    borderColor: colors.primary,
+    borderWidth: 2,
+    ...elevation.glow(colors.primary),
+  },
+  chipPressed: { transform: [{ scale: 0.96 }] },
+  iconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.badge,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   manageChip: { borderStyle: 'dashed' },
   manageText: { ...typography.captionStrong, color: colors.primary, textAlign: 'center' },
   name: { ...typography.caption, color: colors.textPrimary, textAlign: 'center' },

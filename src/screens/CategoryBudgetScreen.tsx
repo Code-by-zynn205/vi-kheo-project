@@ -23,7 +23,7 @@ import { listSplitsByTransactions } from '@/storage/splits';
 import { listTransactions } from '@/storage/transactions';
 import { resolveCategoryColor, type ThemeColors } from '@/theme/colors';
 import { useThemeColors, useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Category, CategoryBudget, Transaction } from '@/types';
 import { daysInMonth, formatMonthYear, monthOf, previousMonth } from '@/utils/date';
@@ -238,6 +238,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     backgroundColor: colors.bgCard,
     borderWidth: 1,
     borderColor: colors.border,
+    ...elevation.sm,
   },
   unbudgetedRow: {
     minHeight: spacing.touch,

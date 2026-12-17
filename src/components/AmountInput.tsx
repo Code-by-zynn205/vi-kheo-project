@@ -1,8 +1,8 @@
 import type { Ref } from 'react';
 import { StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { type ThemeColors } from '@/theme/colors';
-import { useThemedStyles } from '@/theme/ThemeContext';
-import { spacing } from '@/theme/spacing';
+import { useThemeSurfaces, useThemedStyles } from '@/theme/ThemeContext';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import { formatMoney } from '@/utils/formatMoney';
 
@@ -20,6 +20,7 @@ interface AmountInputProps {
 /** Ô số tiền cỡ Hero, nhập bằng NumericKeypad (không dùng bàn phím hệ thống). */
 export function AmountInput({ amount, tone, error, focused = false, ref }: AmountInputProps) {
   const styles = useThemedStyles(createStyles);
+  const surfaces = useThemeSurfaces();
   return (
     <View style={styles.container}>
       <View
@@ -29,7 +30,11 @@ export function AmountInput({ amount, tone, error, focused = false, ref }: Amoun
         accessibilityRole="text"
         accessibilityLabel={`Số tiền ${formatMoney(amount)}`}
         accessibilityState={{ selected: focused }}
-        style={[styles.field, focused ? styles.fieldFocused : styles.fieldIdle]}
+        style={[
+          styles.field,
+          { borderColor: surfaces.cardBorder },
+          focused ? styles.fieldFocused : styles.fieldIdle,
+        ]}
       >
         <Text
           style={[styles.amount, tone === 'income' ? styles.income : styles.expense]}
@@ -51,8 +56,17 @@ export function AmountInput({ amount, tone, error, focused = false, ref }: Amoun
 }
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
-  container: { alignItems: 'center', paddingVertical: spacing.sm },
-  field: { alignSelf: 'stretch', borderBottomWidth: 2, paddingHorizontal: spacing.sm },
+  container: { alignItems: 'center', paddingVertical: spacing.xs },
+  field: {
+    alignSelf: 'stretch',
+    backgroundColor: colors.bgCard,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderBottomWidth: 2,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    ...elevation.sm,
+  },
   fieldFocused: { borderBottomColor: colors.primary },
   fieldIdle: { borderBottomColor: colors.border },
   amount: { ...typography.hero, textAlign: 'center' },

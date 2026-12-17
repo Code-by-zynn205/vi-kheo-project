@@ -16,7 +16,7 @@ import { syncReminders } from '@/reminder/scheduler';
 import { addDebtPayment, deleteDebtPayment, forgiveDebt, getDebt, listDebtPayments } from '@/storage/debts';
 import { type ThemeColors } from '@/theme/colors';
 import { useThemedStyles } from '@/theme/ThemeContext';
-import { radius, spacing } from '@/theme/spacing';
+import { elevation, radius, spacing } from '@/theme/spacing';
 import { typography } from '@/theme/typography';
 import type { Debt, DebtPayment } from '@/types';
 import { formatFullDate } from '@/utils/date';
@@ -273,7 +273,15 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   },
   editText: { ...typography.sectionTitle, color: colors.primary },
   content: { paddingHorizontal: spacing.page, paddingBottom: spacing.xl, gap: spacing.lg },
-  card: { gap: spacing.sm, padding: spacing.card, borderRadius: radius.card, backgroundColor: colors.bgCard },
+  card: {
+    gap: spacing.sm,
+    padding: spacing.card,
+    borderRadius: radius.card,
+    backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.md,
+  },
   direction: { ...typography.body, color: colors.textSecondary },
   statRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   statLabel: { ...typography.body, color: colors.textSecondary },
@@ -292,8 +300,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.md,
     paddingLeft: spacing.md,
-    borderRadius: radius.control,
+    borderRadius: radius.card,
     backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...elevation.sm,
   },
   historyTexts: { flex: 1, gap: spacing.xs, paddingVertical: spacing.sm },
   historyAmount: { ...typography.bodyStrong, color: colors.successText },
