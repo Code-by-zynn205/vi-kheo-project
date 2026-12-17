@@ -1,6 +1,6 @@
 # Kế hoạch tổng thể – Sprint theo User Story
 
-> **Giai đoạn:** 1 → 5 · **Skill:** scrum-sprint (mục 4.1) · **Trạng thái:** Đề xuất – chờ Sprint Planning thống nhất · **Phụ trách:** Trần Ninh Nhật Tân (SM), Dương Văn Hoan (PO) · **Cập nhật:** 26/11/2026
+> **Giai đoạn:** 1 → 5 · **Skill:** scrum-sprint (mục 4.1) · **Trạng thái:** Đã hoàn tất 100% lớp R1 + R2 (28/28 User Story tới PR #32 + US27 & UI Redesign); lớp R3 chặn bởi ADR-06 & Q14 · **Phụ trách:** Trần Ninh Nhật Tân (SM), Dương Văn Hoan (PO) · **Cập nhật:** 17/12/2026
 
 File này trả lời 3 câu hỏi: **Sprint nào làm User Story nào, mỗi story đang ở bước nào, và ra lệnh cho AI thế nào**. **Đơn vị chia Sprint là User Story** (`scrum-sprint` mục 4.1): mỗi story đi hết chuỗi *Dữ liệu → Đặc tả màn hình → PRD → Spec + plan → Code + PR → Done*. Việc không thuộc story nào (khảo sát, ADR, báo cáo) là **việc hỗ trợ** và phải ghi nó mở khoá story nào.
 
@@ -66,7 +66,7 @@ Mỗi bước có skill và file đầu ra – bảng này cũng là câu trả 
 | 3 | US03 Hôm nay còn được tiêu | US01, US02 | PRD `US03-daily-allowance.md` `Đã duyệt` · `HomeScreen`, `OnboardingScreen` `Xong` · kết quả A3 đã ghi | PRD US03 · 2 đặc tả · `budget-logic` 4.2, 4.4 (TDD) | `feature/US03-daily-allowance` | Done |
 | 4 | US19 Thông tin dùng thử | US01 | US19 có trong Backlog (PO duyệt) · PRD `US19-trial-info.md` `Đã duyệt` · `TrialInfoScreen`, `SettingsScreen` (khung) `Xong` | PRD US19 · 2 đặc tả | `feature/US19-trial-info` | Done |
 | 5 | US07 Ghi khoản thu – **cắt nếu 01/12 dòng 1 – 3 chưa Done** | US01, US03 | PRD `US07-add-income.md` `Đã duyệt` · `AddExpenseScreen` `Xong` | PRD US07 · đặc tả · `budget-logic` 4.2 (TC7) | `feature/US07-add-income` | Done (PR #11) |
-| — | **Bản dùng thử 03/12** (ADR-03): build APK, thử cài đè giữ dữ liệu | Dòng 1 – 5 | ADR-03 `Đã chấp nhận` | ADR-03 · `technical-design.md` mục 4, 5 | — | Đang làm (`eas.json` & `app.json` xong ở PR #11; còn chạy `eas build` & thử cài đè máy thật) |
+| — | **Bản dùng thử (ADR-03):** cấu hình `eas.json` & `app.json` xong (PR #11); chờ xuất APK bản cuối (sau PR #32) & thử cài đè trên máy thật | Dòng 1 – 5 | ADR-03 `Đã chấp nhận` | ADR-03 · `technical-design.md` mục 4, 5 | — | Chờ xuất APK cuối |
 | 6 | **Sprint 3** · US05 Nhắc ghi chép 21:00 | US01, US19 | ADR-04 · PRD US05 · `SettingsScreen` (nhắc nhở) `Xong` | PRD US05 · đặc tả · ADR-04 | `feature/US05-evening-reminder` | Done (PR #14) |
 | 7 | **Sprint 3** · US06 Sửa / xoá giao dịch | US01, US03 | PRD US06 · `EditTransactionSheet` `Xong` | PRD US06 · đặc tả · `budget-logic` 4.1, 4.4 (TC16) | `feature/US06-edit-delete-transaction` | Done (PR #15) |
 | 8 | **Sprint 3** · US04 Báo cáo theo danh mục | US01 | PRD US04 · `ReportScreen` `Xong` · `DonutChart` | PRD US04 · đặc tả · `budget-logic` 4.3 | `feature/US04-category-report` | Done (PR #16) |
@@ -89,7 +89,7 @@ Mỗi bước có skill và file đầu ra – bảng này cũng là câu trả 
 | 25 | **Sprint 8a (R2.3)** · US12 Vay mượn bạn bè & nhắc đến hạn | US01, US05 | Kiểm chứng PV (N5) · Đặc tả `DebtListScreen.md` · PRD US12 · Q10 | PRD US12 · E14, E15 · BR-70 – BR-75, BR-123 | `feature/US12-friend-debts` | Done (PR #27) |
 | 26 | **Sprint 8b (R2.3)** · US13a Đa ví (tiền mặt, ngân hàng, ví điện tử) & số dư | US01, US02, US03 | Kiểm chứng PV · Đặc tả `WalletListScreen.md` · PRD US13a | PRD US13a · E06 · BR-24, BR-34, BR-35, EC-18 | `feature/US13-multi-wallets-transfers` | Done (PR #32) |
 | 27 | **Sprint 8b (R2.3)** · US13b Chuyển tiền giữa ví & đối chiếu số dư (`ADJUSTMENT`) | US13a | Đặc tả `WalletListScreen.md` · PRD US13b | PRD US13b · BR-15, BR-30 – BR-33, BR-36, EC-17 | `feature/US13-multi-wallets-transfers` | Done (PR #32) |
-| 27a | **Sprint 8c (R2.4)** · US27 Khôi phục nhanh từ Onboarding & Nhắc sao lưu định kỳ | US03, US10 | Đặc tả `OnboardingScreen.md`, `BackupScreen.md`, `HomeScreen.md` · PRD US27 | PRD US27 · ADR-02, ADR-05 · BR-92, BR-93, BR-128 | `feature/US27-backup-onboarding-reminder` | Đang làm |
+| 27a | **Sprint 8c (R2.4)** · US27 Khôi phục nhanh từ Onboarding & Nhắc sao lưu định kỳ | US03, US10 | Đặc tả `OnboardingScreen.md`, `BackupScreen.md`, `HomeScreen.md` · PRD US27 | PRD US27 · ADR-02, ADR-05 · BR-92, BR-93, BR-128 | `feature/US27-backup-onboarding-reminder` | Done (`efaa1b4`) |
 | 28 | **Sprint 9 (R3)** · US17a Đăng nhập không mật khẩu, thiết bị & `ConsentRecord` | ADR-06, Q14 | ADR-06 `Đã chấp nhận` · Q14 chốt · Đặc tả M16 · PRD US17a | `data-analysis.md` E20, E21, E31 · BR-105 | `feature/US17a-auth-devices` | Chưa có ADR-06 & PRD |
 | 29 | **Sprint 9 (R3)** · US17b Đồng bộ offline-first (`serverVersion`) & xung đột | US17a | ADR-06 · Đặc tả M16 · PRD US17b | `data-analysis.md` E23 · BR-100 – BR-104, EC-24, EC-25 | `feature/US17b-offline-sync` | Chưa có ADR-06 & PRD |
 | 30 | **Sprint 10 (R3)** · US17c Sổ chi tiêu chia sẻ (`OWNER/EDITOR/VIEWER`) | US17b | Đặc tả M16 · PRD US17c | `data-analysis.md` E22 · EC-26 | `feature/US17c-shared-books` | Chưa có PRD & Plan |

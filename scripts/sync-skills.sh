@@ -31,10 +31,10 @@ for dir in .agents/skills/*/; do
   name="$(basename "$dir")"
   file="$dir/SKILL.md"
   [ -f "$file" ] || { fail "$name: thiếu SKILL.md"; continue; }
-  head -1 "$file" | grep -q '^---$' || fail "$name: SKILL.md phải bắt đầu bằng frontmatter '---'"
-  fm_name="$(sed -n '2,10p' "$file" | grep -m1 '^name:' | sed 's/^name:[[:space:]]*//; s/^"//; s/"$//' || true)"
+  head -1 "$file" | tr -d '\r' | grep -q '^---$' || fail "$name: SKILL.md phải bắt đầu bằng frontmatter '---'"
+  fm_name="$(sed -n '2,10p' "$file" | tr -d '\r' | grep -m1 '^name:' | sed 's/^name:[[:space:]]*//; s/^"//; s/"$//' || true)"
   [ "$fm_name" = "$name" ] || fail "$name: frontmatter name '$fm_name' khác tên thư mục"
-  sed -n '2,10p' "$file" | grep -q '^description:' || fail "$name: thiếu description"
+  sed -n '2,10p' "$file" | tr -d '\r' | grep -q '^description:' || fail "$name: thiếu description"
 done
 
 # 2. Skill của nhóm: đủ 8 mục, có templates/, mọi mẫu được nhắc tới đều tồn tại

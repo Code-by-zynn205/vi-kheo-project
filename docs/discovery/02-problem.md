@@ -1,6 +1,19 @@
 # 02. Problem Statement & Bằng chứng
 
-> **Giai đoạn:** GĐ1 – Discovery (Sprint 0) · **Skill:** product-discovery (mục 4) · **Trạng thái:** Xong (còn mục Cần bổ sung) · **Phụ trách:** Dương Văn Hoan (PO), Nguyễn Thị Thương, Nguyễn Tuấn Kiệt · **Cập nhật:** 14/11/2026
+> **Giai đoạn:** GĐ1 – Discovery (Sprint 0) · **Skill:** product-discovery (mục 4) · **Trạng thái:** Xong (còn mục Cần bổ sung bằng chứng phỏng vấn) · **Phụ trách:** Dương Văn Hoan (PO), Nguyễn Thị Thương, Nguyễn Tuấn Kiệt · **Cập nhật:** 17/12/2026
+
+## 0. Opportunity Backlog – Các bài toán ứng viên (>= 3 vấn đề)
+
+Trước khi chốt đề tài **Ví Khéo**, nhóm liệt kê 4 bài toán có thật trong đời sống sinh viên (đặc biệt nhóm ở trọ xa nhà) và chấm chọn dựa trên mức độ đau, tần suất gặp, bằng chứng sơ bộ và khả năng làm được MVP trong thời lượng môn học:
+
+| Mã | Bài toán ứng viên | Nhóm gặp phải | Căn cứ sơ bộ | Khả năng MVP 6 tuần | Kết quả chọn |
+| :-: | :--- | :--- | :--- | :--- | :--- |
+| **O1** | **Không kiểm soát được chi tiêu lặt vặt hằng ngày, bỏ app ghi chép vì rườm rà dẫn tới hết tiền cuối tháng** | SV 18–22 tuổi sống xa nhà, tự quản lý tiền tháng | S1: 68% hết tiền trước cuối tháng, 76% không ghi hằng ngày, 58% từng bỏ app; T1: 26,6% đúng lập kế hoạch; T4: hành vi thực hành quyết định quản lý chi tiêu | Cao – app offline tối giản, không cần liên kết ngân hàng hay dữ liệu ngoài | **Chọn (Ví Khéo)** |
+| **O2** | **Chia tiền phòng trọ, điện nước, ăn uống nhóm hay sót khoản hoặc tính nhầm cuối tháng** | SV ở trọ chung / đi chơi nhóm | Quan sát đời sống ở trọ `[NHẬN ĐỊNH]` | Trung bình – nhu cầu thật nhưng tần suất hẹp hơn chi tiêu cá nhân hằng ngày | **Đưa vào R2 (`US15`)** |
+| **O3** | **SV đi làm thêm bị chồng chéo lịch học – ca làm, khó theo dõi công và ngày nhận lương** | SV làm bán thời gian (F&B, gia sư, phục vụ) | Chỉ ảnh hưởng một bộ phận SV có làm thêm `[NHẬN ĐỊNH]` | Trung bình – không giải quyết trực tiếp bài toán hụt tiền của đa số SV năm 1–2 | Loại |
+| **O4** | **Tìm phòng trọ an toàn, giá minh bạch quanh khu vực trường học** | Tân sinh viên / SV chuyển trọ | Tần suất chỉ 1–2 lần/năm, dữ liệu nguồn tin cậy khó xác minh nếu không có đội ngũ vận hành | Thấp – phụ thuộc nguồn cung bên ngoài, dễ lệch chuẩn dữ liệu | Loại |
+
+*Bài toán **O1** được chọn vì tần suất xảy ra mỗi ngày, ảnh hưởng đa số sinh viên, có đủ bằng chứng `[THỨ CẤP]` (T1, T3, T4) + `[SƠ CẤP]` (S1), và nhóm có thể giải quyết trọn vẹn bằng một MVP offline trong 6 tuần.*
 
 ## 1. Problem Statement
 

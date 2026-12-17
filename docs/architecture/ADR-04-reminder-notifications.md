@@ -1,6 +1,6 @@
 # ADR-04: Nhắc ghi chép khoảng 21:00 làm bằng cách nào?
 
-> **Giai đoạn:** 4 – Vibe Code (chuẩn bị) · **Skill:** tech-decision (mục 4.1) · **Trạng thái:** Đề xuất · **Phụ trách:** Nguyễn Đức Minh Nghĩa, Lê Thị Phát · **Cập nhật:** 26/11/2026
+> **Giai đoạn:** 4 – Vibe Code (chuẩn bị) · **Skill:** tech-decision (mục 4.1) · **Trạng thái:** Đã chấp nhận (đã triển khai ở US05 PR #14 & mở rộng US26 PR #31) · **Phụ trách:** Nguyễn Đức Minh Nghĩa, Lê Thị Phát · **Cập nhật:** 17/12/2026
 
 | Mục | Giá trị |
 | :--- | :--- |
